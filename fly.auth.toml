@@ -1,0 +1,90 @@
+# Fly.io Production Keycloak + PostgreSQL for Raymond Gray Auth
+# Deploy PostgreSQL first:
+#   fly postgres create --name raymond-gray-auth-db --region iad --vm-size shared-cpu-1x --volume-size 2
+#
+# Then deploy Keycloak:
+#   fly launch --no-deploy --name raymond-gray-auth --region iad --copy-config fly.auth.toml
+#   fly secrets set KEYCLOAK_ADMIN_PASSWORD=<secure> -a raymond-gray-auth
+#   fly secrets set KC_DB_PASSWORD=<from pg create> -a raymond-gray-auth
+#   fly deploy --config fly.auth.toml
+
+app = "raymond-gray-auth"
+primary_region = "iad"
+
+[build]
+  image = "quay.io/keycloak/keycloak:26.0"
+
+[env]
+  # Hostname (set via Cloudflare DNS later)
+  KC_HOSTNAME = "auth.raymond-gray.org"
+  KC_HOSTNAME_STRICT = "true"
+  KC_HOSTNAME_STRICT_HTTPS = "true"
+  KC_HTTP_ENABLED = "true"
+  KC_HTTP_PORT = "8080"
+  KC_HTTPS_PORT = "8443"
+  KC_PROXY = "edge"
+  
+  # Health & Metrics
+  KC_HEALTH_ENABLED = "true"
+  KC_METRICS_ENABLED = "true"
+  
+  # Database (Fly Postgres internal hostname)
+  KC_DB = "postgres"
+  KC_DB_URL_DATABASE = "keycloak"
+  KC_DB_URL_HOST = "raymond-gray-auth-db.internal"
+  KC_DB_URL_PORT = "5432"
+  KC_DB_USERNAME = "postgres"
+  # KC_DB_PASSWORD set via fly secrets
+  
+  # Admin (set via fly secrets)
+  KEYCLOAK_ADMIN = "admin"
+  # KEYCLOAK_ADMIN_PASSWORD set via fly secrets
+  
+  # Theme & Import
+  KC_SPI_THEME_STATIC_MAX_AGE = "86400"
+  KC_SPI_THEME_CACHE_THEMES = "true"
+  KC_SPI_THEME_CACHE_TEMPLATES = "true"
+  
+  # Log level
+  KC_LOG_LEVEL = "INFO"
+  KC_LOG_CONSOLE_OUTPUT = "default"
+
+[services.http]
+  internal_port = 8080
+  protocol = "tcp"
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [[services.http.ports]]
+    port = 80
+    handlers = ["http"]
+
+  [[services.http.ports]]
+    port = 443
+    handlers = ["tls", "http"]
+
+  [[services.http.tcp_checks]]
+    interval = 30000
+    timeout = 10000
+    grace_period = "60s"
+
+[services.https]
+  internal_port = 8443
+  protocol = "tcp"
+  auto_stop_machines = true
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[services.https.ports]]
+    port = 8443
+    handlers = ["tls", "http"]
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "2gb"
+  cpus = 1
+
+[mounts]
+  source = "keycloak_data"
+  destination = "/opt/keycloak/data"

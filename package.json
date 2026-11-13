@@ -1,0 +1,16 @@
+{
+  "name": "raymond-gray-auth-local-verification",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:passkey": "node scripts/smoke-local-passkey.mjs",
+    "test:theme": "node scripts/smoke-login-theme.mjs",
+    "test:persistence": "node scripts/smoke-local-persistence.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright": "^1.65.0"
+  }
+}

@@ -1,0 +1,57 @@
+# Local-only isolated identity fixture stack. Never expose or deploy this file.
+# Generate a private, nontracked env file in the coordinator, then pass it with
+# `docker compose --env-file <private-file> -p <unique-project> -f compose.role-fixtures.yaml up -d`.
+# Never print the generated env file or include it in command output/evidence.
+services:
+  postgres:
+    image: postgres:18.1
+    restart: "no"
+    labels:
+      org.raymond-gray.auth.role-fixture: ${ROLE_FIXTURE_INSTANCE:?Generate a fixture instance ID}
+    environment:
+      POSTGRES_DB: ${ROLE_FIXTURE_POSTGRES_DB:?Generate a local fixture DB name}
+      POSTGRES_USER: ${ROLE_FIXTURE_POSTGRES_USER:?Generate a local fixture DB user}
+      POSTGRES_PASSWORD: ${ROLE_FIXTURE_POSTGRES_PASSWORD:?Generate a local fixture DB password}
+    volumes:
+      - role_fixture_auth_db:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.2
+    restart: "no"
+    labels:
+      org.raymond-gray.auth.role-fixture: ${ROLE_FIXTURE_INSTANCE:?Generate a fixture instance ID}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: ["start-dev", "--http-enabled=true", "--health-enabled=true"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL_HOST: postgres
+      KC_DB_URL_DATABASE: ${ROLE_FIXTURE_POSTGRES_DB:?Generate a local fixture DB name}
+      KC_DB_USERNAME: ${ROLE_FIXTURE_POSTGRES_USER:?Generate a local fixture DB user}
+      KC_DB_PASSWORD: ${ROLE_FIXTURE_POSTGRES_PASSWORD:?Generate a local fixture DB password}
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${ROLE_FIXTURE_ADMIN_USERNAME:?Generate a local fixture admin name}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${ROLE_FIXTURE_ADMIN_PASSWORD:?Generate a local fixture admin password}
+      KC_HEALTH_ENABLED: "true"
+      # Keep this short-lived development realm free of unused deprecated APIs
+      # and the legacy route-cookie behavior. Google OIDC login uses the core
+      # identity broker and remains unaffected.
+      KC_FEATURES_DISABLED: identity-brokering-api,twitter-broker
+      KC_SPI_STICKY_SESSION_ENCODER_INFINISPAN_SHOULD_ATTACH_ROUTE: "false"
+    ports:
+      - "127.0.0.1:${ROLE_FIXTURE_KEYCLOAK_PORT:-8180}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "timeout 1 bash -c '</dev/tcp/127.0.0.1/9000'"]
+      interval: 10s
+      timeout: 3s
+      retries: 30
+      start_period: 90s
+
+volumes:
+  role_fixture_auth_db:

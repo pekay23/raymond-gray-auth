@@ -1,0 +1,294 @@
+:root {
+  color-scheme: light;
+  --rg-paper: #f5f5f2;
+  --rg-ink: #171b1f;
+  --rg-muted: #616970;
+  --rg-green: #17634c;
+  --rg-border: #d8dcda;
+  --rg-focus: #145c95;
+}
+
+.rg-visually-hidden {
+  position: absolute !important;
+  width: 1px !important;
+  height: 1px !important;
+  padding: 0 !important;
+  margin: -1px !important;
+  overflow: hidden !important;
+  clip: rect(0, 0, 0, 0) !important;
+  white-space: nowrap !important;
+  border: 0 !important;
+}
+
+html,
+body#keycloak-bg {
+  min-width: 0;
+  min-height: 100%;
+  background: var(--rg-paper);
+  color: var(--rg-ink);
+}
+
+body#keycloak-bg {
+  min-height: 100svh;
+  position: relative;
+  isolation: isolate;
+}
+
+body#keycloak-bg::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0 50% 0 0;
+  background-color: #111;
+  background-image: url("../img/workshop-panorama-1024.webp");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: cover;
+  background-blend-mode: multiply;
+  filter: brightness(.68);
+}
+
+.pf-v5-c-login {
+  min-height: 100svh;
+  background: transparent;
+  color: var(--rg-ink);
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+}
+
+.pf-v5-c-login__container {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(22rem, .92fr);
+  align-items: stretch;
+  width: 100%;
+  max-width: none;
+  min-height: 100svh;
+  margin: 0;
+  padding: 0;
+}
+
+#kc-header {
+  grid-column: 1;
+  grid-row: 1;
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+  padding: clamp(1.25rem, 4vw, 3.5rem);
+}
+
+#kc-header-wrapper {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  min-width: 0;
+  color: #fff;
+  font-size: .875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  text-shadow: 0 1px 2px rgb(0 0 0 / 35%);
+}
+
+#kc-header-wrapper::before {
+  content: "";
+  display: block;
+  flex: 0 0 auto;
+  width: clamp(8.5rem, 15vw, 12.5rem);
+  aspect-ratio: 3.55 / 1;
+  background: url("../img/white-384.webp") center / contain no-repeat;
+}
+
+.pf-v5-c-login__main {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  max-width: none;
+  min-width: 0;
+  min-height: 100svh;
+  margin: 0;
+  padding: clamp(1.25rem, 5vw, 5rem);
+  background: var(--rg-paper);
+  box-shadow: none;
+}
+
+.pf-v5-c-login__main-header,
+.pf-v5-c-login__main-body,
+#kc-content,
+#kc-content-wrapper,
+#kc-form,
+#kc-form-wrapper {
+  width: 100%;
+  min-width: 0;
+  max-width: 30rem;
+  margin-inline: auto;
+}
+
+.pf-v5-c-login__main-header {
+  margin-bottom: 1.5rem;
+}
+
+.pf-v5-c-login__main-header h1 {
+  color: var(--rg-ink);
+  font-size: clamp(1.7rem, 3vw, 2.15rem);
+  font-weight: 650;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+
+.pf-v5-c-login__main-body {
+  color: var(--rg-ink);
+}
+
+.pf-v5-c-form-control,
+.pf-v5-c-form-control input,
+input.pf-v5-c-form-control {
+  min-width: 0;
+  max-width: 100%;
+  border-color: #aeb5b2;
+  border-radius: .5rem;
+  background-color: #fff;
+  color: var(--rg-ink);
+}
+
+.pf-v5-c-form-control:focus,
+.pf-v5-c-form-control:focus-within,
+input.pf-v5-c-form-control:focus {
+  border-color: var(--rg-focus);
+  outline: 3px solid rgb(20 92 149 / 22%);
+  outline-offset: 1px;
+  box-shadow: none;
+}
+
+.pf-v5-c-form__label,
+.pf-v5-c-form__label-text,
+.pf-v5-c-form__helper-text,
+.pf-v5-c-login__main-footer-helper-text {
+  color: var(--rg-muted);
+}
+
+.pf-v5-c-button.pf-m-primary {
+  min-height: 2.75rem;
+  border: 1px solid var(--rg-green);
+  border-radius: .5rem;
+  background: var(--rg-green);
+  color: #fff;
+  font-weight: 650;
+}
+
+.pf-v5-c-button.pf-m-primary:hover {
+  background: #124d3b;
+}
+
+.pf-v5-c-button:focus-visible,
+a:focus-visible,
+select:focus-visible {
+  outline: 3px solid var(--rg-focus);
+  outline-offset: 3px;
+}
+
+.pf-v5-c-login__main-footer-links-item,
+.pf-v5-c-login__main-footer-links-item a,
+#kc-content-wrapper a {
+  color: #145c95;
+  overflow-wrap: anywhere;
+}
+
+.pf-v5-c-alert {
+  border-radius: .5rem;
+}
+
+@media (min-width: 40rem) and (max-width: 63.999rem) {
+  body#keycloak-bg::before {
+    inset-inline-end: 50%;
+    background-image: url("../img/workshop-square-768.webp");
+  }
+
+  .pf-v5-c-login__container {
+    grid-template-columns: minmax(15rem, .78fr) minmax(0, 1.22fr);
+  }
+
+  .pf-v5-c-login__main {
+    padding: clamp(1.25rem, 4vw, 3rem);
+  }
+
+  #kc-header {
+    padding: clamp(1rem, 3vw, 2rem);
+  }
+}
+
+@media (max-width: 39.999rem) {
+  body#keycloak-bg::before {
+    inset: 0 0 auto;
+    height: min(34svh, 17rem);
+    background-image: url("../img/workshop-portrait-768.webp");
+    background-position: center 42%;
+  }
+
+  .pf-v5-c-login__container {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(9rem, 34svh) minmax(0, 1fr);
+  }
+
+  #kc-header {
+    grid-column: 1;
+    grid-row: 1;
+    align-items: flex-start;
+    padding: max(1.25rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-left));
+  }
+
+  #kc-header-wrapper {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: .35rem;
+    font-size: .75rem;
+  }
+
+  #kc-header-wrapper::before {
+    width: clamp(8.5rem, 43vw, 11rem);
+  }
+
+  .pf-v5-c-login__main {
+    grid-column: 1;
+    grid-row: 2;
+    align-items: flex-start;
+    min-height: 66svh;
+    padding: 2rem max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  }
+
+  .pf-v5-c-login__main-header {
+    margin-bottom: 1.25rem;
+  }
+
+  .pf-v5-c-login__main-header h1 {
+    font-size: 1.75rem;
+  }
+}
+
+@media (max-width: 20rem) {
+  body#keycloak-bg::before {
+    height: 8.5rem;
+    background-image: url("../img/workshop-square-480.webp");
+  }
+
+  .pf-v5-c-login__container {
+    grid-template-rows: 8.5rem minmax(0, 1fr);
+  }
+
+  #kc-header-wrapper::before {
+    width: 8rem;
+  }
+
+  .pf-v5-c-login__main {
+    padding-top: 1.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
+}
