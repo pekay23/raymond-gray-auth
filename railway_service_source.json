@@ -1,0 +1,1 @@
+{"query": "{ service(id: \"e62a6b1e-ba49-4294-b44c-83e6e74c0e12\") { id name source { ... on DockerImageSource { image command } ... on GitHubRepoSource { repo branch } } } }"}
