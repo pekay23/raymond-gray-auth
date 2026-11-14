@@ -23,4 +23,4 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
   CMD timeout 1 bash -c '</dev/tcp/127.0.0.1/9000' || exit 1
 
 # Default command - use optimized build from builder stage
-CMD ["start", "--optimized", "--http-enabled=true", "--health-enabled=true", "--import-realm"]
+CMD ["start", "--optimized", "--http-enabled=true", "--import-realm"]
