@@ -1,1 +1,0 @@
-{"query": "mutation { serviceCreate(input: { projectId: \"9e531d18-42a7-4a4d-98f0-7a03fdeb3eb3\", name: \"keycloak\", environmentId: \"786d1dae-91b1-414f-a6a3-97f1b94215e9\" }) { id name } }"}

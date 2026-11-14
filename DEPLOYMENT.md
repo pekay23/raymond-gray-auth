@@ -1,217 +1,124 @@
-# Raymond Gray Auth — Free-Tier Production Deployment
+# Raymond Gray Auth — Deployment
 
-## Architecture
+Status: Railway is the active deployment target. Fly.io artifacts are superseded.
+
+## Current architecture
 
 ```
-┌─────────────────────────────────────────────────────────────────┐
-│ Cloudflare DNS + TLS                                            │
-│  auth.raymond-gray.org  ──────► Fly.io Keycloak (443/8443)     │
-│  vmms.raymond-gray.org  ──────► Cloudflare Pages (VMMS Web)    │
-│  api.raymond-gray.org   ──────► Fly.io VMMS API (via Worker)   │
-└─────────────────────────────────────────────────────────────────┘
-                              │
-                              ▼
-                    ┌───────────────────────┐
-                    │ Fly.io PostgreSQL     │
-                    │ (raymond-gray-auth-db)│
-                    └───────────────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│ Cloudflare DNS + TLS                                          │
+│  auth.raymond-gray.org ──► fwyy92h.up.railway.app  (proxied) │
+└──────────────────────────────────────────────────────────────┘
+                          │
+                          ▼
+              ┌──────────────────────────┐
+              │ Railway Keycloak         │
+              │ (Dockerfile, start --optimized) │
+              └──────────────────────────┘
+                          │
+                          ▼
+              ┌──────────────────────────┐
+              │ Railway PostgreSQL       │
+              │ switchback.proxy.rlwy.net │
+              └──────────────────────────┘
 ```
 
----
+## Hosting: Railway (active)
 
-## Prerequisites
+Keycloak is deployed to Railway from the repository `Dockerfile`, which stages the
+official `quay.io/keycloak/keycloak:26.0` image, runs `kc.sh build`, and copies the
+`themes/` and `realm-import/` directories into the runtime image.
+
+### Service configuration
+
+- **Image**: `quay.io/keycloak/keycloak:26.0`
+- **Command**: `start --optimized --http-enabled=true --import-realm`
+- **Database**: Railway PostgreSQL at `switchback.proxy.rlwy.net:25495`, database `railway`
+- **Health check**: TCP probe against `127.0.0.1:9000` every 30s
+
+### DNS (already configured in Cloudflare)
+
+| Record | Type | Content | Notes |
+|--------|------|---------|-------|
+| `auth` | CNAME | `fwyui92h.up.railway.app` | proxied (orange cloud) |
+| `_railway-verify.auth` | TXT | `railway-verify=...` | Railway ownership proof, not proxied |
+
+SSL is set to **Full (strict)** (`ssl_setting_full.json`). The `flexible`
+variant (`ssl_setting.json`) is the older value and should not be used.
+
+### Realm and client configuration
+
+Production realm configuration is performed through the Keycloak admin console at
+`https://auth.raymond-gray.org/admin`, not by editing JSON on disk. The local
+`realm-import/raymond-gray-dev-realm.json` is the development baseline only.
+
+## Local development
+
+Loopback-only compose stack. Never expose or forward this port.
 
 ```bash
-# Install Fly CLI
-curl -L https://fly.io/install.sh | sh
-fly auth login
-
-# Verify auth
-fly auth whoami
-```
-
----
-
-## Step 1: Create PostgreSQL (Free Tier)
-
-```bash
-# Create managed PostgreSQL (free: 1 shared-cpu, 2GB volume, always-free on Fly.io)
-fly postgres create \
-  --name raymond-gray-auth-db \
-  --region iad \
-  --vm-size shared-cpu-1x \
-  --volume-size 2
-
-# Output example:
-# Postgres cluster raymond-gray-auth-db created
-# Username: postgres
-# Password: xxxxxxxxxxxx
-# Hostname: raymond-gray-auth-db.internal
-# Connection string: postgres://postgres:xxxxxxxxxxxx@raymond-gray-auth-db.internal:5432
-
-# SAVE THE PASSWORD — you'll need it for Keycloak secrets
-export PG_PASSWORD="<password-from-output>"
-```
-
----
-
-## Step 2: Deploy Keycloak to Fly.io
-
-```bash
-cd C:\Projects\raymond-gray-auth
-
-# Create app (no deploy yet)
-fly launch --no-deploy --name raymond-gray-auth --region iad --copy-config fly.auth.toml
-
-# Create persistent volume for Keycloak data
-fly volumes create keycloak_data --size 1 --region iad --app raymond-gray-auth
-
-# Set secrets (REQUIRED)
-fly secrets set KEYCLOAK_ADMIN_PASSWORD="<secure-admin-password>" -a raymond-gray-auth
-fly secrets set KC_DB_PASSWORD="$PG_PASSWORD" -a raymond-gray-auth
-
-# Deploy
-fly deploy --config fly.auth.toml
-
-# Verify
-fly logs -a raymond-gray-auth
-# Wait for "Keycloak started" and health checks passing
-```
-
----
-
-## Step 3: Configure Cloudflare DNS
-
-1. **Cloudflare Dashboard** → DNS → Records
-2. Add:
-   - Type: `CNAME`, Name: `auth`, Target: `raymond-gray-auth.fly.dev`, Proxy: **On**
-   - (Optional) `CNAME`, Name: `auth-preview`, Target: `raymond-gray-auth-preview.fly.dev`, Proxy: **On**
-
-3. **SSL/TLS** → Overview → Full (strict)
-
----
-
-## Step 4: Configure Keycloak Realm (Production)
-
-1. Access admin console: `https://auth.raymond-gray.org/admin`
-2. Login: `admin` / `KEYCLOAK_ADMIN_PASSWORD`
-3. **Create Realm**: `raymond-gray`
-4. **Import Production Realm** (create from dev realm, adjust):
-   - Display Name: "Raymond Gray"
-   - Login Theme: `raymond-gray` (copy theme from this repo to prod Keycloak)
-   - SSL Required: `all`
-   - WebAuthn RP ID: `auth.raymond-gray.org`
-   - Password Policy: `length(12) and upperCase(1) and lowerCase(1) and digits(1) and specialChars(1)`
-   - Access Token Lifespan: `300` (5 min)
-   - SSO Session Idle: `1800` (30 min)
-   - SSO Session Max: `28800` (8 hours)
-
-5. **Create Client** for VMMS:
-   - Client ID: `vmms-web-prod`
-   - Client Type: `openid-connect`
-   - Root URL: `https://vmms.raymond-gray.org`
-   - Valid Redirect URIs: `https://vmms.raymond-gray.org/api/v1/auth/oidc/callback`
-   - Web Origins: `https://vmms.raymond-gray.org`
-   - Access Type: `confidential`
-   - Standard Flow: `ON`
-   - Direct Access Grants: `OFF`
-   - Service Accounts: `ON` (for backchannel logout)
-   - **Save → Copy Client Secret** → Add to VMMS GitHub secret `OIDC_CLIENT_SECRET`
-
-6. **Configure Mappers** (Client → Mappers → Create):
-   - `groups` → Group Membership mapper
-   - `roles` → User Realm Role mapper
-   - `site_access` → Custom protocol mapper (for VMMS site membership)
-
----
-
-## Step 5: Copy Theme to Production Keycloak
-
-```bash
-# From local machine
-cd C:\Projects\raymond-gray-auth
-
-# Package theme
-tar -czf raymond-gray-theme.tar.gz themes/raymond-gray
-
-# Upload to Keycloak pod (requires fly ssh)
-fly ssh console --app raymond-gray-auth -C "mkdir -p /opt/keycloak/themes"
-fly ssh console --app raymond-gray-auth -C "tar -xzf - -C /opt/keycloak/themes" < raymond-gray-theme.tar.gz
-
-# Restart Keycloak to pick up theme
-fly apps restart --app raymond-gray-auth
-```
-
----
-
-## Step 6: GitHub Secrets for VMMS
-
-Add to `raymond-gray/vmms` repo (Settings → Secrets → Actions):
-
-| Secret | Value |
-|--------|-------|
-| `OIDC_ISSUER` | `https://auth.raymond-gray.org/realms/raymond-gray` |
-| `OIDC_CLIENT_ID` | `vmms-web-prod` |
-| `OIDC_CLIENT_SECRET` | `<from Keycloak client>` |
-| `OIDC_CALLBACK_URL` | `https://vmms.raymond-gray.org/api/v1/auth/oidc/callback` |
-
----
-
-## Step 7: Local Development (Unchanged)
-
-```bash
-cd C:\Projects\raymond-gray-auth
+# 1. Create ignored local secrets
 python scripts/init-local-env.py
+
+# 2. Start the stack
 docker compose up -d
+
+# 3. Verify the imported realm
 python scripts/verify-local-realm.py
-# Local Keycloak at http://localhost:8080 (realm: raymond-gray-dev)
+
+# 4. Register the local VMMS OIDC client
+python scripts/register-local-vmms-client.py
+
+# 5. Provision a synthetic VMMS test identity
+python scripts/provision-local-vmms-test-user.py
 ```
 
----
+Local Keycloak runs at `http://localhost:8080` (realm `raymond-gray-dev`, RP ID
+`localhost`). The `AUTH_KEYCLOAK_PORT` variable in `.env` controls the loopback
+port; it does not configure a public listener.
 
-## Free Tier Limits
+## Superseded: Fly.io
 
-| Resource | Fly.io Free Tier | Usage |
-|----------|------------------|-------|
-| VMs | 3 shared-cpu-1x | Keycloak (1) + VMMS API (1) + ClamAV (1) = **3** ✅ |
-| Volumes | 3 GB | Keycloak (1GB) + PG (2GB) = **3 GB** ✅ |
-| PostgreSQL | Included with VM | 1 cluster ✅ |
-| Bandwidth | 160 GB/mo | Sufficient ✅ |
-
-**Note**: If you also need VMMS API PostgreSQL, use **Neon free tier** (0.5 GB) instead of second Fly PG.
-
----
+`fly.auth.toml` and the Fly.io steps in older versions of this document are
+superseded by the Railway deployment above. They are retained for reference only
+and must not be followed. Do not run `fly launch` or `fly deploy` against this
+repository.
 
 ## Verification
 
 | Check | Command |
 |-------|---------|
-| Keycloak Health | `curl https://auth.raymond-gray.org/health/ready` |
-| Realm Exists | `curl https://auth.raymond-gray.org/realms/raymond-gray/.well-known/openid-configuration` |
-| Theme Loads | Visit `https://auth.raymond-gray.org/realms/raymond-gray/account` |
-| VMMS OIDC Flow | Test sign-in at `https://vmms.raymond-gray.org` |
+| Local realm | `python scripts/verify-local-realm.py` |
+| Local persistence | `npm run test:persistence` |
+| Login theme (11 viewports) | `npm run test:theme` |
+| Local passkey flow | `npm run test:passkey` |
 
----
+## Security notes
 
-## Rollback
+- Production database credentials must be injected through Railway environment
+  variables or a secret manager, never hardcoded. Several ad-hoc `.mjs` scripts in
+  the repository root currently contain a hardcoded PostgreSQL password — see
+  [the credential hygiene note](#credential-hygiene).
+- The development compose stack binds to loopback and uses `start-dev`. It is not
+  suitable for production. Do not forward its port or put a proxy in front of it.
+- Store secrets in an external secret manager, never in this repository or a
+  product `.env`.
 
-```bash
-# Keycloak
-fly deploy --image quay.io/keycloak/keycloak:25.0 --app raymond-gray-auth
+## Credential hygiene
 
-# PostgreSQL (PITR)
-fly postgres restore --app raymond-gray-auth-db --timestamp <ISO8601>
-```
+Several untracked `.mjs` scripts in the repository root (`check-creds.mjs`,
+`explore-db.mjs`, `disable-otp.mjs`, `fix-admin.mjs`, and roughly 25 others) connect
+to the Railway PostgreSQL instance using a hardcoded password. This is a live
+credential committed to the repository working tree.
 
----
+Required actions:
 
-## Security Checklist
+1. **Rotate the exposed database password immediately** in the Railway dashboard.
+2. **Remove or `.gitignore`** the ad-hoc scripts; they are debugging artifacts, not
+   part of the service.
+3. **Never commit secrets.** Use Railway environment variables, a secret manager,
+   or the `scripts/` tooling that reads `.env` (which is gitignored) instead.
 
-- [ ] `KEYCLOAK_ADMIN_PASSWORD` > 32 chars, stored in Fly secrets only
-- [ ] `KC_DB_PASSWORD` = Fly Postgres password, stored in Fly secrets only
-- [ ] Cloudflare TLS: Full (strict)
-- [ ] Keycloak `sslRequired: all`
-- [ ] Client secret rotated annually
-- [ ] Admin console access restricted (IP allowlist or Cloudflare Access)
-- [ ] Brute force protection enabled (default in realm)
-- [ ] Backup: Fly Postgres PITR + Keycloak volume snapshots
+The local `.env` is generated by `scripts/init-local-env.py` with `token_hex(32)`
+values and is covered by `.gitignore`. Do not copy local values to hosted
+environments or vice versa.

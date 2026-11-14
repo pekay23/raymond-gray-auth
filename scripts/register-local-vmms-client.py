@@ -68,11 +68,17 @@ def main() -> None:
     default_env = AUTH_ROOT.parent / "raymond-gray-vmms" / ".env"
     parser.add_argument("--vmms-env", type=Path, default=default_env)
     parser.add_argument("--callback-uri", default="http://127.0.0.1:4100/api/v1/auth/oidc/callback")
+    parser.add_argument("--logout-callback-uri", default="http://127.0.0.1:4100/api/v1/auth/oidc/logout/callback")
     args = parser.parse_args()
 
     callback = urlparse(args.callback_uri)
+    logout_callback = urlparse(args.logout_callback_uri)
     if callback.scheme != "http" or callback.hostname not in {"localhost", "127.0.0.1"} or callback.username or callback.password or callback.query or callback.fragment:
         raise SystemExit("The local client callback must be a query-free loopback HTTP URL.")
+    if logout_callback.scheme != "http" or logout_callback.hostname not in {"localhost", "127.0.0.1"} or logout_callback.username or logout_callback.password or logout_callback.query or logout_callback.fragment:
+        raise SystemExit("The local logout callback must be a query-free loopback HTTP URL.")
+    if callback.scheme != logout_callback.scheme or callback.hostname != logout_callback.hostname or callback.port != logout_callback.port:
+        raise SystemExit("Both VMMS callbacks must use the same loopback origin.")
     auth_env = read_env(AUTH_ROOT / ".env")
     for key in ("KC_BOOTSTRAP_ADMIN_USERNAME", "KC_BOOTSTRAP_ADMIN_PASSWORD"):
         if not auth_env.get(key):
@@ -112,7 +118,10 @@ def main() -> None:
         "webOrigins": [],
         "defaultClientScopes": ["profile", "email"],
         "optionalClientScopes": [],
-        "attributes": {"pkce.code.challenge.method": "S256"},
+        "attributes": {
+            "pkce.code.challenge.method": "S256",
+            "post.logout.redirect.uris": args.logout_callback_uri,
+        },
     }
     if client is None:
         status, _, _ = request_json(f"{ADMIN_URL}/{REALM}/clients", token=access_token, body=client_config, method="POST")
@@ -145,6 +154,7 @@ def main() -> None:
             "OIDC_CLIENT_ID": CLIENT_ID,
             "OIDC_CLIENT_SECRET": secret_value,
             "OIDC_CALLBACK_URL": args.callback_uri,
+            "OIDC_LOGOUT_CALLBACK_URL": args.logout_callback_uri,
         },
     )
     print(f"Registered {CLIENT_ID} for the exact loopback callback and updated {args.vmms_env} without printing secrets.")

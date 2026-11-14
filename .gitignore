@@ -7,3 +7,33 @@ backups/
 node_modules/
 playwright-report/
 test-results/
+
+# Ad-hoc database debugging scripts contain production credentials and must never be committed.
+/check-*.mjs
+/explore-db.mjs
+/disable-otp.mjs
+/fix-admin*.mjs
+/reset-password.mjs
+/full-reset*.mjs
+/clean-forms-flow.mjs
+/create-no-otp-flow*.mjs
+/verify-browser.mjs
+/add-browser-subflow.mjs
+/cookies.txt
+
+# Local operator tooling and copied provider responses are never release inputs.
+/create-admin-cred.mjs
+/disable-*.mjs
+/dns_*.json
+/find-all-otp.mjs
+/fix-*.js
+/fix-*.mjs
+/get-vmms-secret.mjs
+/railway_*.json
+/resend-*.json
+/reset-bootstrap-admin*.mjs
+/ssl_setting*.json
+/test-hash.mjs
+/*.tar.gz
+__pycache__/
+*.py[cod]

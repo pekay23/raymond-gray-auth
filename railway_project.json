@@ -1,1 +1,0 @@
-{"query": "{ project(id: \"oMgeHJwAwOuWEwJX6SkzDbnorkjAWEaKW73h8WSZ\") { id name services { edges { node { id name } } } } }"}

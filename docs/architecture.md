@@ -35,11 +35,21 @@ Product endpoints deny access if identity cannot be validated or the product acc
 
 ## Operations
 
-Local compose is loopback-only and uses Keycloak `start-dev` with synthetic data. Production needs a supported PostgreSQL database with encrypted backups/restore drills, persistent application runtime, public HTTPS, fixed hostname, strict proxy-header handling, restricted administration plane, monitoring, rate/abuse controls, upgrades rehearsed on staging, and incident response ownership. Keep the admin console/API off the public login surface where feasible. Store secrets in an external secret manager, never in this repository or a product `.env`.
+Local compose is loopback-only and uses Keycloak `start-dev` with synthetic data. Production is deployed on Railway from the repository `Dockerfile`, running Keycloak `start --optimized` against a managed Railway PostgreSQL database, with public HTTPS terminating at Cloudflare. See [DEPLOYMENT.md](../DEPLOYMENT.md).
 
-## Deployment decision remains open
+Production needs encrypted backups/restore drills, persistent application runtime, fixed hostname, strict proxy-header handling, restricted administration plane, monitoring, rate/abuse controls, upgrades rehearsed on staging, and incident response ownership. Keep the admin console/API off the public login surface where feasible. Store secrets in an external secret manager, never in this repository or a product `.env`.
 
-The owner controls the Raymond Gray domain in Cloudflare. DNS stays unchanged until the selected production runtime, TLS/proxy configuration, recovery plan, availability target, cost and responsibility are reviewed. A serverless website host is not presumed to support a persistent identity server and database. Compare eligible persistent/container hosts and managed PostgreSQL before deciding.
+## Deployment
+
+Railway is the active deployment target. Keycloak runs as a Railway service from the
+repository `Dockerfile` (`start --optimized --http-enabled=true --import-realm`)
+against Railway PostgreSQL. Cloudflare DNS already points `auth.raymond-gray.org` at
+the Railway service with Full (strict) TLS. See [DEPLOYMENT.md](../DEPLOYMENT.md).
+
+The admin console is reachable at `https://auth.raymond-gray.org/admin`. Realm and
+client configuration for production is performed through the admin console or the
+admin REST API, not by editing JSON on disk; the local
+`realm-import/raymond-gray-dev-realm.json` is the development baseline only.
 
 ## Supported client inventory
 
