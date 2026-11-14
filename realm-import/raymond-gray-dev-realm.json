@@ -28,8 +28,6 @@
   "webAuthnPolicyPasswordlessSignatureAlgorithms": ["ES256", "RS256"],
   "webAuthnPolicyPasswordlessAttestationConveyancePreference": "none",
   "webAuthnPolicyPasswordlessUserVerificationRequirement": "required",
-  "webAuthnPolicyPasswordlessPasskeysEnabled": true,
-  "webAuthnPolicyPasswordlessMediation": "conditional",
   "requiredActions": [
     {
       "alias": "webauthn-register-passwordless",
