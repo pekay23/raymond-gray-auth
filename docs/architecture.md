@@ -16,6 +16,7 @@ Keycloak handles authentication credentials, Google federation, WebAuthn passkey
 - Google OIDC broker as the primary federated option after a Google OAuth project and exact callback are configured.
 - Passkeys using Keycloak WebAuthn passwordless flow, configured with user verification required and the exact environment RP ID/origin.
 - No public registration or same-email auto-link. Identities are provisioned through an approved invitation/process. Email is not a stable subject identifier.
+- The proposed product-facing account-provisioning flow is documented in [user provisioning plan](user-provisioning-plan.md). It remains disabled until owner review, staging verification, and a separate production readiness decision.
 
 ## Login theme
 
