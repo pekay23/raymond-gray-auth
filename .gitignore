@@ -33,6 +33,9 @@ test-results/
 /resend-*.json
 /reset-bootstrap-admin*.mjs
 /ssl_setting*.json
+/cloudflare-*.json
+/vercel-*.json
+/test-smtp.mjs
 /test-hash.mjs
 /*.tar.gz
 __pycache__/

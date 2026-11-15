@@ -1,5 +1,5 @@
 {
-  "recordedAt": "2026-11-11T16:31:19.643Z",
+  "recordedAt": "2026-11-14T23:38:39.084Z",
   "keycloak": "26.8.2",
   "scope": "Loopback-only, disposable Keycloak preview realm with no user accounts or credentials.",
   "viewports": [
@@ -83,6 +83,6 @@
   ],
   "errors": [],
   "result": "VERIFIED",
-  "browser": "Edge/Chromium 157.0.4341.42",
-  "finishedAt": "2026-11-11T16:32:54.241Z"
+  "browser": "Edge/Chromium 157.0.4341.46",
+  "finishedAt": "2026-11-14T23:39:53.381Z"
 }

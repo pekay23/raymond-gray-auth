@@ -1,124 +1,37 @@
-# Raymond Gray Auth — Deployment
+# Raymond Gray Auth deployment guide
 
-Status: Railway is the active deployment target. Fly.io artifacts are superseded.
+Status: production OIDC discovery and the VMMS authorization redirect were checked on 14 November 2026. The user's password, passkey, full callback, logout and recovery flows still require an account-level production check.
 
-## Current architecture
+## Service
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│ Cloudflare DNS + TLS                                          │
-│  auth.raymond-gray.org ──► fwyy92h.up.railway.app  (proxied) │
-└──────────────────────────────────────────────────────────────┘
-                          │
-                          ▼
-              ┌──────────────────────────┐
-              │ Railway Keycloak         │
-              │ (Dockerfile, start --optimized) │
-              └──────────────────────────┘
-                          │
-                          ▼
-              ┌──────────────────────────┐
-              │ Railway PostgreSQL       │
-              │ switchback.proxy.rlwy.net │
-              └──────────────────────────┘
-```
+The canonical sign-in origin is `https://auth.raymond-gray.org`. The production issuer is `https://auth.raymond-gray.org/realms/raymond-gray`. The issuer and sign-in page responded during the public preflight. Earlier deployment notes describe Keycloak, PostgreSQL and Cloudflare; the current runtime, database persistence, backups and provider configuration were not independently checked. Provider hostnames, DNS verification values, database connection details and secrets belong in the hosting control plane, not this repository.
 
-## Hosting: Railway (active)
-
-Keycloak is deployed to Railway from the repository `Dockerfile`, which stages the
-official `quay.io/keycloak/keycloak:26.0` image, runs `kc.sh build`, and copies the
-`themes/` and `realm-import/` directories into the runtime image.
-
-### Service configuration
-
-- **Image**: `quay.io/keycloak/keycloak:26.0`
-- **Command**: `start --optimized --http-enabled=true --import-realm`
-- **Database**: Railway PostgreSQL at `switchback.proxy.rlwy.net:25495`, database `railway`
-- **Health check**: TCP probe against `127.0.0.1:9000` every 30s
-
-### DNS (already configured in Cloudflare)
-
-| Record | Type | Content | Notes |
-|--------|------|---------|-------|
-| `auth` | CNAME | `fwyui92h.up.railway.app` | proxied (orange cloud) |
-| `_railway-verify.auth` | TXT | `railway-verify=...` | Railway ownership proof, not proxied |
-
-SSL is set to **Full (strict)** (`ssl_setting_full.json`). The `flexible`
-variant (`ssl_setting.json`) is the older value and should not be used.
-
-### Realm and client configuration
-
-Production realm configuration is performed through the Keycloak admin console at
-`https://auth.raymond-gray.org/admin`, not by editing JSON on disk. The local
-`realm-import/raymond-gray-dev-realm.json` is the development baseline only.
+The production VMMS web client is `vmms-web-prod`. Its exact callback is `https://vmms.raymond-gray.org/api/v1/auth/oidc/callback`; its post-logout callback is `https://vmms.raymond-gray.org/api/v1/auth/oidc/logout/callback`. Do not add wildcard callbacks. Separate apps and environments need separate client registrations and exact redirects.
 
 ## Local development
 
-Loopback-only compose stack. Never expose or forward this port.
+The local compose stack binds to loopback and imports only the synthetic `raymond-gray-dev` realm. It is not a production deployment or a source for production client settings.
 
 ```bash
-# 1. Create ignored local secrets
 python scripts/init-local-env.py
-
-# 2. Start the stack
 docker compose up -d
-
-# 3. Verify the imported realm
 python scripts/verify-local-realm.py
-
-# 4. Register the local VMMS OIDC client
 python scripts/register-local-vmms-client.py
-
-# 5. Provision a synthetic VMMS test identity
 python scripts/provision-local-vmms-test-user.py
 ```
 
-Local Keycloak runs at `http://localhost:8080` (realm `raymond-gray-dev`, RP ID
-`localhost`). The `AUTH_KEYCLOAK_PORT` variable in `.env` controls the loopback
-port; it does not configure a public listener.
+Never forward the local ports or place the local stack behind a public proxy. Use only synthetic identities in this stack.
 
-## Superseded: Fly.io
+## Upgrades and release
 
-`fly.auth.toml` and the Fly.io steps in older versions of this document are
-superseded by the Railway deployment above. They are retained for reference only
-and must not be followed. Do not run `fly launch` or `fly deploy` against this
-repository.
+The production Dockerfile is pinned to Keycloak 26.8.2 to match the current local verification image. Before deploying an upgrade, take and verify a restorable database backup, review the [official Keycloak upgrade guide](https://www.keycloak.org/docs/26.8.2/upgrading/), test the realm, Google broker, passkeys, client redirects, logout and recovery in an isolated environment, and prepare rollback. The production database must not be upgraded by an unreviewed push.
 
-## Verification
-
-| Check | Command |
-|-------|---------|
-| Local realm | `python scripts/verify-local-realm.py` |
-| Local persistence | `npm run test:persistence` |
-| Login theme (11 viewports) | `npm run test:theme` |
-| Local passkey flow | `npm run test:passkey` |
-
-## Security notes
-
-- Production database credentials must be injected through Railway environment
-  variables or a secret manager, never hardcoded. Several ad-hoc `.mjs` scripts in
-  the repository root currently contain a hardcoded PostgreSQL password — see
-  [the credential hygiene note](#credential-hygiene).
-- The development compose stack binds to loopback and uses `start-dev`. It is not
-  suitable for production. Do not forward its port or put a proxy in front of it.
-- Store secrets in an external secret manager, never in this repository or a
-  product `.env`.
+Set database, bootstrap-admin, proxy, hostname and client-secret values in the hosting provider's secret store. Do not commit provider exports, local environment files, SQL debugging scripts, screenshots containing account data or secrets. Restrict the admin console and admin API to authorized operators; app clients must never receive admin credentials.
 
 ## Credential hygiene
 
-Several untracked `.mjs` scripts in the repository root (`check-creds.mjs`,
-`explore-db.mjs`, `disable-otp.mjs`, `fix-admin.mjs`, and roughly 25 others) connect
-to the Railway PostgreSQL instance using a hardcoded password. This is a live
-credential committed to the repository working tree.
+Several local one-off scripts were reported to contain a production database password. They are excluded from releases and must not be run or committed. Treat the credential as exposed: rotate it through the hosting/database control plane, update Keycloak's secret store, verify service health and login, then remove or secure the local scripts. Do not put the replacement value in this repository. Rotation and a production backup/restore drill remain unverified.
 
-Required actions:
+## Verification record
 
-1. **Rotate the exposed database password immediately** in the Railway dashboard.
-2. **Remove or `.gitignore`** the ad-hoc scripts; they are debugging artifacts, not
-   part of the service.
-3. **Never commit secrets.** Use Railway environment variables, a secret manager,
-   or the `scripts/` tooling that reads `.env` (which is gitignored) instead.
-
-The local `.env` is generated by `scripts/init-local-env.py` with `token_hex(32)`
-values and is covered by `.gitignore`. Do not copy local values to hosted
-environments or vice versa.
+See [production OIDC preflight](docs/verification/production-oidc-preflight-2026-11-14.md) for the public discovery and redirect checks, their scope and remaining account-level checks. Local passkey, theme and persistence checks are recorded under `docs/verification/` and do not prove production authentication or recovery.

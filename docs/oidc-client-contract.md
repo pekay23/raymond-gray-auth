@@ -24,15 +24,15 @@ Use the OS system browser and Authorization Code + PKCE S256. Use a distinct pub
 
 Before registration, record: product owner; technical contact; client ID; environment; confidential/public type; callback and logout URLs; allowed scopes; expected audience; secret storage/rotation owner if confidential; session lifetime; logout/revocation behavior; review date; test evidence.
 
-Initial registrations remain uncreated:
+Each product and environment gets its own client. Do not use wildcard redirect URIs, shared client secrets, global product roles or same-email auto-linking. A callback must exist in the product before its exact URI is registered.
 
 | Product | Environment | Client ID | Redirects | Status |
 | --- | --- | --- | --- | --- |
-| VMMS web | Development | `vmms-web-dev` | exact localhost callback TBD with integration | Planned |
-| VMMS web | Staging/production | `vmms-web-staging` / `vmms-web-prod` | exact HTTPS callback after host selection | Blocked on hosting review |
-| Raymond Gray platform | all | `platform-web-*` | inspect deployed host before registration | Planned |
-| Remote support | all | `remote-support-web-*` | inspect deployed host before registration | Planned |
-| Vehicle services | all | `vehicle-services-web-*` | inspect deployed host before registration | Planned |
+| VMMS web | Development | `vmms-web-dev` | `http://127.0.0.1:4100/api/v1/auth/oidc/callback`; logout callback `/api/v1/auth/oidc/logout/callback` on the same origin | Local integration verified against local Keycloak |
+| VMMS web | Production | `vmms-web-prod` | `https://vmms.raymond-gray.org/api/v1/auth/oidc/callback`; logout callback `https://vmms.raymond-gray.org/api/v1/auth/oidc/logout/callback` | Public authorization-start accepted the sign-in redirect; hostile redirect rejected. Full login, token exchange, logout and local-account access not yet verified. |
+| Raymond Gray platform | each environment | distinct `platform-web-*` IDs | register exact callback and logout URLs after inspecting the app routes | Not registered |
+| Remote support | each environment | distinct `remote-support-web-*` IDs | register exact callback and logout URLs after inspecting the app routes | Not registered |
+| Vehicle services | each environment | distinct `vehicle-services-web-*` IDs | register exact callback and logout URLs after inspecting the app routes | Not registered |
 | Native clients | all | distinct product/OS IDs | establish per-platform redirects after device decision | Deferred |
 
 ## Required denial tests

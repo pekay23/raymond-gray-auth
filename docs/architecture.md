@@ -1,10 +1,10 @@
 # Shared Identity Service Architecture
 
-Status: accepted local implementation baseline; 8 November 2026. Production environment and operator are not selected.
+Status: shared Keycloak service is live at `auth.raymond-gray.org`. Public OIDC discovery and the VMMS authorization redirect were checked on 14 November 2026. Full production account sign-in, callback, logout and recovery remain unverified.
 
 ## Purpose
 
-Operate a standards-based identity provider for the Raymond Gray product family at the future canonical origin `https://auth.raymond-gray.org`. Start with a local-only service and synthetic identities. One provider account can authenticate to multiple products, but each product retains its own account mapping, session and authorization data.
+Operate a standards-based identity provider for Raymond Gray products at `https://auth.raymond-gray.org`. Local development uses synthetic identities. A provider account can authenticate to multiple products, but each product retains its own account mapping, session and authorization data.
 
 ## Service boundary
 
@@ -35,29 +35,21 @@ Product endpoints deny access if identity cannot be validated or the product acc
 
 ## Operations
 
-Local compose is loopback-only and uses Keycloak `start-dev` with synthetic data. Production is deployed on Railway from the repository `Dockerfile`, running Keycloak `start --optimized` against a managed Railway PostgreSQL database, with public HTTPS terminating at Cloudflare. See [DEPLOYMENT.md](../DEPLOYMENT.md).
+Local compose is loopback-only and uses Keycloak `start-dev` with synthetic data. Production issuer discovery and the sign-in page respond at the selected HTTPS origin. The underlying runtime, PostgreSQL persistence, backups, provider configuration and recovery have not been independently verified in this preflight. Exact infrastructure values belong in the provider control plane and secret store. See [DEPLOYMENT.md](../DEPLOYMENT.md).
 
 Production needs encrypted backups/restore drills, persistent application runtime, fixed hostname, strict proxy-header handling, restricted administration plane, monitoring, rate/abuse controls, upgrades rehearsed on staging, and incident response ownership. Keep the admin console/API off the public login surface where feasible. Store secrets in an external secret manager, never in this repository or a product `.env`.
 
 ## Deployment
 
-Railway is the active deployment target. Keycloak runs as a Railway service from the
-repository `Dockerfile` (`start --optimized --http-enabled=true --import-realm`)
-against Railway PostgreSQL. Cloudflare DNS already points `auth.raymond-gray.org` at
-the Railway service with Full (strict) TLS. See [DEPLOYMENT.md](../DEPLOYMENT.md).
-
-The admin console is reachable at `https://auth.raymond-gray.org/admin`. Realm and
-client configuration for production is performed through the admin console or the
-admin REST API, not by editing JSON on disk; the local
-`realm-import/raymond-gray-dev-realm.json` is the development baseline only.
+Keycloak is built from the repository Dockerfile and configured in the hosting control plane. Production realm and client settings are managed by authorized operators; local realm JSON is development-only. Public discovery and the VMMS callback allowlist were verified, but the admin console and API are for authorized operators only.
 
 ## Supported client inventory
 
-See [OIDC client contract](oidc-client-contract.md). First client is VMMS web. Additional products join after their protected routes and authorization model are inspected. Windows, macOS, iOS/iPadOS, Android, HarmonyOS and Linux use browsers first; native registrations are deferred to device-specific delivery decisions.
+See [OIDC client contract](oidc-client-contract.md). VMMS has a production web client whose exact sign-in redirect passed a public authorization-start check. The other product clients remain separate registrations, to be created only after each app provides exact callback and logout routes. Windows, macOS, iOS/iPadOS, Android, HarmonyOS and Linux use browsers first; native registrations are deferred to device-specific delivery decisions.
 
 ## Verification gate
 
-Do not call the service production-ready until CI and staging prove the configured Keycloak release, PostgreSQL migration/restore, OIDC security failures, Google broker, invitation policy, passkey user verification, session revocation, admin isolation, monitoring/alerts, upgrades and outage response. A local container's health endpoint proves only local process readiness.
+Do not call the service fully production-ready until an approved account completes sign-in and sign-out, passkey and Google options are confirmed for production, credential rotation and backup/restore are verified, admin access is isolated, monitoring and outage response are exercised, and the current Keycloak upgrade is rehearsed. Public discovery and redirect allowlisting prove only the authorization-start boundary.
 
 The disposable local identity realm's restart persistence and project-scoped cleanup are separately tested by [`npm run test:persistence`](verification/local-persistence-2026-11-11.md). This is not production backup/restore evidence.
 
