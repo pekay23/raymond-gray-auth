@@ -21,7 +21,7 @@ Keycloak runs on Railway from the repository `Dockerfile` (`start --optimized --
 ## Local verification
 
 - `npm run test:theme` checks the Raymond Gray login theme and provider-owned password/passkey controls across 11 browser viewport profiles using a disposable realm. See [theme verification](docs/verification/login-theme-2026-11-11.md).
-- `npm run test:persistence` creates a separate disposable Keycloak/PostgreSQL project, verifies that the realm survives a Keycloak restart, then removes that project's containers, volume and network. See [persistence verification](docs/verification/local-persistence-2026-11-11.md).
+- `npm run test:persistence` creates a separate disposable Keycloak/PostgreSQL project, verifies that the realm survives a Keycloak restart, then removes that project's containers, volume and network. See the [latest persistence verification](docs/verification/local-persistence-2026-11-15.md).
 - `AUTH_KEYCLOAK_PORT` in the local `.env` controls the loopback host port; it defaults to `8080`. It does not configure a public listener.
 
 ## Local passkey browser verification

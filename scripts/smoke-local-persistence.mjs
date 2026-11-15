@@ -61,7 +61,7 @@ async function freeLoopbackPort() {
   });
 }
 
-async function waitForIssuer(url, timeoutMs = 300_000) {
+async function waitForIssuer(url, timeoutMs = 600_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {

@@ -12,4 +12,4 @@ The first runner attempt used a fixed port that was already occupied and left it
 
 ## Scope and limits
 
-This proves local realm persistence across a Keycloak process restart and verifies cleanup for the disposable test project. It does not prove host/database backup and restore, production high availability, production credentials, Google federation, or operational recovery targets. The production service remains unconfigured.
+This proves local realm persistence across a Keycloak process restart and verifies cleanup for the disposable test project. It does not prove host/database backup and restore, production high availability, production credentials, Google federation, or operational recovery targets. The production issuer now responds publicly; account-level sign-in, logout, backup/restore and recovery remain unverified.

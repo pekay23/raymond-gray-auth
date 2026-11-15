@@ -51,7 +51,7 @@ See [OIDC client contract](oidc-client-contract.md). VMMS has a production web c
 
 Do not call the service fully production-ready until an approved account completes sign-in and sign-out, passkey and Google options are confirmed for production, credential rotation and backup/restore are verified, admin access is isolated, monitoring and outage response are exercised, and the current Keycloak upgrade is rehearsed. Public discovery and redirect allowlisting prove only the authorization-start boundary.
 
-The disposable local identity realm's restart persistence and project-scoped cleanup are separately tested by [`npm run test:persistence`](verification/local-persistence-2026-11-11.md). This is not production backup/restore evidence.
+The disposable local identity realm's restart persistence and project-scoped cleanup are separately tested by [`npm run test:persistence`](verification/local-persistence-2026-11-15.md). This is not production backup/restore evidence.
 
 ## Evidence links
 
