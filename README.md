@@ -1,5 +1,7 @@
 # Raymond Gray Auth
 
+17 November 2026 replacement direction: the owner rejects Railway and user-managed containers and reaffirmed explicit account linking. The leading candidate is self-managed Better Auth on Vercel Node Functions using the existing Neon `raymond_gray_auth` database; Neon Managed Auth is not recommended because its current managed feature set does not meet the required staff MFA contract. See the [managed-services redesign plan](docs/managed-services-redesign-plan-2026-11-16.md). The candidate is not implemented or production-selected. The Keycloak/Railway descriptions below document existing behavior, not the future deployment target.
+
 Shared authentication service for Raymond Gray products. The canonical production hostname is `auth.raymond-gray.org`, deployed on Railway from the repository `Dockerfile`. The local-only development stack is loopback-only and must not be exposed publicly.
 
 Read the [identity architecture](docs/architecture.md) and the cross-project [OIDC client contract](docs/oidc-client-contract.md) before registering or integrating an application. Product roles, site access, customer relationships and business permissions stay in each product.
@@ -20,13 +22,13 @@ Keycloak runs on Railway from the repository `Dockerfile` (`start --optimized --
 
 ## Local verification
 
-- `npm run test:theme` checks the Raymond Gray login theme and provider-owned password/passkey controls across 11 browser viewport profiles using a disposable realm. See [theme verification](docs/verification/login-theme-2026-11-11.md).
-- `npm run test:persistence` creates a separate disposable Keycloak/PostgreSQL project, verifies that the realm survives a Keycloak restart, then removes that project's containers, volume and network. See the [latest persistence verification](docs/verification/local-persistence-2026-11-15.md).
+- `bun run test:theme` checks the Raymond Gray login theme and provider-owned password/passkey controls across 11 browser viewport profiles using a disposable realm. See [theme verification](docs/verification/login-theme-2026-11-11.md).
+- `bun run test:persistence` creates a separate disposable Keycloak/PostgreSQL project, verifies that the realm survives a Keycloak restart, then removes that project's containers, volume and network. See the [latest persistence verification](docs/verification/local-persistence-2026-11-15.md).
 - `AUTH_KEYCLOAK_PORT` in the local `.env` controls the loopback host port; it defaults to `8080`. It does not configure a public listener.
 
 ## Local passkey browser verification
 
-With the local auth stack, VMMS API/web development servers, and synthetic VMMS identity configured, run `npm ci`, `npx playwright install chromium`, then `npm run test:passkey`. This uses a headless Chromium virtual authenticator to exercise VMMS sign-in, Keycloak enrollment/passwordless sign-in, the real VMMS callback and local session/logout. It removes the test credential and restores the user's prior required actions. It never prints local passwords or tokens. Run it only against the isolated local development stack. The evidence and limits are recorded in the [VMMS verification report](../raymond-gray-vmms/docs/verification/shared-passkey-local-2026-11-08.md).
+With the local auth stack, VMMS API/web development servers, and synthetic VMMS identity configured, run `bun install --frozen-lockfile`, `bunx playwright install chromium`, then `bun run test:passkey`. This uses a headless Chromium virtual authenticator to exercise VMMS sign-in, Keycloak enrollment/passwordless sign-in, the real VMMS callback and local session/logout. It removes the test credential and restores the user's prior required actions. It never prints local passwords or tokens. Run it only against the isolated local development stack. The evidence and limits are recorded in the [VMMS verification report](../raymond-gray-vmms/docs/verification/shared-passkey-local-2026-11-08.md).
 
 The imported development realm is defined in `realm-import/raymond-gray-dev-realm.json`. Local passkey enrollment and passwordless sign-in were exercised with a virtual authenticator; the report explains the physical-device limits. VMMS is the first local OIDC relying-party integration: its local Keycloak authorization-code flow and VMMS session are recorded in the [VMMS OIDC verification report](../raymond-gray-vmms/docs/verification/oidc-local-2026-11-08.md) and [integration design](../raymond-gray-vmms/docs/architecture/oidc-vmms-integration.md). Google federation, physical authenticator/browser coverage and production verification remain open.
 

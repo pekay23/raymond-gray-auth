@@ -1,0 +1,5 @@
+node_modules/
+.preview-upload/
+.vercel/
+.env*
+!.env.example

@@ -1,0 +1,27 @@
+{
+  "name": "raymond-gray-identity-beta-evaluation",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run build:web && node local-server.mjs",
+    "build:web": "node scripts/build-passkey-client.mjs",
+    "test:admin-entry": "node scripts/test-admin-entry.mjs",
+    "test:control-plane": "node --test control-plane.test.mjs",
+    "prepare:vercel": "bun run build:web && node scripts/prepare-vercel-deploy.mjs"
+  },
+  "dependencies": {
+    "@better-auth/oauth-provider": "1.8.0-beta.10",
+    "@better-auth/passkey": "1.8.0-beta.10",
+    "better-auth": "1.8.0-beta.10",
+    "jose": "6.2.17",
+    "pg": "8.23.1",
+    "qrcode": "1.5.4",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@better-auth/utils": "0.5.1",
+    "@electric-sql/pglite": "^0.3.15",
+    "@electric-sql/pglite-socket": "0.0.20",
+    "esbuild": "^0.25.12"
+  }
+}

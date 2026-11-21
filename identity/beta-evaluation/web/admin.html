@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Identity administration | Raymond Gray</title>
+  <link rel="stylesheet" href="/assets/sign-in.css">
+  <script src="/assets/admin.js" defer></script>
+</head>
+<body class="admin-page">
+  <header class="brand">
+    <img src="/assets/logo.webp" alt="Raymond Gray">
+    <span>Identity administration</span>
+  </header>
+  <main class="panel">
+    <div class="content">
+      <h1>Manage application access</h1>
+      <p>A central account alone grants no app access. A user can sign in only to clients in realms where they have an active membership. Each app manages its own staff roles and permissions.</p>
+      <p id="status" role="status">Checking administrator access…</p>
+
+      <section id="console" hidden>
+        <nav class="admin-nav">
+          <a href="/account">Your account</a>
+          <button id="signout" class="secondary" type="button">Sign out</button>
+        </nav>
+
+        <div class="tabs" role="tablist" aria-label="Administration sections">
+          <button role="tab" id="tab-realms" aria-selected="true" aria-controls="panel-realms" tabindex="0">Realms</button>
+          <button role="tab" id="tab-accounts" aria-selected="false" aria-controls="panel-accounts" tabindex="-1">Existing accounts</button>
+          <button role="tab" id="tab-invite" aria-selected="false" aria-controls="panel-invite" tabindex="-1">Invite new account</button>
+          <button role="tab" id="tab-invitations" aria-selected="false" aria-controls="panel-invitations" tabindex="-1">Recent invitations</button>
+          <button role="tab" id="tab-register" aria-selected="false" aria-controls="panel-register" tabindex="-1">Register OIDC application</button>
+          <button role="tab" id="tab-clients" aria-selected="false" aria-controls="panel-clients" tabindex="-1">Registered applications</button>
+          <button role="tab" id="tab-connect" aria-selected="false" aria-controls="panel-connect" tabindex="-1">Connect existing OAuth client</button>
+        </div>
+
+        <div id="panel-realms" role="tabpanel" aria-labelledby="tab-realms">
+          <h2>Realms</h2>
+          <form id="realm-form" class="card-form">
+            <div class="form-row">
+              <label for="realm-name">Realm name</label>
+              <input id="realm-name" required maxlength="100" placeholder="e.g., VMMS Production">
+            </div>
+            <div class="form-row">
+              <label for="realm-slug">Realm slug</label>
+              <input id="realm-slug" required pattern="[a-z0-9]+(?:-[a-z0-9]+)*" placeholder="e.g., vmms-prod" title="Lowercase, numbers, hyphens only">
+            </div>
+            <button type="submit">Create realm</button>
+          </form>
+
+          <h3>Existing realms</h3>
+          <div id="realms" class="table-container" role="region" aria-label="Realms list" tabindex="0"></div>
+        </div>
+
+        <div id="panel-accounts" role="tabpanel" aria-labelledby="tab-accounts" hidden>
+          <h2>Existing accounts</h2>
+          <p>Find an already verified central account, then grant or remove access to a realm.</p>
+          <div class="search-box">
+            <label for="user-search">Search email or name</label>
+            <input id="user-search" type="search" placeholder="Type to search…">
+          </div>
+          <div id="users" class="table-container" role="region" aria-label="Accounts list" tabindex="0"></div>
+        </div>
+
+        <div id="panel-invite" role="tabpanel" aria-labelledby="tab-invite" hidden>
+          <h2>Invite new account</h2>
+          <p>The recipient must sign in with Google using this exact email. Google verifies the address; only then are the selected realm memberships activated. A VMMS invitation grants access only to VMMS clients; it does not grant access to the Raymond Gray platform or other apps. No app roles or permissions are assigned here. Sign-in instructions are sent by email when delivery is configured.</p>
+
+          <form id="invite-form" class="card-form">
+            <div class="form-row">
+              <label for="invite-name">Invitee name</label>
+              <input id="invite-name" required maxlength="100" placeholder="Full name">
+            </div>
+            <div class="form-row">
+              <label for="invite-email">Exact email address</label>
+              <input id="invite-email" type="email" required maxlength="254" placeholder="user@domain.com">
+            </div>
+
+            <fieldset class="realm-selection">
+              <legend>Grant access to realms</legend>
+              <div id="invite-realms" class="checkbox-grid"></div>
+              <p class="hint" id="invite-realms-hint">Select one or more realms. Create a realm first if none exist.</p>
+            </fieldset>
+
+            <div class="form-actions">
+              <button type="submit">Create invitation</button>
+              <button type="button" id="invite-add-another" class="secondary">Add another invite</button>
+            </div>
+          </form>
+
+          <div id="invitation-result" aria-live="polite" class="result-message"></div>
+
+          <h3>Pending invitations in this session</h3>
+          <div id="session-invitations" class="table-container" role="region" aria-label="Session invitations" tabindex="0"></div>
+        </div>
+
+        <div id="panel-invitations" role="tabpanel" aria-labelledby="tab-invitations" hidden>
+          <h2>Recent invitations</h2>
+          <div id="invitations" class="table-container" role="region" aria-label="Invitations list" tabindex="0"></div>
+        </div>
+
+        <div id="panel-register" role="tabpanel" aria-labelledby="tab-register" hidden>
+          <h2>Register an OIDC application</h2>
+          <p>Register a confidential web client under a realm. Use one exact callback URL per line; the client secret stays on the app server. Native applications need a separate reviewed registration workflow. Unassigned clients cannot authorize sign-ins.</p>
+
+          <form id="new-client-form" class="card-form">
+            <div class="form-row">
+              <label for="new-client-name">Application name</label>
+              <input id="new-client-name" required maxlength="100" placeholder="e.g., VMMS Web App">
+            </div>
+            <div class="form-row">
+              <label for="new-client-realm">Realm</label>
+              <select id="new-client-realm" required>
+                <option value="">Select a realm…</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="new-client-redirects">Exact redirect URIs <span class="required" aria-hidden="true">*</span></label>
+              <textarea id="new-client-redirects" rows="4" required placeholder="https://vmms.raymond-gray.org/api/v1/auth/oidc/callback&#10;https://vmms-staging.raymond-gray.org/api/v1/auth/oidc/callback"></textarea>
+              <p class="hint">One HTTPS URL per line. Loopback (localhost) allowed for development.</p>
+            </div>
+            <div class="form-row">
+              <label for="new-client-logout">Post-logout redirect URIs (optional)</label>
+              <textarea id="new-client-logout" rows="2" placeholder="https://vmms.raymond-gray.org/api/v1/auth/oidc/logout/callback&#10;https://vmms-staging.raymond-gray.org/api/v1/auth/oidc/logout/callback"></textarea>
+              <p class="hint">One HTTPS URL per line.</p>
+            </div>
+            <div class="form-row">
+              <label for="new-client-backchannel">Back-channel logout URI (recommended)</label>
+              <input id="new-client-backchannel" type="url" placeholder="https://vmms.raymond-gray.org/api/v1/auth/oidc/backchannel-logout">
+              <p class="hint">Exact HTTPS URL. Enables single logout across sessions.</p>
+            </div>
+            <div class="form-actions">
+              <button type="submit" id="register-assign-btn">Register and assign</button>
+            </div>
+          </form>
+
+          <div id="new-client-result" aria-live="polite" class="result-message"></div>
+        </div>
+
+        <div id="panel-clients" role="tabpanel" aria-labelledby="tab-clients" hidden>
+          <h2>Registered applications</h2>
+          <p>Applications connected to realms. Unassigned clients cannot authorize sign-ins.</p>
+          <div id="clients" class="table-container" role="region" aria-label="Registered applications" tabindex="0"></div>
+        </div>
+
+        <div id="panel-connect" role="tabpanel" aria-labelledby="tab-connect" hidden>
+          <h2>Connect an existing OAuth client</h2>
+          <p>Use this for a client that was registered before realm management. It remains denied until you assign it to a realm.</p>
+          <form id="client-form" class="card-form">
+            <div class="form-row">
+              <label for="client-realm">Realm</label>
+              <select id="client-realm" required>
+                <option value="">Select a realm…</option>
+              </select>
+            </div>
+            <div class="form-row">
+              <label for="client-id">OIDC client ID</label>
+              <input id="client-id" required autocomplete="off" placeholder="Enter existing client ID">
+            </div>
+            <button type="submit">Connect client</button>
+          </form>
+        </div>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

@@ -1,0 +1,286 @@
+import { randomUUID } from 'node:crypto';
+import { APIError, createAuthEndpoint, sensitiveSessionMiddleware } from 'better-auth/api';
+import { z } from 'zod';
+import { hasFreshMfa } from './mfa-assurance.mjs';
+
+const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
+
+export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserSessions = async () => {}, resendApiKey = process.env.RESEND_API_KEY, emailFrom = process.env.EMAIL_FROM }) {
+  const owner = String(ownerEmail || '').trim().toLowerCase();
+
+  async function sendInvitationEmail({ email, name, realmNames }) {
+    if (!resendApiKey || !emailFrom) return { sent: false, reason: 'email_not_configured' };
+    const signInUrl = `${origin}/sign-in`;
+    const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+    const realmList = realmNames.map(escapeHtml).join(', ');
+    let response;
+    try { response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${resendApiKey}`, 'content-type': 'application/json' },
+      body: JSON.stringify({
+        from: emailFrom,
+        to: [email],
+        subject: 'You have access to Raymond Gray services',
+        text: `Hello ${name},\n\nYou have been invited to: ${realmNames.join(', ')}.\n\nSign in with Google using ${email} to activate your access: ${signInUrl}\n\nAfter sign-in, your account and selected realm access will be activated automatically.`,
+        html: `<p>Hello ${escapeHtml(name)},</p><p>You have been invited to: ${realmList}.</p><p>Sign in with Google using <strong>${escapeHtml(email)}</strong> to activate your access:</p><p><a href="${escapeHtml(signInUrl)}">Sign in to Raymond Gray</a></p><p>After sign-in, your account and selected realm access will be activated automatically.</p>`,
+      }),
+    }); } catch { return { sent: false, reason: 'provider_unavailable' }; }
+    if (!response.ok) return { sent: false, reason: 'provider_rejected' };
+    return { sent: true };
+  }
+
+  async function administrator(request) {
+    const current = await auth.api.getSession({ headers: request.headers });
+    const user = current?.user;
+    if (!user?.emailVerified || !hasFreshMfa(current?.session, user)) return null;
+    if (user.email.toLowerCase() === owner) return current;
+    const result = await pool.query('select 1 from "managedIdentityAdmin" where "userId"=$1', [user.id]);
+    return result.rowCount ? current : null;
+  }
+
+  async function transaction(work) {
+    const client = await pool.connect();
+    try { await client.query('begin'); const value = await work(client); await client.query('commit'); return value; }
+    catch (error) { await client.query('rollback'); throw error; }
+    finally { client.release(); }
+  }
+  async function log(db, actorId, action, targetType, targetId) {
+    await db.query('insert into "managedIdentityAudit" (id,"actorId",action,"targetType","targetId",outcome) values ($1,$2,$3,$4,$5,$6)', [randomUUID(), actorId, action, targetType, targetId, 'success']);
+  }
+
+  return async request => {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith('/api/auth/managed/admin/')) return null;
+    if (url.pathname === '/api/auth/managed/admin/revoke-user-sessions') return null;
+    if (request.method !== 'GET' && request.headers.get('origin') !== origin) return json({ error: 'forbidden' }, 403);
+    const actor = await administrator(request);
+    if (!actor) return json({ error: 'administrator MFA required' }, 403);
+    const path = url.pathname.slice('/api/auth/managed/admin'.length);
+    try {
+      if (request.method === 'GET' && path === '/overview') {
+        const [realms, users, clients] = await Promise.all([
+          pool.query('select count(*)::int as count from "managedRealm" where status=$1', ['active']),
+          pool.query('select count(*)::int as count from "user"'),
+          pool.query('select count(*)::int as count from "managedRealmClient"')
+        ]);
+        return json({ realms: realms.rows[0].count, users: users.rows[0].count, clients: clients.rows[0].count });
+      }
+      if (request.method === 'GET' && path === '/realms') {
+        const result = await pool.query('select r.id,r.slug,r.name,r.status,r."createdAt", count(distinct rc."clientId")::int as "clientCount",count(distinct m."userId") filter (where m.status=$1)::int as "memberCount" from "managedRealm" r left join "managedRealmClient" rc on rc."realmId"=r.id left join "managedRealmMembership" m on m."realmId"=r.id group by r.id order by r.name', ['active']);
+        return json({ realms: result.rows });
+      }
+      if (request.method === 'GET' && path === '/clients') {
+        const result = await pool.query('select c."clientId",c.name,c."applicationType",c."redirectUris",c."postLogoutRedirectUris",c."backchannelLogoutUri",coalesce(c.disabled,false) as disabled,r.id as "realmId",r.name as "realmName" from "managedRealmClient" m join "managedRealm" r on r.id=m."realmId" join "oauthClient" c on c."clientId"=m."clientId" order by r.name,c.name');
+        return json({ clients: result.rows });
+      }
+      if (request.method === 'GET' && path === '/users') {
+        const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
+        const result = await pool.query('select u.id,u.name,u.email,u."emailVerified",u."twoFactorEnabled",u."createdAt",coalesce(json_agg(json_build_object(\'realmId\',r.id,\'slug\',r.slug,\'name\',r.name,\'status\',m.status)) filter (where r.id is not null),\'[]\') as memberships from "user" u left join "managedRealmMembership" m on m."userId"=u.id left join "managedRealm" r on r.id=m."realmId" where ($1=\'\' or lower(u.email) like lower($1) or lower(u.name) like lower($1)) group by u.id order by u."createdAt" desc limit 100', [q ? `%${q}%` : '']);
+        return json({ users: result.rows });
+      }
+      if (request.method === 'GET' && path === '/invitations') {
+        const result = await pool.query('select i.id,i.email,i.name,case when i.status=$1 and i."expiresAt"<=now() then $2 else i.status end as status,i."expiresAt",i."createdAt",coalesce(json_agg(json_build_object(\'realmId\',r.id,\'slug\',r.slug,\'name\',r.name)) filter (where r.id is not null),\'[]\') as realms from "managedIdentityInvitation" i left join "managedInvitationRealm" ir on ir."invitationId"=i.id left join "managedRealm" r on r.id=ir."realmId" group by i.id order by i."createdAt" desc limit 100', ['pending', 'expired']);
+        return json({ invitations: result.rows });
+      }
+      if (request.method !== 'POST') return json({ error: 'not found' }, 404);
+      const body = await request.json();
+      if (path === '/realms') {
+        const slug = String(body.slug || '').trim().toLowerCase();
+        const name = String(body.name || '').trim();
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) || !name || name.length > 100) return json({ error: 'Provide a valid realm name and slug.' }, 400);
+        const id = randomUUID();
+        await transaction(async db => {
+          await db.query('insert into "managedRealm" (id,slug,name,"createdBy") values ($1,$2,$3,$4)', [id, slug, name, actor.user.id]);
+          await log(db, actor.user.id, 'realm.created', 'realm', id);
+        });
+        return json({ id, slug, name, status: 'active' }, 201);
+      }
+      if (path === '/realms/status') {
+        const id = String(body.realmId || '');
+        const status = body.status;
+        if (!id || !['active', 'suspended'].includes(status)) return json({ error: 'Invalid realm status.' }, 400);
+        const changed = await transaction(async db => {
+          const realm = await db.query('update "managedRealm" set status=$2,"updatedAt"=now() where id=$1 returning id', [id, status]);
+          if (!realm.rowCount) return false;
+          if (status === 'suspended') {
+            await db.query('update "oauthRefreshToken" set revoked=coalesce(revoked,now()) where "clientId" in (select "clientId" from "managedRealmClient" where "realmId"=$1)', [id]);
+            await db.query('update "oauthAccessToken" set revoked=coalesce(revoked,now()) where "clientId" in (select "clientId" from "managedRealmClient" where "realmId"=$1)', [id]);
+          }
+          await log(db, actor.user.id, `realm.${status}`, 'realm', id);
+          return true;
+        });
+        return changed ? json({ ok: true }) : json({ error: 'Realm not found.' }, 404);
+      }
+      if (path === '/memberships') {
+        const realmId = String(body.realmId || '');
+        const userId = String(body.userId || '');
+        const action = body.action;
+        if (!realmId || !userId || !['grant', 'revoke'].includes(action)) return json({ error: 'Invalid membership request.' }, 400);
+        const result = await transaction(async db => {
+          const realm = await db.query('select id from "managedRealm" where id=$1 and status=$2 for update', [realmId, 'active']);
+          const user = await db.query('select id from "user" where id=$1 and "emailVerified"=true for update', [userId]);
+          if (!realm.rowCount || !user.rowCount) return false;
+          const membership = await db.query('select status from "managedRealmMembership" where "realmId"=$1 and "userId"=$2 for update', [realmId, userId]);
+          if (action === 'grant') {
+            if (membership.rows[0]?.status === 'active') return { changed: false, revokeSessions: false };
+            await db.query('insert into "managedRealmMembership" ("realmId","userId","createdBy") values ($1,$2,$3) on conflict ("realmId","userId") do update set status=$4,"updatedAt"=now()', [realmId, userId, actor.user.id, 'active']);
+          }
+          else {
+            if (!membership.rowCount) return false;
+            if (membership.rows[0].status === 'suspended') return { changed: false, revokeSessions: true };
+            await db.query('update "managedRealmMembership" set status=$3,"updatedAt"=now() where "realmId"=$1 and "userId"=$2', [realmId, userId, 'suspended']);
+            await db.query('update "oauthRefreshToken" set revoked=coalesce(revoked,now()) where "userId"=$1 and "clientId" in (select "clientId" from "managedRealmClient" where "realmId"=$2)', [userId, realmId]);
+            await db.query('update "oauthAccessToken" set revoked=coalesce(revoked,now()) where "userId"=$1 and "clientId" in (select "clientId" from "managedRealmClient" where "realmId"=$2)', [userId, realmId]);
+          }
+          await log(db, actor.user.id, `membership.${action}`, 'realm', `${realmId}:${userId}`);
+          return { changed: true, revokeSessions: action === 'revoke' };
+        });
+        if (!result) return json({ error: 'Active realm and verified account required.' }, 404);
+        if (result.revokeSessions) await revokeUserSessions(userId, request);
+        return json({ ok: true, changed: result.changed });
+      }
+      if (path === '/invitations') {
+        const email = String(body.email || '').trim().toLowerCase();
+        const name = String(body.name || '').trim();
+        const realmIds = Array.isArray(body.realmIds) ? [...new Set(body.realmIds.map(value => String(value)))] : [];
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254 || !name || name.length > 100 || realmIds.length < 1 || realmIds.length > 20) return json({ error: 'Provide a valid email, name, and one or more realms.' }, 400);
+        const id = randomUUID();
+        const created = await transaction(async db => {
+          const user = await db.query('select id from "user" where lower(email)=$1', [email]);
+          if (user.rowCount) return { exists: true };
+          const expired = await db.query('update "managedIdentityInvitation" set status=$2 where email=$1 and status=$3 and "expiresAt"<=now() returning id', [email, 'expired', 'pending']);
+          for (const invite of expired.rows) await log(db, actor.user.id, 'invitation.expired', 'invitation', invite.id);
+          const activeRealms = await db.query('select id,name from "managedRealm" where id=any($1::text[]) and status=$2 for update', [realmIds, 'active']);
+          if (activeRealms.rowCount !== realmIds.length) return { invalidRealm: true };
+          await db.query('insert into "managedIdentityInvitation" (id,email,name,"invitedBy","expiresAt") values ($1,$2,$3,$4,now()+interval \'7 days\')', [id, email, name, actor.user.id]);
+          for (const realmId of realmIds) await db.query('insert into "managedInvitationRealm" ("invitationId","realmId") values ($1,$2)', [id, realmId]);
+          await log(db, actor.user.id, 'invitation.created', 'invitation', id);
+          return { exists: false, realmNames: activeRealms.rows.map(realm => realm.name) };
+        });
+        if (created.exists) return json({ error: 'This email already has a central account. Search for it and grant realm access directly.' }, 409);
+        if (created.invalidRealm) return json({ error: 'Every selected realm must be active.' }, 400);
+        const delivery = await sendInvitationEmail({ email, name, realmNames: created.realmNames });
+        await pool.query('insert into "managedIdentityAudit" (id,"actorId",action,"targetType","targetId",outcome) values ($1,$2,$3,$4,$5,$6)', [randomUUID(), actor.user.id, delivery.sent ? 'invitation.email_sent' : 'invitation.email_failed', 'invitation', id, delivery.sent ? 'success' : 'denied']);
+        return json({ id, email, name, status: 'pending', signInUrl: `${origin}/sign-in`, emailSent: delivery.sent }, 201);
+      }
+      if (path === '/invitations/send') {
+        const id = String(body.id || '');
+        const invite = await pool.query('select i.id,i.email,i.name,coalesce(array_agg(r.name order by r.name) filter (where r.id is not null),array[]::text[]) as "realmNames" from "managedIdentityInvitation" i left join "managedInvitationRealm" ir on ir."invitationId"=i.id left join "managedRealm" r on r.id=ir."realmId" and r.status=$2 where i.id=$1 and i.status=$3 and i."expiresAt">now() group by i.id', [id, 'active', 'pending']);
+        if (!invite.rowCount) return json({ error: 'Active pending invitation not found.' }, 404);
+        const delivery = await sendInvitationEmail({ email: invite.rows[0].email, name: invite.rows[0].name, realmNames: invite.rows[0].realmNames });
+        await pool.query('insert into "managedIdentityAudit" (id,"actorId",action,"targetType","targetId",outcome) values ($1,$2,$3,$4,$5,$6)', [randomUUID(), actor.user.id, delivery.sent ? 'invitation.email_resent' : 'invitation.email_failed', 'invitation', id, delivery.sent ? 'success' : 'denied']);
+        return json({ emailSent: delivery.sent, error: delivery.sent ? undefined : 'Invitation remains active, but email delivery could not be confirmed.' });
+      }
+      if (path === '/invitations/revoke') {
+        const id = String(body.id || '');
+        const result = await transaction(async db => {
+          const invitation = await db.query('update "managedIdentityInvitation" set status=$2,"revokedAt"=now() where id=$1 and status=$3 returning id', [id, 'revoked', 'pending']);
+          if (invitation.rowCount) await log(db, actor.user.id, 'invitation.revoked', 'invitation', id);
+          return invitation.rowCount;
+        });
+        return result ? json({ ok: true }) : json({ error: 'Pending invitation not found.' }, 404);
+      }
+      if (path === '/clients/link') {
+        const realmId = String(body.realmId || '');
+        const clientId = String(body.clientId || '');
+        if (!realmId || !clientId) return json({ error: 'Realm and client ID required.' }, 400);
+        const result = await transaction(async db => {
+          const realm = await db.query('select id from "managedRealm" where id=$1 and status=$2 for update', [realmId, 'active']);
+          const client = await db.query('select "clientId" from "oauthClient" where "clientId"=$1 and coalesce(disabled,false)=false for update', [clientId]);
+          if (!realm.rowCount || !client.rowCount) return false;
+          await db.query('insert into "managedRealmClient" ("realmId","clientId","createdBy") values ($1,$2,$3)', [realmId, clientId, actor.user.id]);
+          await log(db, actor.user.id, 'client.linked', 'client', clientId);
+          return true;
+        });
+        if (!result) return json({ error: 'Active realm and OIDC client required.' }, 404);
+        return json({ ok: true });
+      }
+      if (path === '/clients/status') {
+        const clientId = String(body.clientId || '');
+        const disabled = body.disabled;
+        if (!clientId || typeof disabled !== 'boolean') return json({ error: 'Invalid client status.' }, 400);
+        const changed = await transaction(async db => {
+          const client = await db.query('update "oauthClient" set disabled=$2,"updatedAt"=now() where "clientId"=$1 and exists (select 1 from "managedRealmClient" where "clientId"=$1) returning "clientId"', [clientId, disabled]);
+          if (!client.rowCount) return false;
+          if (disabled) {
+            await db.query('update "oauthRefreshToken" set revoked=coalesce(revoked,now()) where "clientId"=$1', [clientId]);
+            await db.query('update "oauthAccessToken" set revoked=coalesce(revoked,now()) where "clientId"=$1', [clientId]);
+          }
+          await log(db, actor.user.id, disabled ? 'client.disabled' : 'client.enabled', 'client', clientId);
+          return true;
+        });
+        return changed ? json({ ok: true }) : json({ error: 'Assigned OIDC client not found.' }, 404);
+      }
+      return json({ error: 'not found' }, 404);
+    } catch (error) {
+      if (error?.code === '23505') return json({ error: 'That slug, membership, or client assignment already exists.' }, 409);
+      if (error?.code === '42P01') return json({ error: 'Control plane migration is not installed.' }, 503);
+      return json({ error: 'Request could not be completed.' }, 500);
+    }
+  };
+}
+
+export async function realmAccessAllowed({ pool, clientId, userId }) {
+  if (!clientId || !userId) return false;
+  try {
+    await acceptPendingInvitation(pool, userId);
+    const result = await pool.query('select 1 from "managedRealmClient" rc join "managedRealm" r on r.id=rc."realmId" and r.status=$3 join "managedRealmMembership" m on m."realmId"=r.id and m.status=$3 join "user" u on u.id=m."userId" and u."emailVerified"=true where rc."clientId"=$1 and m."userId"=$2 and exists (select 1 from "oauthClient" c where c."clientId"=rc."clientId" and coalesce(c.disabled,false)=false)', [clientId, userId, 'active']);
+    return result.rowCount > 0;
+  } catch { return false; }
+}
+
+export async function acceptPendingInvitation(pool, userId) {
+  const db = await pool.connect();
+  try {
+    await db.query('begin');
+    const invite = await db.query('select i.id,i."invitedBy" from "managedIdentityInvitation" i join "user" u on lower(u.email)=i.email and u."emailVerified"=true where u.id=$1 and i.status=$2 and i."expiresAt">now() order by i."createdAt" limit 1 for update', [userId, 'pending']);
+    if (!invite.rowCount) { await db.query('commit'); return false; }
+    await db.query('insert into "managedRealmMembership" ("realmId","userId",status,"createdBy") select ir."realmId",$2,$3,i."invitedBy" from "managedInvitationRealm" ir join "managedRealm" r on r.id=ir."realmId" and r.status=$4 join "managedIdentityInvitation" i on i.id=ir."invitationId" where ir."invitationId"=$1 on conflict ("realmId","userId") do update set status=excluded.status,"updatedAt"=now()', [invite.rows[0].id, userId, 'active', 'active']);
+    await db.query('update "managedIdentityInvitation" set status=$2,"acceptedUserId"=$3,"acceptedAt"=now() where id=$1', [invite.rows[0].id, 'accepted', userId]);
+    await db.query('insert into "managedIdentityAudit" (id,"actorId",action,"targetType","targetId",outcome) values ($1,$2,$3,$4,$5,$6)', [randomUUID(), userId, 'invitation.accepted', 'invitation', invite.rows[0].id, 'success']);
+    await db.query('commit');
+    return true;
+  } catch (error) { await db.query('rollback'); throw error; }
+  finally { db.release(); }
+}
+
+export function createInvitationSignupHooks({ pool, ownerBootstrapEmail }) {
+  const owner = String(ownerBootstrapEmail || '').trim().toLowerCase();
+  return {
+    user: { create: {
+      before: async user => {
+        const email = typeof user?.email === 'string' ? user.email.trim().toLowerCase() : '';
+        if (!user?.emailVerified || !email) return false;
+        if (owner && email === owner) return { data: user };
+        try {
+          const invite = await pool.query('select name from "managedIdentityInvitation" where email=$1 and status=$2 and "expiresAt">now()', [email, 'pending']);
+          return invite.rowCount ? { data: { ...user, name: invite.rows[0].name } } : false;
+        } catch { return false; }
+      },
+      after: async user => {
+        if (!user?.emailVerified || !user.id) return;
+        try { await acceptPendingInvitation(pool, user.id); } catch { /* OIDC remains fail-closed; next authorization retries acceptance. */ }
+      },
+    } },
+  };
+}
+
+export function createSessionRevocationPlugin({ ownerEmail }) {
+  const owner = String(ownerEmail || '').trim().toLowerCase();
+  return {
+    id: 'managed-session-revocation',
+    endpoints: {
+      revokeManagedUserSessions: createAuthEndpoint('/managed/admin/revoke-user-sessions', {
+        method: 'POST',
+        use: [sensitiveSessionMiddleware],
+        requireHeaders: true,
+        body: z.object({ userId: z.string().min(1).max(255) }).strict(),
+      }, async ctx => {
+        const current = ctx.context.session;
+        if (!owner || current?.user?.emailVerified !== true || current.user.email.toLowerCase() !== owner || !hasFreshMfa(current.session, current.user)) throw APIError.from('FORBIDDEN', { message: 'A fresh-MFA identity administrator is required.' });
+        await ctx.context.internalAdapter.deleteUserSessions(ctx.body.userId);
+        return ctx.json({ ok: true });
+      }),
+    },
+  };
+}

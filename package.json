@@ -5,12 +5,40 @@
   "scripts": {
     "test:passkey": "node scripts/smoke-local-passkey.mjs",
     "test:theme": "node scripts/smoke-login-theme.mjs",
-    "test:persistence": "node scripts/smoke-local-persistence.mjs"
+    "test:persistence": "node scripts/smoke-local-persistence.mjs",
+    "test:provisioning": "node --test provisioning/test/*.test.mjs",
+    "test:provisioning:postgres": "node provisioning/test/run-postgres-integration.mjs",
+    "test:provisioning:staging": "node provisioning/test/real-services-stage.mjs",
+    "test:admin": "playwright test identity/beta-evaluation/tests/admin.spec.ts",
+    "test:admin:headed": "playwright test identity/beta-evaluation/tests/admin.spec.ts --headed",
+    "test:admin:ui": "playwright test identity/beta-evaluation/tests/admin.spec.ts --ui",
+    "test:e2e": "playwright test",
+    "migrate:provisioning": "node provisioning/scripts/migrate.mjs",
+    "start:provisioning": "node provisioning/src/server.mjs",
+    "start:admin": "node identity/beta-evaluation/api/index.mjs",
+    "dev:admin": "node --watch identity/beta-evaluation/api/index.mjs",
+    "docker:admin:build": "docker build -f Dockerfile.admin -t raymond-gray-admin .",
+    "docker:admin:up": "docker compose -f docker-compose.admin.yaml up -d",
+    "docker:admin:down": "docker compose -f docker-compose.admin.yaml down",
+    "docker:admin:logs": "docker compose -f docker-compose.admin.yaml logs -f",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "bun test"
   },
   "engines": {
     "node": ">=20"
   },
+  "packageManager": "bun@1.4.5",
+  "workspaces": [
+    "identity",
+    "identity/beta-evaluation"
+  ],
   "devDependencies": {
     "playwright": "^1.65.0"
+  },
+  "dependencies": {
+    "fastify": "^5.12.8",
+    "jose": "^6.2.17",
+    "pg": "^8.23.1"
   }
 }

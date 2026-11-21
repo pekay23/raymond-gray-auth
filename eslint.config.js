@@ -47,6 +47,7 @@
     "themes/",
     "*.pyc",
     "*.tar.gz",
-    "package-lock.json"
+    "package-lock.json",
+    "bun.lock"
   ]
 }

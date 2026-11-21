@@ -1,6 +1,6 @@
 version: 2
 updates:
-  - package-ecosystem: "npm"
+  - package-ecosystem: "bun"
     directory: "/"
     schedule:
       interval: "weekly"
@@ -14,10 +14,10 @@ updates:
       - "pekay23"
     labels:
       - "dependencies"
-      - "npm"
+      - "bun"
     commit-message:
-      prefix: "deps(npm):"
-      prefix-development: "deps-dev(npm):"
+      prefix: "deps(bun):"
+      prefix-development: "deps-dev(bun):"
       include: "scope"
     groups:
       dev-dependencies:
@@ -36,6 +36,46 @@ updates:
         update-types:
           - "minor"
           - "patch"
+
+  - package-ecosystem: "bun"
+    directory: "/identity"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 10
+    reviewers:
+      - "pekay23"
+    assignees:
+      - "pekay23"
+    labels:
+      - "dependencies"
+      - "bun"
+    commit-message:
+      prefix: "deps(bun):"
+      prefix-development: "deps-dev(bun):"
+      include: "scope"
+
+  - package-ecosystem: "bun"
+    directory: "/identity/beta-evaluation"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "09:00"
+      timezone: "UTC"
+    open-pull-requests-limit: 10
+    reviewers:
+      - "pekay23"
+    assignees:
+      - "pekay23"
+    labels:
+      - "dependencies"
+      - "bun"
+    commit-message:
+      prefix: "deps(bun):"
+      prefix-development: "deps-dev(bun):"
+      include: "scope"
 
   - package-ecosystem: "docker"
     directory: "/"
