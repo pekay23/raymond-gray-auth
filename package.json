@@ -21,7 +21,6 @@
     "docker:admin:up": "docker compose -f docker-compose.admin.yaml up -d",
     "docker:admin:down": "docker compose -f docker-compose.admin.yaml down",
     "docker:admin:logs": "docker compose -f docker-compose.admin.yaml logs -f",
-    "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "bun test"
   },
