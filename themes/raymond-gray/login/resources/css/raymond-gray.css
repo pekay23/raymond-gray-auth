@@ -38,7 +38,8 @@ body#keycloak-bg::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 0 50% 0 0;
+  inset: 0 0 auto;
+  height: min(35svh, 17rem);
   background-color: #111;
   background-image: url("../img/workshop-panorama-1024.webp");
   background-position: center;
@@ -57,7 +58,8 @@ body#keycloak-bg::before {
 
 .pf-v5-c-login__container {
   display: grid;
-  grid-template-columns: minmax(0, 1.08fr) minmax(22rem, .92fr);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(9rem, 35svh) minmax(0, 1fr);
   align-items: stretch;
   width: 100%;
   max-width: none;
@@ -85,6 +87,8 @@ body#keycloak-bg::before {
   font-weight: 600;
   line-height: 1.4;
   text-shadow: 0 1px 2px rgb(0 0 0 / 35%);
+  width: 100%;
+  height: 100%;
 }
 
 #kc-header-wrapper::before {
@@ -97,8 +101,8 @@ body#keycloak-bg::before {
 }
 
 .pf-v5-c-login__main {
-  grid-column: 2;
-  grid-row: 1;
+  grid-column: 1;
+  grid-row: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -106,7 +110,7 @@ body#keycloak-bg::before {
   width: auto;
   max-width: none;
   min-width: 0;
-  min-height: 100svh;
+  min-height: 65svh;
   margin: 0;
   padding: clamp(1.25rem, 5vw, 5rem);
   background: var(--rg-paper);
@@ -201,12 +205,13 @@ select:focus-visible {
 
 @media (min-width: 40rem) and (max-width: 63.999rem) {
   body#keycloak-bg::before {
-    inset-inline-end: 50%;
+    height: min(35svh, 17rem);
     background-image: url("../img/workshop-square-768.webp");
   }
 
   .pf-v5-c-login__container {
-    grid-template-columns: minmax(15rem, .78fr) minmax(0, 1.22fr);
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(9rem, 35svh) minmax(0, 1fr);
   }
 
   .pf-v5-c-login__main {
