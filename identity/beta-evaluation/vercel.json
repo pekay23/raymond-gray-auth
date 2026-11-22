@@ -1,5 +1,5 @@
 {
-  "functions": { "api/index.mjs": { "includeFiles": "web/**" } },
+  "functions": { "api/index.mjs": { "includeFiles": "web/**, public/**" } },
   "rewrites": [
     { "source": "/", "destination": "/sign-in" },
     { "source": "/sign-in", "destination": "/api/index" },
@@ -7,6 +7,7 @@
     { "source": "/consent", "destination": "/api/index" },
     { "source": "/account", "destination": "/api/index" },
     { "source": "/admin", "destination": "/api/index" },
+    { "source": "/assets/:path*", "destination": "/api/index" },
     { "source": "/api/auth/:path*", "destination": "/api/index" },
     { "source": "/evaluation/:path*", "destination": "/api/index" }
   ]

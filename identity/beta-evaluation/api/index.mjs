@@ -12,6 +12,36 @@ export default {
       service ??= production ? createProductionAuth() : createProtectedPreviewAuth();
       const url = new URL(request.url);
       if (url.origin !== service.origin) return new Response(null, { status: 403, headers });
+      // Serve static assets from /assets/
+      if (request.method === 'GET' && url.pathname.startsWith('/assets/')) {
+        const assetPath = url.pathname.replace('/assets/', '');
+        const assetFile = new URL(`../public/assets/${assetPath}`, import.meta.url);
+        try {
+          const content = await readFile(assetFile);
+          const ext = assetPath.split('.').pop().toLowerCase();
+          const mimeTypes = {
+            'js': 'application/javascript; charset=utf-8',
+            'css': 'text/css; charset=utf-8',
+            'webp': 'image/webp',
+            'png': 'image/png',
+            'jpg': 'image/jpeg',
+            'jpeg': 'image/jpeg',
+            'svg': 'image/svg+xml',
+            'ico': 'image/x-icon',
+            'json': 'application/json',
+            'mjs': 'application/javascript; charset=utf-8',
+          };
+          return new Response(content, {
+            headers: {
+              ...headers,
+              'content-type': mimeTypes[ext] || 'application/octet-stream',
+              'cache-control': 'public, max-age=31536000, immutable',
+            }
+          });
+        } catch {
+          return new Response(null, { status: 404, headers });
+        }
+      }
       if (request.method === 'GET' && url.pathname === '/') return new Response(null, { status: 302, headers: { ...headers, location: `${service.origin}/sign-in${url.search}` } });
       if (request.method === 'GET' && ['/sign-in', '/mfa', '/consent', '/account', '/admin'].includes(url.pathname)) {
         if (url.pathname === '/admin') return new Response(await readFile(new URL('../web/admin.html', import.meta.url)), { headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } });

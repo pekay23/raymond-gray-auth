@@ -15,8 +15,8 @@
     "test:e2e": "playwright test",
     "migrate:provisioning": "node provisioning/scripts/migrate.mjs",
     "start:provisioning": "node provisioning/src/server.mjs",
-    "start:admin": "node identity/beta-evaluation/api/index.mjs",
-    "dev:admin": "node --watch identity/beta-evaluation/api/index.mjs",
+    "start:admin": "bun identity/beta-evaluation/api/index.mjs",
+    "dev:admin": "bun --watch identity/beta-evaluation/api/index.mjs",
     "docker:admin:build": "docker build -f Dockerfile.admin -t raymond-gray-admin .",
     "docker:admin:up": "docker compose -f docker-compose.admin.yaml up -d",
     "docker:admin:down": "docker compose -f docker-compose.admin.yaml down",
@@ -25,6 +25,7 @@
     "test": "bun test"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.0",
     "eslint": "^9.0.0",
     "playwright": "^1.65.0"
   },
@@ -36,9 +37,6 @@
     "identity",
     "identity/beta-evaluation"
   ],
-  "devDependencies": {
-    "playwright": "^1.65.0"
-  },
   "dependencies": {
     "fastify": "^5.12.8",
     "jose": "^6.2.17",

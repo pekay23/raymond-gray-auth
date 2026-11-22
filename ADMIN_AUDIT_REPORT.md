@@ -254,6 +254,19 @@ This report documents the implementation and audit of the redesigned admin inter
 | `.env.admin.example` | Environment variables template |
 | `ADMIN_AUDIT_REPORT.md` | This audit report |
 
+
+## Migration Notes
+
+### npm to Bun Migration
+- All npm commands replaced with bun equivalents
+- npm ci replaced with bun install --frozen-lockfile
+- npm run replaced with bun run
+- npx playwright replaced with bunx playwright
+- package-lock.json replaced with bun.lock (text format)
+- Dockerfile uses oven/bun:1-alpine base image
+- CI workflow uses oven-sh/setup-bun@v2 action
+- Package manager field set to bun@1.4.5 in package.json
+
 ## Conclusion
 
 The implementation achieves the stated goals:
@@ -278,4 +291,4 @@ The implementation achieves the stated goals:
 
 ---
 *Report generated: 2026-11-21*
-*Reviewed by: LLM Council (4 iterations including final verification)*
+*Reviewed by: LLM Council (5 iterations including final verification)*

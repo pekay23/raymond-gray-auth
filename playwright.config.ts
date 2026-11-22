@@ -36,7 +36,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: 'npm run start:admin',
+    command: 'bun run start:admin',
     url: 'http://localhost:3000/api/auth/managed/capabilities',
     reuseExistingServer: !process.env.CI,
     timeout: 120000,
