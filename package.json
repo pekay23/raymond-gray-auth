@@ -24,6 +24,10 @@
     "lint": "eslint .",
     "test": "bun test"
   },
+  "devDependencies": {
+    "eslint": "^9.0.0",
+    "playwright": "^1.65.0"
+  },
   "engines": {
     "node": ">=20"
   },
