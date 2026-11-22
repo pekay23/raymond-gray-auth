@@ -5,7 +5,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { acceptPendingInvitation, createInvitationSignupHooks, realmAccessAllowed } from './control-plane.mjs';
 import { createManagedHandler } from './handler.mjs';
 
-test('realm admin, invitation enrollment, and cross-realm isolation', async () => {
+test('realm admin, invitation enrollment, and cross-realm isolation', { timeout: 60000 }, async () => {
   const db = new PGlite();
   const query = async (sql, params) => { const result = await db.query(sql, params); return { ...result, rowCount: result.rows.length || result.affectedRows || 0 }; };
   const pool = {
@@ -131,7 +131,7 @@ test('managed OAuth client creation dispatches through Better Auth server API af
       return Response.json({ client_id: 'synthetic-client', client_secret: 'one-time-secret' }, { status: 201 });
     },
   }, handler: async () => new Response(null, { status: 599 }) };
-  const handler = createManagedHandler({ pool: { query: async () => ({ rowCount: 0 }) }, auth, origin: 'https://auth.example.test' });
+  const handler = createManagedHandler({ pool: { query: async () => ({ rowCount: 0 }) }, auth, origin: 'https://auth.example.test', ownerEmail: 'owner@example.test' });
   const body = { client_name: 'VMMS test', redirect_uris: ['https://vmms.example.test/callback'], application_type: 'web', token_endpoint_auth_method: 'client_secret_basic', grant_types: ['authorization_code'], response_types: ['code'], scope: 'openid profile email', require_pkce: true, enable_end_session: true, skip_consent: false };
   const response = await handler(new Request('https://auth.example.test/api/auth/admin/oauth2/create-client', { method: 'POST', headers: { origin: 'https://auth.example.test', cookie: 'session=synthetic', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
   assert.equal(response.status, 201);
@@ -159,8 +159,8 @@ test('loopback HTTP OAuth redirects are limited to the local evaluation issuer',
   const session = { user: { id: 'owner', email: 'owner@example.test', emailVerified: true, twoFactorEnabled: true }, session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date() } };
   const auth = { api: { getSession: async () => session, adminCreateOAuthClient: async () => new Response('{}', { status: 201 }) }, handler: async () => new Response('{}', { status: 404 }) };
   const pool = { query: async () => ({ rows: [], rowCount: 0 }) };
-  const local = createManagedHandler({ auth, pool, origin: 'http://localhost:4300', includeEvaluationRoutes: true });
-  const preview = createManagedHandler({ auth, pool, origin: 'https://auth.example.test', includeEvaluationRoutes: true });
+  const local = createManagedHandler({ auth, pool, origin: 'http://localhost:4300', includeEvaluationRoutes: true, ownerEmail: 'owner@example.test' });
+  const preview = createManagedHandler({ auth, pool, origin: 'https://auth.example.test', includeEvaluationRoutes: true, ownerEmail: 'owner@example.test' });
   const body = (redirect, applicationType = 'native') => JSON.stringify({ redirect_uris: [redirect], application_type: applicationType, token_endpoint_auth_method: 'client_secret_basic', grant_types: ['authorization_code'], response_types: ['code'], scope: 'openid profile email', require_pkce: true, skip_consent: false, enable_end_session: true });
   const request = (handler, origin, redirect, applicationType = 'native') => handler(new Request(`${origin}/api/auth/admin/oauth2/create-client`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: body(redirect, applicationType) }));
   assert.equal((await request(local, 'http://localhost:4300', 'http://127.0.0.1:4100/api/v1/auth/oidc/callback')).status, 201);

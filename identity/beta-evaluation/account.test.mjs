@@ -6,10 +6,10 @@ const origin = 'http://127.0.0.1:4300';
 function fixture({ fresh = true, authenticated = true, twoFactorEnabled = true, passkeys = true, recentLogin = true } = {}) {
   let forwarded = 0;
   const auth = {
-    api: { getSession: async () => authenticated ? { user: { emailVerified: true, twoFactorEnabled }, session: { createdAt: new Date(Date.now() - (recentLogin ? 0 : 16 * 60_000)).toISOString(), twoFactorVerified: fresh, twoFactorVerifiedAt: fresh ? new Date().toISOString() : null } } : null, setPassword: async () => { forwarded++; }, adminCreateOAuthClient: async () => { forwarded++; return Response.json({ ok: true }); } },
+    api: { getSession: async () => authenticated ? { user: { id: 'owner', email: 'owner@example.test', emailVerified: true, twoFactorEnabled }, session: { createdAt: new Date(Date.now() - (recentLogin ? 0 : 16 * 60_000)).toISOString(), twoFactorVerified: fresh, twoFactorVerifiedAt: fresh ? new Date().toISOString() : null } } : null, setPassword: async () => { forwarded++; }, adminCreateOAuthClient: async () => { forwarded++; return Response.json({ ok: true }); } },
     handler: async () => { forwarded++; return new Response('forwarded'); },
   };
-  return { handler: createEvaluationHandler({ auth, pool: {}, origin, digestKey: 'synthetic', availableProviders: ['google'], availablePasskeys: passkeys }), calls: () => forwarded };
+  return { handler: createEvaluationHandler({ auth, pool: {}, origin, digestKey: 'synthetic', availableProviders: ['google'], availablePasskeys: passkeys, ownerEmail: 'owner@example.test' }), calls: () => forwarded };
 }
 
 test('explicit linking requires fresh MFA and a same-origin POST', async () => {
@@ -42,7 +42,7 @@ test('social login callbacks are not blocked by a stale pre-existing session', a
 test('provider capability response exposes no client credentials', async () => {
   const f = fixture();
   const response = await f.handler(new Request(`${origin}/evaluation/capabilities`));
-  assert.deepEqual(await response.json(), { providers: ['google'], passkeys: true });
+  const body = await response.json(); assert.deepEqual(body.providers, ['google']); assert.equal(body.passkeys, true); assert.ok(body.csrfToken);
   assert.match(response.headers.get('cache-control'), /no-store/);
 });
 

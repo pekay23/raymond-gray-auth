@@ -54,7 +54,7 @@ export function createPreviewAdminClientPrivileges(pool) {
 
 // Production is pinned to the existing Vercel project and a dedicated, empty Neon database.
 // The launch database name deliberately differs from the existing live auth database.
-export function createProductionAuth(env = process.env, { clientPrivileges } = {}) {
+export function createProductionAuth(env = process.env, { clientPrivileges, requireTotp = true, enablePasskeys = true } = {}) {
   const origin = env.AUTH_PUBLIC_URL;
   const productionOrigins = new Set(['https://auth.raymond-gray.org', 'https://raymond-gray-auth.vercel.app']);
   if (env.VERCEL_ENV !== 'production' || env.VERCEL_PROJECT_ID !== env.AUTH_PRODUCTION_PROJECT_ID || !productionOrigins.has(origin)) throw new Error('Production identity configuration required.');
@@ -70,9 +70,9 @@ export function createProductionAuth(env = process.env, { clientPrivileges } = {
   if (ownerBootstrapEmail && (!clientAdminEmail || ownerBootstrapEmail !== clientAdminEmail)) throw new Error('Owner bootstrap must match the configured auth operator email.');
   const ownerBootstrap = Boolean(ownerBootstrapEmail && ownerBootstrapEmail === clientAdminEmail);
   const pool = new pg.Pool({ connectionString: database.href, max: 4, connectionTimeoutMillis: 10000, idleTimeoutMillis: 10000 });
-  const socialProviders = googleClientId ? { google: { clientId: googleClientId, clientSecret: googleClientSecret, disableSignUp: false } } : {};
-  const invitationHooks = createInvitationSignupHooks({ pool, ownerBootstrapEmail: ownerBootstrap ? ownerBootstrapEmail : '' });
-  const availablePasskeys = origin === 'https://auth.raymond-gray.org';
+  const socialProviders = googleClientId ? { google: { clientId: googleClientId, clientSecret: googleClientSecret, disableSignUp: !ownerBootstrap } } : {};
+  const invitationHooks = ownerBootstrap ? createInvitationSignupHooks({ pool, ownerBootstrapEmail }) : {};
+  const availablePasskeys = enablePasskeys && origin === 'https://auth.raymond-gray.org';
   const allowClientCreation = clientPrivileges ?? (async ({ action, user }) => action === 'create' && Boolean(clientAdminEmail) && user?.emailVerified === true && user.email?.toLowerCase() === clientAdminEmail);
   return { ...createWithPool({ origin }, pool, { clientPrivileges: allowClientCreation, includeOAuth: true, includePasskey: availablePasskeys, requireMfa: true, secret: env.AUTH_SECRET, socialProviders, ownerBootstrapHooks: invitationHooks, additionalPlugins: [createSessionRevocationPlugin({ ownerEmail: clientAdminEmail })] }), origin, digestKey: env.AUTH_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys };
 }

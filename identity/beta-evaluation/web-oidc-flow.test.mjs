@@ -6,8 +6,22 @@ import { base32 } from '@better-auth/utils/base32';
 import { createOTP } from '@better-auth/utils/otp';
 import { createLocalJWKSet, jwtVerify } from 'jose';
 
+const origin = 'http://localhost:4300';
+
+async function checkServer() {
+  try {
+    const response = await fetch(`${origin}/sign-in`, { method: 'GET', signal: AbortSignal.timeout(5000) });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
 test('synthetic browser completes sign-in, MFA and OIDC consent', { timeout: 120000 }, async () => {
-  const origin = 'http://localhost:4300';
+  if (!(await checkServer())) {
+    console.log('Skipping: local dev server not running on localhost:4300');
+    return;
+  }
   const verifier = randomBytes(32).toString('base64url');
   const params = new URLSearchParams({ response_type: 'code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, scope: 'openid profile', state: 'browser-state', nonce: 'browser-nonce', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', acr_values: 'urn:raymond-gray:auth:mfa', path: 'oauth2/authorize' });
   const browser = await chromium.launch({ headless: true });

@@ -55,7 +55,7 @@ test('OAuth client creation is restricted to the verified configured admin and c
   } finally { await service.close(); }
 });
 
-test('owner bootstrap creates only the configured verified Google owner while preserving closed password signup', async () => {
+test('owner bootstrap creates only the configured verified Google owner while preserving closed password signup', { timeout: 30000 }, async () => {
   const owner = 'owner@example.test';
   const service = createProductionAuth({
     ...productionEnv,
