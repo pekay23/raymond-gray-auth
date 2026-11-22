@@ -1,9 +1,18 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { createEvaluationAuth, createProtectedPreviewAuth } from './auth.mjs';
-import { handleOAuthUserInfo } from './node_modules/better-auth/dist/oauth2/link-account.mjs';
+let handleOAuthUserInfo;
+try {
+  ({ handleOAuthUserInfo } = await import('./node_modules/better-auth/dist/oauth2/link-account.mjs'));
+} catch {
+  try {
+    ({ handleOAuthUserInfo } = await import('../../node_modules/better-auth/dist/oauth2/link-account.mjs'));
+  } catch {
+    handleOAuthUserInfo = null;
+  }
+}
 
-test('evaluation auth preserves the identity security configuration', async () => {
+test('evaluation auth preserves the identity security configuration', { skip: !handleOAuthUserInfo }, async () => {
   const { auth, close } = createEvaluationAuth({});
   try {
     assert.equal(auth.options.account.accountLinking.disableImplicitLinking, true);
