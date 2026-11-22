@@ -24,7 +24,7 @@ test('production identity requires the existing Vercel project, canonical issuer
   assert.equal(service.availablePasskeys, true);
   assert.ok(service.auth.options.plugins.some(plugin => plugin.id === 'passkey'));
   assert.equal(service.auth.options.plugins.find(plugin => plugin.id === 'passkey').options.authenticatorSelection.userVerification, 'required');
-    assert.equal(service.auth.options.plugins.find(plugin => plugin.id === 'two-factor').options.allowPasswordless, true);
+  assert.equal(service.auth.options.plugins.find(plugin => plugin.id === 'two-factor').options.allowPasswordless, true);
   await service.close();
 });
 

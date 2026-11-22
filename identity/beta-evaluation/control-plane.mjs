@@ -24,7 +24,7 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
   async function sendInvitationEmail({ email, name, realmNames }) {
     if (!resendApiKey || !emailFrom) return { sent: false, reason: 'email_not_configured' };
     const signInUrl = `${origin}/sign-in`;
-    const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]);
+    const escapeHtml = value => String(value).replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;' })[character]);
     const realmList = realmNames.map(escapeHtml).join(', ');
     let response;
     try { response = await fetch('https://api.resend.com/emails', {

@@ -44,7 +44,7 @@ try {
     testTotpSecret = new TextDecoder().decode(base32.decode((await page.locator('#setup-key').textContent()).trim()));
     const envPath = new URL('./.env.preview.synthetic', import.meta.url);
     const oldEnv = await readFile(envPath, 'utf8');
-    const newEnv = oldEnv.split(/\r?\n/).filter(line => !line.startsWith('AUTH_PREVIEW_DEMO_TOTP_SECRET=')).join('\n').replace(/\n*$/, '\n') + `AUTH_PREVIEW_DEMO_TOTP_SECRET=${testTotpSecret}\n`;
+    const newEnv = `${oldEnv.split(/\r?\n/).filter(line => !line.startsWith('AUTH_PREVIEW_DEMO_TOTP_SECRET=')).join('\n').replace(/\n*$/, '\n')  }AUTH_PREVIEW_DEMO_TOTP_SECRET=${testTotpSecret}\n`;
     await writeFile(envPath, newEnv, { mode: 0o600 });
     await page.locator('#setup-code').fill(await createOTP(testTotpSecret).totp());
     await page.getByRole('button', { name: 'Finish setup' }).click();

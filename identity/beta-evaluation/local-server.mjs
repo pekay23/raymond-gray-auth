@@ -35,7 +35,7 @@ const assets = new Map([
   ['/assets/logo.webp', ['public/assets/logo.webp', 'image/webp']],
   ['/assets/workshop.webp', ['public/assets/workshop.webp', 'image/webp']],
 ]);
-const send = (response, status, body, type) => { response.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'", 'referrer-policy': 'no-referrer' }); response.end(body); };
+const send = (response, status, body, type) => { response.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': 'default-src \'self\'; base-uri \'none\'; frame-ancestors \'none\'; form-action \'self\'', 'referrer-policy': 'no-referrer' }); response.end(body); };
 const server = createServer(async (request, response) => {
   try {
     if (request.headers.host !== 'localhost:4300') return send(response, 400, 'Bad request', 'text/plain');

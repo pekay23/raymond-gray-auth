@@ -25,7 +25,7 @@ export async function verifySessionTotpStepUp({ auth, pool, request, origin, dig
     await client.query('BEGIN');
     const used = await client.query(`UPDATE ${table} SET last_code_digest = $2 WHERE user_id = $1 AND last_code_digest IS DISTINCT FROM $2 RETURNING user_id`, [session.user.id, digest]);
     if (!used.rowCount) { await client.query('ROLLBACK'); return deny(); }
-    const updated = await client.query(`UPDATE "session" SET "twoFactorVerified" = true, "twoFactorVerifiedAt" = clock_timestamp() WHERE token = $1 AND "userId" = $2 AND "expiresAt" > now() AND EXISTS (SELECT 1 FROM "user" u JOIN "twoFactor" f ON f."userId" = u.id WHERE u.id = $2 AND u."twoFactorEnabled" = true AND f.verified = true) RETURNING id`, [session.session.token, session.user.id]);
+    const updated = await client.query('UPDATE "session" SET "twoFactorVerified" = true, "twoFactorVerifiedAt" = clock_timestamp() WHERE token = $1 AND "userId" = $2 AND "expiresAt" > now() AND EXISTS (SELECT 1 FROM "user" u JOIN "twoFactor" f ON f."userId" = u.id WHERE u.id = $2 AND u."twoFactorEnabled" = true AND f.verified = true) RETURNING id', [session.session.token, session.user.id]);
     if (!updated.rowCount) { await client.query('ROLLBACK'); return deny(); }
     await client.query('COMMIT');
     return new Response(null, { status: 204 });

@@ -18,7 +18,7 @@ export async function runBranchCheck(connectionString, { skipMigrations = false 
   try {
     const context = await auth.$context;
     if (!skipMigrations) await context.runMigrations();
-    const stepUpTable = await pool.query("SELECT to_regclass('public.evaluation_step_up_attempts') AS table_name");
+    const stepUpTable = await pool.query('SELECT to_regclass(\'public.evaluation_step_up_attempts\') AS table_name');
     if (!stepUpTable.rows[0].table_name) await pool.query(syntheticStepUpSchema);
     console.error(skipMigrations ? 'Synthetic check: existing schema ready' : 'Synthetic check: migrations ready');
     const email = `evaluation-${randomUUID()}@example.test`;
