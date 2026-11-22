@@ -1,0 +1,12 @@
+[install]
+trustedDependencies = [
+  "@electric-sql/pglite",
+  "esbuild",
+  "playwright"
+]
+
+[test]
+preload = []
+
+[run]
+framework = "node"

@@ -1,0 +1,67 @@
+# Disposable local provisioning rehearsal only. No production DNS, identity,
+# database, or email provider is referenced. Every published port is loopback-only.
+services:
+  keycloak:
+    image: raymond-gray-auth-provisioning-keycloak:local
+    build:
+      context: .
+      dockerfile: Dockerfile.keycloak-staging
+    restart: "no"
+    command: ["start", "--optimized", "--http-enabled=true"]
+    depends_on:
+      provisioning-db:
+        condition: service_healthy
+    volumes:
+      - keycloak_stage_data:/opt/keycloak/data
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: stage-admin
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:?generated local staging password required}
+      KC_DB: postgres
+      KC_DB_URL_HOST: provisioning-db
+      KC_DB_URL_DATABASE: keycloak_stage
+      KC_DB_USERNAME: keycloak_stage
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?generated local staging password required}
+      KC_HEALTH_ENABLED: "true"
+      KC_HOSTNAME: http://127.0.0.1:${STAGE_KEYCLOAK_PORT:?local port required}
+      KC_HOSTNAME_STRICT: "false"
+    ports:
+      - "127.0.0.1:${STAGE_KEYCLOAK_PORT:?local port required}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c '</dev/tcp/127.0.0.1/9000'"]
+      interval: 5s
+      timeout: 3s
+      retries: 40
+      start_period: 90s
+
+  provisioning-db:
+    image: postgres:18.1
+    restart: "no"
+    environment:
+      POSTGRES_DB: provisioning_stage
+      POSTGRES_USER: provisioning_stage
+      POSTGRES_PASSWORD: ${PROVISIONING_DB_PASSWORD:?generated local staging password required}
+      PROVISIONING_MIGRATION_PASSWORD: ${PROVISIONING_MIGRATION_PASSWORD:?generated local migration password required}
+      PROVISIONING_RUNTIME_PASSWORD: ${PROVISIONING_RUNTIME_PASSWORD:?generated local runtime password required}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD:?generated local staging password required}
+    volumes:
+      - provisioning_stage_data:/var/lib/postgresql
+      - ./keycloak-db-init.sh:/docker-entrypoint-initdb.d/10-keycloak-db.sh:ro
+    ports:
+      - "127.0.0.1:${STAGE_DATABASE_PORT:?local port required}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+
+  mailpit:
+    image: axllent/mailpit:v1.32.0
+    restart: "no"
+    ports:
+      - "127.0.0.1:${STAGE_SMTP_PORT:?local port required}:1025"
+      - "127.0.0.1:${STAGE_MAILPIT_UI_PORT:?local port required}:8025"
+
+volumes:
+  keycloak_stage_data:
+  provisioning_stage_data:
