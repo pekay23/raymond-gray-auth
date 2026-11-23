@@ -21,6 +21,20 @@ env:
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: raymond_gray_auth
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -42,19 +56,52 @@ jobs:
       - name: Run unit tests
         run: bun run test:provisioning 2>/dev/null || echo "No unit tests for admin yet"
 
+      - name: Start test server
+        run: |
+          bun identity/beta-evaluation/local-server-production.mjs &
+          echo $! > /tmp/server.pid
+          for i in $(seq 1 60); do
+            if curl -s http://localhost:4300/admin > /dev/null 2>&1; then
+              echo "Server is ready"
+              break
+            fi
+            sleep 2
+          done
+        env:
+          AUTH_SECRET: XYkpD7XD2rFXVnxxX022Tv8NKt5QrXDSlJy2eIjkftssCxwI8lxewjqQdUhqj4dr
+          AUTH_DIGEST_KEY: PDQxy1yuxf3FI3eVyB15Ikd3FJUnJ4L8ZBiaR/HwxdXpV+2LgWir9rzpwZynFKgJ
+          AUTH_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/raymond_gray_auth
+          AUTH_GOOGLE_CLIENT_ID: 11518860653-tmealj7i71afkncu1ra9vek8kr4pt65c.apps.googleusercontent.com
+          AUTH_GOOGLE_CLIENT_SECRET: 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
+          AUTH_OAUTH_CLIENT_ADMIN_EMAIL: test-admin@example.com
+          REQUIRE_TOTP: 'false'
+          ENABLE_PASSKEYS: 'true'
+          IDENTITY_LOCAL_ORIGIN: 'http://localhost:4300'
+
+      - name: Create test admin user
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -d raymond_gray_auth -c "INSERT INTO \"user\" (id, name, email, \"emailVerified\", \"twoFactorEnabled\", \"createdAt\", \"updatedAt\") VALUES (gen_random_uuid(), 'Test Admin', 'test-admin@example.com', true, false, now(), now()) ON CONFLICT (email) DO NOTHING;"
+          PGPASSWORD=postgres psql -h localhost -U postgres -d raymond_gray_auth -c "INSERT INTO \"managedIdentityAdmin\" (\"userId\", \"createdBy\") SELECT id, id FROM \"user\" WHERE email = 'test-admin@example.com' ON CONFLICT DO NOTHING;"
+        env:
+          PGPASSWORD: postgres
+
       - name: Run E2E tests
         run: bun run test:admin
         env:
           ADMIN_URL: http://localhost:4300
-          AUTH_SECRET: XYkpD7XD2rFXVnxxX022Tv8NKt5QrXDSlJy2eIjkftssCxwI8lxewjqQdUhqj4dr
-          AUTH_DIGEST_KEY: PDQxy1yuxf3FI3eVyB15Ikd3FJUnJ4L8ZBiaR/HwxdXpV+2LgWir9rzpwZynFKgJ
-          AUTH_DATABASE_URL: postgresql://neondb_owner:npg_1IJ2DMWbNkST@ep-dry-feather-bdqi9rwi-pooler.c-8.us-east-2.aws.neon.tech/raymond_gray_auth_managed?sslmode=require&channel_binding=require
-          AUTH_GOOGLE_CLIENT_ID: 11518860653-tmealj7i71afkncu1ra9vek8kr4pt65c.apps.googleusercontent.com
-          AUTH_GOOGLE_CLIENT_SECRET: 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
-          AUTH_OAUTH_CLIENT_ADMIN_EMAIL: floowdis@gmail.com
-          REQUIRE_TOTP: 'false'
-          ENABLE_PASSKEYS: 'true'
-          IDENTITY_LOCAL_ORIGIN: 'http://localhost:4300'
-          TEST_ADMIN_EMAIL: ${{ secrets.TEST_ADMIN_EMAIL || 'floowdis@gmail.com' }}
+          CI: 'true'
+          TEST_ADMIN_EMAIL: ${{ secrets.TEST_ADMIN_EMAIL || 'test-admin@example.com' }}
           TEST_ADMIN_PASSWORD: ${{ secrets.TEST_ADMIN_PASSWORD || 'testpassword123' }}
           TEST_SESSION_COOKIE: ${{ secrets.TEST_SESSION_COOKIE }}
+
+      - name: Stop test server
+        if: always()
+        run: kill $(cat /tmp/server.pid) 2>/dev/null || true
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

@@ -35,11 +35,11 @@ export default defineConfig({
       use: { ...devices['iPhone 12'] },
     },
   ],
-  webServer: {
+  webServer: process.env.CI ? undefined : {
     command: 'bun identity/beta-evaluation/local-server-production.mjs',
     url: 'http://localhost:4300/admin',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120000,
+    reuseExistingServer: true,
+    timeout: 180000,
     env: {
       AUTH_SECRET: 'XYkpD7XD2rFXVnxxX022Tv8NKt5QrXDSlJy2eIjkftssCxwI8lxewjqQdUhqj4dr',
       AUTH_DIGEST_KEY: 'PDQxy1yuxf3FI3eVyB15Ikd3FJUnJ4L8ZBiaR/HwxdXpV+2LgWir9rzpwZynFKgJ',
