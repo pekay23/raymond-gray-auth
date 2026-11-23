@@ -11,30 +11,35 @@ const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'synthetic-demo-passwor
  * For test environments, this can be bypassed via a test session cookie.
  */
 async function authenticate(page) {
-  // Use Playwright's API request context to sign in
+  // Sign in via API request context
   const apiContext = await page.context().request;
-  const response = await apiContext.post('/api/auth/sign-in/email', {
+  const response = await apiContext.post('http://localhost:4300/api/auth/sign-in/email', {
     data: { email: TEST_EMAIL, password: TEST_PASSWORD },
+    headers: { 'Content-Type': 'application/json' },
   });
-  // Set cookies from the response
+  // Extract session cookie
   const cookies = response.headers()['set-cookie'];
+  console.log('Sign-in status:', response.status());
+  console.log('Set-Cookie:', cookies);
   if (cookies) {
     const cookieStrings = Array.isArray(cookies) ? cookies : [cookies];
     for (const cookieStr of cookieStrings) {
-      const [nameValue] = cookieStr.split(';');
-      const [name, value] = nameValue.split('=');
-      await page.context().addCookies([{
-        name: name.trim(),
-        value: decodeURIComponent(value.trim()),
-        domain: 'localhost',
-        path: '/',
-        httpOnly: true,
-        secure: false,
-        sameSite: 'Lax',
-      }]);
+      const match = cookieStr.match(/better-auth\.session_token=([^;]+)/);
+      if (match) {
+        await page.context().addCookies([{
+          name: 'better-auth.session_token',
+          value: decodeURIComponent(match[1]),
+          domain: 'localhost',
+          path: '/',
+          httpOnly: true,
+          secure: false,
+          sameSite: 'Lax',
+        }]);
+        console.log('Cookie set successfully');
+      }
     }
   }
-  await page.goto('/admin');
+  await page.goto('http://localhost:4300/admin');
   await page.waitForSelector('.tabs[role="tablist"]', { timeout: 30000 });
 }
 
