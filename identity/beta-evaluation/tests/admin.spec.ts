@@ -11,18 +11,28 @@ const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'synthetic-demo-passwor
  * For test environments, this can be bypassed via a test session cookie.
  */
 async function authenticate(page) {
-  await page.goto('/sign-in');
-  await page.waitForSelector('#login:not([hidden])', { timeout: 10000 });
-  await page.fill('#email', TEST_EMAIL);
-  await page.fill('#password', TEST_PASSWORD);
-  await page.click('button[type="submit"]');
-  await page.waitForTimeout(2000);
-  // Now navigate to admin
+  // Sign in via API to get session cookie
+  const response = await page.request.post('/api/auth/sign-in/email', {
+    data: { email: TEST_EMAIL, password: TEST_PASSWORD },
+  });
+  const cookies = response.headers()['set-cookie'];
+  if (cookies) {
+    // Parse the session token from the Set-Cookie header
+    const match = cookies.match(/better-auth\.session_token=([^;]+)/);
+    if (match) {
+      await page.context().addCookies([{
+        name: 'better-auth.session_token',
+        value: decodeURIComponent(match[1]),
+        domain: 'localhost',
+        path: '/',
+        httpOnly: true,
+        secure: false,
+        sameSite: 'Lax',
+      }]);
+    }
+  }
   await page.goto('/admin');
-  await page.waitForTimeout(3000);
-  // Log current URL
-  // Check page content
-  await page.waitForFunction(() => !document.getElementById('console')?.hidden, { timeout: 30000 });
+  await page.waitForSelector('.tabs[role="tablist"]', { timeout: 30000 });
 }
 
 test.describe('Admin Interface', () => {
