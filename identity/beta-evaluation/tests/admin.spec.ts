@@ -2,8 +2,8 @@
 import { test, expect } from '@playwright/test';
 
 const ADMIN_URL = process.env.ADMIN_URL || 'http://localhost:3000/admin';
-const TEST_EMAIL = process.env.TEST_ADMIN_EMAIL || 'test-admin@example.com';
-const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'testpassword123';
+const TEST_EMAIL = process.env.TEST_ADMIN_EMAIL || 'demo@example.test';
+const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'synthetic-demo-password';
 
 /**
  * Authenticate as admin user.
