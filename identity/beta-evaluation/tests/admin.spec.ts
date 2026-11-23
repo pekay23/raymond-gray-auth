@@ -1,7 +1,7 @@
 // Admin interface E2E tests
 import { test, expect } from '@playwright/test';
 
-const ADMIN_URL = process.env.ADMIN_URL || 'http://localhost:4300/admin';
+const ADMIN_URL = process.env.ADMIN_URL || 'http://127.0.0.1:4300/admin';
 const TEST_EMAIL = process.env.TEST_ADMIN_EMAIL || 'demo@example.test';
 const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'synthetic-demo-password';
 

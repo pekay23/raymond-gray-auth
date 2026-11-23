@@ -6,7 +6,7 @@ import { createEvaluationAuth } from './auth.mjs';
 import { createEvaluationHandler } from './handler.mjs';
 import { syntheticStepUpSchema } from './step-up.mjs';
 
-const origin = 'http://localhost:4300';
+const origin = 'http://127.0.0.1:4300';
 const db = await PGlite.create();
 const postgres = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55971 });
 await postgres.start();

@@ -8,7 +8,7 @@ export default defineConfig({
   workers: process.env.CI ? 2 : undefined,
   reporter: 'html',
   use: {
-    baseURL: process.env.ADMIN_URL || 'http://localhost:4300',
+    baseURL: process.env.ADMIN_URL || 'http://127.0.0.1:4300',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
@@ -24,7 +24,7 @@ export default defineConfig({
       ],
   webServer: process.env.CI ? undefined : {
     command: 'bun identity/beta-evaluation/local-server.mjs',
-    url: 'http://localhost:4300/admin',
+    url: 'http://127.0.0.1:4300/admin',
     reuseExistingServer: true,
     timeout: 120000,
   },
