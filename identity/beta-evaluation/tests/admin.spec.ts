@@ -11,22 +11,29 @@ const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'synthetic-demo-passwor
  * For test environments, this can be bypassed via a test session cookie.
  */
 async function authenticate(page) {
-  // Sign in via fetch from the page context to set cookies
-  await page.goto('/sign-in');
-  await page.waitForSelector('#login:not([hidden])', { timeout: 10000 });
-  // Use page.evaluate to sign in and set cookies
-  const result = await page.evaluate(async ({ email, password }) => {
-    const resp = await fetch('/api/auth/sign-in/email', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password }),
-      credentials: 'same-origin',
-    });
-    const data = await resp.json();
-    return { status: resp.status, ok: resp.ok, data };
-  }, { email: TEST_EMAIL, password: TEST_PASSWORD });
-  console.log('Sign-in result:', JSON.stringify(result));
-  await page.waitForTimeout(1000);
+  // Use Playwright's API request context to sign in
+  const apiContext = await page.context().request;
+  const response = await apiContext.post('/api/auth/sign-in/email', {
+    data: { email: TEST_EMAIL, password: TEST_PASSWORD },
+  });
+  // Set cookies from the response
+  const cookies = response.headers()['set-cookie'];
+  if (cookies) {
+    const cookieStrings = Array.isArray(cookies) ? cookies : [cookies];
+    for (const cookieStr of cookieStrings) {
+      const [nameValue] = cookieStr.split(';');
+      const [name, value] = nameValue.split('=');
+      await page.context().addCookies([{
+        name: name.trim(),
+        value: decodeURIComponent(value.trim()),
+        domain: 'localhost',
+        path: '/',
+        httpOnly: true,
+        secure: false,
+        sameSite: 'Lax',
+      }]);
+    }
+  }
   await page.goto('/admin');
   await page.waitForSelector('.tabs[role="tablist"]', { timeout: 30000 });
 }
