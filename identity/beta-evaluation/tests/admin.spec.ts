@@ -118,7 +118,7 @@ test.describe('Admin Interface', () => {
       
       // Verify realm appears in table
       await expect(page.locator('#realms table tbody tr').filter({ hasText: 'Test Realm' })).toBeVisible();
-      await expect(page.locator('#realms table tbody tr')).toContainText('test-realm');
+      await expect(page.locator('#realms table tbody tr').filter({ hasText: 'test-realm' })).toBeVisible();
     });
 
     test('should validate slug format', async ({ page }) => {
