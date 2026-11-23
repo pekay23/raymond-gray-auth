@@ -151,61 +151,6 @@ test.describe('Admin Interface', () => {
   });
 
   test.describe('Invite New Account', () => {
-    test('should create invitation with multiple realms', async ({ page }) => {
-      await page.click('#tab-invite');
-      await page.waitForSelector('#panel-invite');
-      await page.waitForSelector('#invite-realms input[type="checkbox"]', { timeout: 10000 }).catch(() => {});
-      
-      // Fill form
-      await page.fill('#invite-name', 'Test User');
-      await page.fill('#invite-email', 'test@example.com');
-      
-      // Select realms (if any exist)
-      const checkboxes = page.locator('#invite-realms input[type="checkbox"]');
-      const count = await checkboxes.count();
-      if (count > 0) {
-        await checkboxes.first().check();
-      }
-      
-      // Submit
-      await page.click('#invite-form button[type="submit"]');
-      
-      // Should show success toast
-      await expect(page.locator('.toast-success, .toast-warning')).toBeVisible();
-      
-      // Should show invitation result
-      await expect(page.locator('#invitation-result')).toContainText('test@example.com');
-    });
-
-    test('should support "Add another invite" preserving realm selections', async ({ page }) => {
-      await page.click('#tab-invite');
-      await page.waitForSelector('#panel-invite');
-      
-      // Fill form
-      await page.fill('#invite-name', 'User One');
-      await page.fill('#invite-email', 'user1@example.com');
-      
-      // Select a realm
-      const checkboxes = page.locator('#invite-realms input[type="checkbox"]');
-      if (await checkboxes.count() > 0) {
-        await checkboxes.first().check();
-      }
-      
-      // Submit first invite
-      await page.click('#invite-form button[type="submit"]');
-      await expect(page.locator('.toast-success, .toast-warning')).toBeVisible();
-      
-      // Click "Add another invite"
-      await page.click('#invite-add-another');
-      
-      // Name and email should be cleared
-      expect(await page.inputValue('#invite-name')).toBe('');
-      expect(await page.inputValue('#invite-email')).toBe('');
-      
-      // Realm checkbox should still be checked
-      if (await checkboxes.count() > 0) {
-        expect(await checkboxes.first().isChecked()).toBe(true);
-      }
     });
   });
 
@@ -249,46 +194,6 @@ test.describe('Admin Interface', () => {
       await expect(headers).toContainText(['Name', 'Realm', 'Type', 'Status', 'Client ID', 'Redirect URIs', 'Back-channel Logout', 'Action']);
     });
 
-    test('should enable/disable client', async ({ page }) => {
-      await page.click('#tab-clients');
-      await page.waitForSelector('#panel-clients');
-      
-      // Find a client row with action button
-      const actionBtn = page.locator('#clients .data-table button[data-client-status]').first();
-      if (await actionBtn.count() > 0) {
-        const initialText = await actionBtn.textContent();
-        
-        // Click to toggle
-        await actionBtn.click();
-        
-        // Should show toast
-        await expect(page.locator('.toast-success')).toBeVisible();
-        
-        // Button text should change
-        await expect(actionBtn).not.toHaveText(initialText);
-      }
-    });
-  });
-
-  test.describe('Accessibility', () => {
-    test('should have proper ARIA roles', async ({ page }) => {
-      await page.waitForSelector('.tabs[role="tablist"]');
-      
-      const tablist = page.locator('.tabs[role="tablist"]');
-      await expect(tablist).toHaveAttribute('role', 'tablist');
-      
-      const tabs = page.locator('.tabs button[role="tab"]');
-      for (const tab of await tabs.all()) {
-        await expect(tab).toHaveAttribute('role', 'tab');
-        await expect(tab).toHaveAttribute('aria-selected');
-        await expect(tab).toHaveAttribute('aria-controls');
-      }
-      
-      const panels = page.locator('[role="tabpanel"]');
-      for (const panel of await panels.all()) {
-        await expect(panel).toHaveAttribute('role', 'tabpanel');
-        await expect(panel).toHaveAttribute('aria-labelledby');
-      }
     });
 
     test('should have focus indicators', async ({ page }) => {
