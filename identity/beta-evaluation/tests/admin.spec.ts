@@ -21,6 +21,7 @@ async function authenticate(page) {
   ]);
   await page.waitForTimeout(1000);
   await page.goto('/admin');
+  await page.waitForTimeout(2000);
   await page.waitForSelector('.tabs[role="tablist"]', { timeout: 30000 });
 }
 
