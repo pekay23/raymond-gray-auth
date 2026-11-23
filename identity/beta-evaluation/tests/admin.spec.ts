@@ -32,7 +32,8 @@ async function authenticate(page) {
   await page.waitForURL(/.*sign-in.*/);
 
   // Fill in email
-  await page.fill('input[type="email"], input[name="email"]', TEST_EMAIL);
+  await page.waitForSelector('#login:not([hidden])', { timeout: 10000 });
+  await page.fill('#email', TEST_EMAIL);
   await page.click('button[type="submit"]:has-text("Continue"), button[type="submit"]:has-text("Sign in")');
   
   // Wait for password or MFA step
