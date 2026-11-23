@@ -324,4 +324,3 @@ test.describe('Admin Interface', () => {
       await expect(tableContainer).toHaveCSS('overflow-x', 'auto');
     });
   });
-});
