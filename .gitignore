@@ -48,3 +48,5 @@ __pycache__/
 /docs/verification/**/*.webp
 /docs/verification/**/results.json
 /docs/verification/**/persistence-results.json
+
+# Vercel\n.vercel/\n

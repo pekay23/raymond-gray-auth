@@ -16,25 +16,11 @@ on:
 
 env:
   NODE_VERSION: '20'
-  ADMIN_URL: 'http://localhost:3000'
+  ADMIN_URL: 'http://localhost:4300'
 
 jobs:
   lint-and-test:
     runs-on: ubuntu-latest
-    services:
-      postgres:
-        image: postgres:16-alpine
-        env:
-          POSTGRES_DB: raymond_gray_auth
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-        ports:
-          - 5432:5432
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -59,17 +45,16 @@ jobs:
       - name: Run E2E tests
         run: bun run test:admin
         env:
-          ADMIN_URL: http://localhost:3000
-          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/raymond_gray_auth
-          AUTH_OAUTH_CLIENT_ADMIN_EMAIL: admin@example.com
-          TEST_ADMIN_EMAIL: ${{ secrets.TEST_ADMIN_EMAIL || 'admin@example.com' }}
+          ADMIN_URL: http://localhost:4300
+          AUTH_SECRET: XYkpD7XD2rFXVnxxX022Tv8NKt5QrXDSlJy2eIjkftssCxwI8lxewjqQdUhqj4dr
+          AUTH_DIGEST_KEY: PDQxy1yuxf3FI3eVyB15Ikd3FJUnJ4L8ZBiaR/HwxdXpV+2LgWir9rzpwZynFKgJ
+          AUTH_DATABASE_URL: postgresql://neondb_owner:npg_1IJ2DMWbNkST@ep-dry-feather-bdqi9rwi-pooler.c-8.us-east-2.aws.neon.tech/raymond_gray_auth_managed?sslmode=require&channel_binding=require
+          AUTH_GOOGLE_CLIENT_ID: 11518860653-tmealj7i71afkncu1ra9vek8kr4pt65c.apps.googleusercontent.com
+          AUTH_GOOGLE_CLIENT_SECRET: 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
+          AUTH_OAUTH_CLIENT_ADMIN_EMAIL: floowdis@gmail.com
+          REQUIRE_TOTP: 'false'
+          ENABLE_PASSKEYS: 'true'
+          IDENTITY_LOCAL_ORIGIN: 'http://localhost:4300'
+          TEST_ADMIN_EMAIL: ${{ secrets.TEST_ADMIN_EMAIL || 'floowdis@gmail.com' }}
           TEST_ADMIN_PASSWORD: ${{ secrets.TEST_ADMIN_PASSWORD || 'testpassword123' }}
           TEST_SESSION_COOKIE: ${{ secrets.TEST_SESSION_COOKIE }}
-
-      - name: Upload Playwright report
-        uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7

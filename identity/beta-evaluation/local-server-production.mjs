@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createProductionAuth } from './auth.mjs';
-import { createEvaluationHandler } from './handler.mjs';
+import { createManagedHandler } from './handler.mjs';
 import { syntheticStepUpSchema } from './step-up.mjs';
 
 const origin = process.env.IDENTITY_LOCAL_ORIGIN ?? 'http://localhost:4300';
@@ -33,7 +33,7 @@ await context.runMigrations();
 await service.pool.query(syntheticStepUpSchema);
 await service.pool.query(await readFile(new URL('./migrations/002_identity_control_plane.sql', import.meta.url), 'utf8'));
 
-const handler = createEvaluationHandler({
+const handler = createManagedHandler({
   auth: service.auth,
   pool: service.pool,
   origin,
