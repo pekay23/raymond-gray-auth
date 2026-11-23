@@ -18,6 +18,7 @@ await service.pool.query(await readFile(new URL('./migrations/002_identity_contr
 const user = await context.internalAdapter.createUser({ name: 'Synthetic user', email: 'demo@example.test', emailVerified: true });
 await context.internalAdapter.createAccount({ userId: user.id, providerId: 'credential', accountId: user.id, password: await context.password.hash('synthetic-demo-password') });
 await service.pool.query('insert into "managedIdentityAdmin" ("userId", "createdBy") values ($1, $1)', [user.id]);
+console.log('DEBUG: Created user', user.id, user.email);
 await context.adapter.create({ model: 'oauthClient', data: {
   clientId: 'synthetic-browser-client', redirectUris: ['http://localhost:4300/evaluation/callback'],
   tokenEndpointAuthMethod: 'none', applicationType: 'native', grantTypes: ['authorization_code'], responseTypes: ['code'],
