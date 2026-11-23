@@ -43,6 +43,20 @@ jobs:
       - name: Run unit tests
         run: bun run test:provisioning 2>/dev/null || echo "No unit tests for admin yet"
 
+      - name: Start test server
+        run: |
+          nohup bun identity/beta-evaluation/local-server.mjs > /tmp/server.log 2>&1 &
+          echo $! > /tmp/server.pid
+          for i in $(seq 1 30); do
+            if curl -s http://localhost:4300/admin > /dev/null 2>&1; then
+              echo "Server is ready"
+              break
+            fi
+            sleep 2
+          done
+        env:
+          IDENTITY_LOCAL_ORIGIN: 'http://localhost:4300'
+
       - name: Check server status
         run: |
           echo "Server PID: $(cat /tmp/server.pid)"
