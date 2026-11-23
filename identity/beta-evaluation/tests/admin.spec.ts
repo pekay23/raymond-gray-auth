@@ -11,17 +11,23 @@ const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'synthetic-demo-passwor
  * For test environments, this can be bypassed via a test session cookie.
  */
 async function authenticate(page) {
+  // Sign in via fetch from the page context to set cookies
   await page.goto('/sign-in');
   await page.waitForSelector('#login:not([hidden])', { timeout: 10000 });
-  await page.fill('#email', TEST_EMAIL);
-  await page.fill('#password', TEST_PASSWORD);
-  await Promise.all([
-    page.waitForNavigation({ waitUntil: 'networkidle', timeout: 10000 }).catch(() => {}),
-    page.click('button[type="submit"]'),
-  ]);
+  // Use page.evaluate to sign in and set cookies
+  const result = await page.evaluate(async ({ email, password }) => {
+    const resp = await fetch('/api/auth/sign-in/email', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password }),
+      credentials: 'same-origin',
+    });
+    const data = await resp.json();
+    return { status: resp.status, ok: resp.ok, data };
+  }, { email: TEST_EMAIL, password: TEST_PASSWORD });
+  console.log('Sign-in result:', JSON.stringify(result));
   await page.waitForTimeout(1000);
   await page.goto('/admin');
-  await page.waitForTimeout(2000);
   await page.waitForSelector('.tabs[role="tablist"]', { timeout: 30000 });
 }
 
