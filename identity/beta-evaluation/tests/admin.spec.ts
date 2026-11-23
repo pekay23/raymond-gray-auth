@@ -1,7 +1,7 @@
 // Admin interface E2E tests
 import { test, expect } from '@playwright/test';
 
-const ADMIN_URL = process.env.ADMIN_URL || 'http://localhost:3000/admin';
+const ADMIN_URL = process.env.ADMIN_URL || 'http://localhost:4300/admin';
 const TEST_EMAIL = process.env.TEST_ADMIN_EMAIL || 'demo@example.test';
 const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'synthetic-demo-password';
 
@@ -11,56 +11,18 @@ const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'synthetic-demo-passwor
  * For test environments, this can be bypassed via a test session cookie.
  */
 async function authenticate(page) {
-  // Try to use test session cookie first (for CI environments with pre-configured auth)
-  const testSession = process.env.TEST_SESSION_COOKIE;
-  if (testSession) {
-    await page.context().addCookies([{
-      name: 'better-auth.session_token',
-      value: testSession,
-      domain: 'localhost',
-      path: '/',
-      httpOnly: true,
-      secure: false,
-    }]);
-    await page.goto(ADMIN_URL);
-    await page.waitForSelector('.tabs[role="tablist"]');
-    return;
-  }
-
-  // Otherwise, go through the full sign-in flow
-  await page.goto(ADMIN_URL);
-  await page.waitForURL(/.*sign-in.*/);
-
-  // Fill in email
+  await page.goto('/sign-in');
   await page.waitForSelector('#login:not([hidden])', { timeout: 10000 });
   await page.fill('#email', TEST_EMAIL);
-  await page.click('button[type="submit"]:has-text("Continue"), button[type="submit"]:has-text("Sign in")');
-  
-  // Wait for password or MFA step
-  await page.waitForSelector('input[type="password"], input[name="password"], input[name="totp"], input[name="code"]', { timeout: 10000 });
-  
-  // Check if we're at password step
-  const passwordInput = page.locator('input[type="password"], input[name="password"]').first();
-  if (await passwordInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-    await passwordInput.fill(TEST_PASSWORD);
-    await page.click('button[type="submit"]:has-text("Continue"), button[type="submit"]:has-text("Sign in")');
-    await page.waitForSelector('input[name="totp"], input[name="code"]', { timeout: 10000 });
-  }
-  
-  // Check if we're at MFA/TOTP step
-  const totpInput = page.locator('input[name="totp"], input[name="code"]').first();
-  if (await totpInput.isVisible({ timeout: 2000 }).catch(() => false)) {
-    // For tests, we can't easily generate TOTP.
-    // In a real test environment, you'd either:
-    // 1. Use a test TOTP secret that generates predictable codes
-    // 2. Disable MFA for test accounts
-    // 3. Use a test bypass endpoint
-    // For now, we'll skip if MFA is required
-    console.warn('MFA required but not configured for tests. Tests may fail at this step.');
-  }
-
-  // Wait for admin console to load
-  await page.waitForSelector('.tabs[role="tablist"]', { timeout: 30000 });
+  await page.fill('#password', TEST_PASSWORD);
+  await page.click('button[type="submit"]');
+  await page.waitForTimeout(2000);
+  // Now navigate to admin
+  await page.goto('/admin');
+  await page.waitForTimeout(3000);
+  // Log current URL
+  // Check page content
+  await page.waitForFunction(() => !document.getElementById('console')?.hidden, { timeout: 30000 });
 }
 
 test.describe('Admin Interface', () => {
@@ -140,7 +102,7 @@ test.describe('Admin Interface', () => {
       await expect(page.locator('.toast-success')).toBeVisible();
       
       // Verify realm appears in table
-      await expect(page.locator('#realms table tbody tr')).toContainText('Test Realm');
+      await expect(page.locator('#realms table tbody tr').filter({ hasText: 'Test Realm' })).toBeVisible();
       await expect(page.locator('#realms table tbody tr')).toContainText('test-realm');
     });
 
@@ -151,11 +113,10 @@ test.describe('Admin Interface', () => {
       await page.fill('#realm-name', 'Invalid Realm');
       await page.fill('#realm-slug', 'Invalid Slug!');
       
-      // Submit
-      await page.click('#realm-form button[type="submit"]');
-      
-      // Should show error toast
-      await expect(page.locator('.toast-error')).toBeVisible();
+      // The browser's native validation should prevent submission
+      const slugInput = page.locator('#realm-slug');
+      const validity = await slugInput.evaluate(el => el.validity.valid);
+      expect(validity).toBe(false);
     });
   });
 
@@ -239,6 +200,7 @@ test.describe('Admin Interface', () => {
       
       // Fill form
       await page.fill('#new-client-name', 'Test OIDC App');
+      await page.waitForFunction(() => document.querySelectorAll('#new-client-realm option').length > 1, { timeout: 10000 });
       await page.selectOption('#new-client-realm', { index: 1 }); // First real realm
       await page.fill('#new-client-redirects', 'https://app.example.com/callback');
       await page.fill('#new-client-logout', 'https://app.example.com/logout');

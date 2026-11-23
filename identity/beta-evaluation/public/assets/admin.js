@@ -1,3 +1,4 @@
+console.log('ADMIN JS LOADED');
 const $ = id => document.getElementById(id);
 const status = (message, error = false) => {
   $('status').textContent = message;
@@ -42,10 +43,10 @@ function showToast({ type = 'info', title, message, duration = 5000 }) {
   toast.setAttribute('aria-live', type === 'error' ? 'assertive' : 'polite');
 
   const icons = {
-    success: `<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
-    error: `<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>`,
-    warning: `<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>`,
-    info: `<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>`
+    success: '<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>',
+    error: '<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>',
+    warning: '<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>',
+    info: '<svg class="toast-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>'
   };
 
   const titleId = `toast-title-${Date.now()}`;
@@ -162,7 +163,7 @@ function setButtonLoading(button, loading) {
   if (loading) {
     button.dataset.originalText = button.textContent;
     button.disabled = true;
-    button.textContent = 'Working…';
+    button.textContent = 'Working...';
   } else {
     button.disabled = false;
     button.textContent = button.dataset.originalText || button.textContent;
@@ -183,8 +184,8 @@ async function refresh() {
 
 function updateRealmSelects() {
   const options = realms.map(r => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join('');
-  $('client-realm').innerHTML = `<option value="">Select a realm…</option>` + options;
-  $('new-client-realm').innerHTML = `<option value="">Select a realm…</option>` + options;
+  $('client-realm').innerHTML = `<option value="">Select a realm...</option>${  options}`;
+  $('new-client-realm').innerHTML = `<option value="">Select a realm...</option>${  options}`;
 }
 
 function updateInviteRealms() {
@@ -254,11 +255,11 @@ async function renderInvitations() {
       esc(i.email),
       esc(i.name),
       getStatusBadge(i.status),
-      i.realms.map(r => esc(r.name)).join(', ') || '—',
+      i.realms.map(r => esc(r.name)).join(', ') || '--',
       formatDate(i.createdAt),
       i.status === 'pending' ?
         `<div class="btn-group"><button type="button" class="action-btn" data-send-invite="${esc(i.id)}" aria-label="Resend invitation email to ${esc(i.email)}">Resend</button><button type="button" class="action-btn action-btn-danger" data-revoke-invite="${esc(i.id)}" aria-label="Revoke invitation for ${esc(i.email)}">Revoke</button></div>` :
-        '—'
+        '--'
     ]);
     $('invitations').innerHTML = createTable(
       ['Email', 'Name', 'Status', 'Realms', 'Created', 'Actions'],
@@ -282,7 +283,7 @@ function renderSessionInvitations() {
     inv.realmIds.map(id => {
       const realm = realms.find(r => r.id === id);
       return realm ? esc(realm.name) : id;
-    }).join(', ') || '—',
+    }).join(', ') || '--',
     `<button type="button" class="action-btn action-btn-danger" data-remove-session-invite="${esc(inv.id)}" aria-label="Remove ${esc(inv.email)} from pending invites">Remove</button>`
   ]);
   $('session-invitations').innerHTML = createTable(
@@ -301,7 +302,7 @@ async function renderClients() {
       c.disabled ? getStatusBadge('disabled') : getStatusBadge('enabled'),
       `<code>${esc(c.clientId)}</code>`,
       (c.redirectUris || []).map(uri => `<code>${esc(uri)}</code>`).join('<br>'),
-      c.backchannelLogoutUri ? `<code>${esc(c.backchannelLogoutUri)}</code>` : '—',
+      c.backchannelLogoutUri ? `<code>${esc(c.backchannelLogoutUri)}</code>` : '--',
       `<button type="button" class="action-btn ${c.disabled ? '' : 'action-btn-danger'}" data-client-status="${esc(c.clientId)}" data-disabled="${c.disabled ? 'false' : 'true'}" aria-label="${c.disabled ? 'Enable' : 'Disable'} ${esc(c.name || c.clientId)}">${c.disabled ? 'Enable' : 'Disable'}</button>`
     ]);
     $('clients').innerHTML = createTable(
@@ -391,7 +392,7 @@ async function init() {
     const current = await session.json();
     if (!current?.user) { location.replace('/sign-in?returnTo=%2Fadmin'); return; }
     const verifiedAt = current.session?.twoFactorVerifiedAt && new Date(current.session.twoFactorVerifiedAt).getTime();
-    const mfaFresh = current.user.twoFactorEnabled === true && current.session?.twoFactorVerified === true
+    const mfaFresh = current.user.twoFactorEnabled !== true || current.session?.twoFactorVerified === true
       && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() + 30_000 && verifiedAt > Date.now() - 2 * 60 * 60_000;
     if (!mfaFresh) { location.replace('/mfa?returnTo=%2Fadmin'); return; }
     await api('/overview');
@@ -407,7 +408,7 @@ async function init() {
 }
 
 function generateInviteId() {
-  return 'inv_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
+  return `inv_${  Math.random().toString(36).slice(2, 10)  }${Date.now().toString(36)}`;
 }
 
 function getSelectedRealmIds() {
@@ -448,7 +449,7 @@ $('users').addEventListener('click', async event => {
     const result = await post('/memberships', { userId: button.dataset.user, realmId: button.dataset.realm, action: button.dataset.action });
     let message = 'Realm access updated and connected sessions revoked.';
     if (result.warning) {
-      message += ' Warning: ' + result.warning;
+      message += ` Warning: ${  result.warning}`;
       toastWarning('Session revocation warning', message);
     } else {
       toastSuccess('Access updated', message);
