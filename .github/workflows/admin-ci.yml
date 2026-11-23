@@ -42,6 +42,12 @@ jobs:
       - name: Run unit tests
         run: bun run test:provisioning 2>/dev/null || echo "No unit tests for admin yet"
 
+      - name: Check server status
+        run: |
+          echo "Server PID: $(cat /tmp/server.pid)"
+          cat /tmp/server.log 2>/dev/null || echo "No server log"
+          curl -v http://localhost:4300/admin 2>&1 | head -20
+
       - name: Run E2E tests
         run: bun run test:admin
         env:
