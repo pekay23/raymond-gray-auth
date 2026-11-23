@@ -6,7 +6,7 @@ import { createEvaluationAuth } from './auth.mjs';
 import { createEvaluationHandler } from './handler.mjs';
 import { syntheticStepUpSchema } from './step-up.mjs';
 
-const origin = 'http://127.0.0.1:4300';
+const origin = 'http://localhost:4300';
 const db = await PGlite.create();
 const postgres = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55971 });
 await postgres.start();
@@ -62,5 +62,5 @@ const server = createServer(async (request, response) => {
     response.end(Buffer.from(await result.arrayBuffer()));
   } catch { if (!response.headersSent) send(response, 500, 'Request failed', 'text/plain'); else response.end(); }
 });
-server.listen(4300, '127.0.0.1', () => console.log('Synthetic identity evaluation listening on http://localhost:4300/sign-in'));
+server.listen(4300, '::', () => console.log('Synthetic identity evaluation listening on http://localhost:4300/sign-in'));
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close(async () => { await service.close(); await postgres.stop(); await db.close(); }));
