@@ -1,0 +1,483 @@
+﻿{
+  "info": {
+    "id": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+    "slug": "cosmic-pixel",
+    "projectID": "838434a3ed5a341bf49426db85ab0cfc9488f2c6",
+    "directory": "[redacted:session-directory:ses_e028ac273ffeY5BYSRUC8Z2lOp]",
+    "path": "",
+    "parentID": "ses_e02b5ced2ffeaOmCP6ifGj6kuH",
+    "title": "[redacted:session-title:ses_e028ac273ffeY5BYSRUC8Z2lOp]",
+    "agent": "general",
+    "model": {
+      "id": "kilo-auto/free",
+      "providerID": "kilo",
+      "variant": "default"
+    },
+    "version": "7.8.32",
+    "cost": 0,
+    "tokens": {
+      "input": 56566,
+      "output": 2718,
+      "reasoning": 1935,
+      "cache": {
+        "read": 70144,
+        "write": 0
+      }
+    },
+    "permission": [
+      {
+        "permission": "suggest",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "repo_clone",
+        "action": "deny",
+        "pattern": "*"
+      },
+      {
+        "permission": "question",
+        "action": "deny",
+        "pattern": "*"
+      },
+      {
+        "permission": "task",
+        "action": "deny",
+        "pattern": "*"
+      }
+    ],
+    "time": {
+      "created": 1795253681548,
+      "updated": 1795253681634
+    }
+  },
+  "messages": [
+    {
+      "info": {
+        "role": "user",
+        "time": {
+          "created": 1795253681597
+        },
+        "tools": {
+          "question": false,
+          "task": false
+        },
+        "agent": "general",
+        "model": {
+          "providerID": "kilo",
+          "modelID": "kilo-auto/free"
+        },
+        "id": "msg_1fd753db1001R35iDtQ2Hgx446",
+        "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp"
+      },
+      "parts": [
+        {
+          "type": "text",
+          "text": "[redacted:text:prt_1fd753dd20010PSFyy4W5n3e3d]",
+          "id": "prt_1fd753dd20010PSFyy4W5n3e3d",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd753db1001R35iDtQ2Hgx446"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fd753db1001R35iDtQ2Hgx446",
+        "role": "assistant",
+        "mode": "general",
+        "agent": "general",
+        "path": {
+          "cwd": "[redacted:cwd:msg_1fd753e23001FSot24F7cOWIBh]",
+          "root": "[redacted:root:msg_1fd753e23001FSot24F7cOWIBh]"
+        },
+        "cost": 0,
+        "tokens": {
+          "total": 36287,
+          "input": 36184,
+          "output": 27,
+          "reasoning": 76,
+          "cache": {
+            "write": 0,
+            "read": 0
+          }
+        },
+        "modelID": "kilo-auto/free",
+        "providerID": "kilo",
+        "time": {
+          "created": 1795253681699,
+          "completed": 1795253685407
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fd753e23001FSot24F7cOWIBh",
+        "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "time": {
+            "start": 1795253683816
+          },
+          "id": "prt_1fd75466a001dYGiMjsLJjCM1d",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd753e23001FSot24F7cOWIBh"
+        },
+        {
+          "type": "reasoning",
+          "text": "[redacted:reasoning:prt_1fd75466d001ykgdWNqBpI67L6]",
+          "time": {
+            "start": 1795253683821,
+            "end": 1795253685319
+          },
+          "metadata": {
+            "redacted": "reasoning-metadata:prt_1fd75466d001ykgdWNqBpI67L6"
+          },
+          "id": "prt_1fd75466d001ykgdWNqBpI67L6",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd753e23001FSot24F7cOWIBh"
+        },
+        {
+          "type": "tool",
+          "tool": "board_read",
+          "callID": "call-52da379c-f555-4baa-8a0a-8ef5e4e6a048",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd754c35001emSzqO5q02Zd3h"
+            },
+            "output": "[redacted:tool-output:prt_1fd754c35001emSzqO5q02Zd3h]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd754c35001emSzqO5q02Zd3h"
+            },
+            "title": "[redacted:tool-title:prt_1fd754c35001emSzqO5q02Zd3h]",
+            "time": {
+              "start": 1795253685315,
+              "end": 1795253685371
+            }
+          },
+          "metadata": {
+            "redacted": "tool-metadata:prt_1fd754c35001emSzqO5q02Zd3h"
+          },
+          "id": "prt_1fd754c35001emSzqO5q02Zd3h",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd753e23001FSot24F7cOWIBh"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "time": {
+            "start": 1795253683816,
+            "end": 1795253685384,
+            "elapsed": 1568
+          },
+          "model": {
+            "providerID": "kilo",
+            "modelID": "nvidia/nemotron-3-ultra-550b-a55b:free"
+          },
+          "vercelID": "fra1::fra1::m6fwn-1795253690874-68c856aa05f8",
+          "metrics": {
+            "generation": 65.68877551020408,
+            "source": "computed"
+          },
+          "tokens": {
+            "total": 36287,
+            "input": 36184,
+            "output": 27,
+            "reasoning": 76,
+            "cache": {
+              "write": 0,
+              "read": 0
+            }
+          },
+          "cost": 0,
+          "id": "prt_1fd754c8900137SZ1wIyC1JwU2",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd753e23001FSot24F7cOWIBh"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fd753db1001R35iDtQ2Hgx446",
+        "role": "assistant",
+        "mode": "general",
+        "agent": "general",
+        "path": {
+          "cwd": "[redacted:cwd:msg_1fd754cb1001vAJouM2o4CeC2M]",
+          "root": "[redacted:root:msg_1fd754cb1001vAJouM2o4CeC2M]"
+        },
+        "cost": 0,
+        "tokens": {
+          "total": 37338,
+          "input": 1863,
+          "output": 230,
+          "reasoning": 173,
+          "cache": {
+            "write": 0,
+            "read": 35072
+          }
+        },
+        "modelID": "kilo-auto/free",
+        "providerID": "kilo",
+        "time": {
+          "created": 1795253685425,
+          "completed": 1795253690481
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fd754cb1001vAJouM2o4CeC2M",
+        "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "time": {
+            "start": 1795253686857
+          },
+          "id": "prt_1fd75524f001Ld7AUNxlKlkIB6",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd754cb1001vAJouM2o4CeC2M"
+        },
+        {
+          "type": "reasoning",
+          "text": "[redacted:reasoning:prt_1fd7552540013PxtpunLHHs4UU]",
+          "time": {
+            "start": 1795253686868,
+            "end": 1795253690248
+          },
+          "metadata": {
+            "redacted": "reasoning-metadata:prt_1fd7552540013PxtpunLHHs4UU"
+          },
+          "id": "prt_1fd7552540013PxtpunLHHs4UU",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd754cb1001vAJouM2o4CeC2M"
+        },
+        {
+          "type": "tool",
+          "tool": "kilo_local_recall",
+          "callID": "call-826e9093-38c1-459f-94de-a84e689ba49e",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd755bcc001XviFgkAA2cz0GV"
+            },
+            "output": "[redacted:tool-output:prt_1fd755bcc001XviFgkAA2cz0GV]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd755bcc001XviFgkAA2cz0GV"
+            },
+            "title": "[redacted:tool-title:prt_1fd755bcc001XviFgkAA2cz0GV]",
+            "time": {
+              "start": 1795253689303,
+              "end": 1795253689530
+            }
+          },
+          "metadata": {
+            "redacted": "tool-metadata:prt_1fd755bcc001XviFgkAA2cz0GV"
+          },
+          "id": "prt_1fd755bcc001XviFgkAA2cz0GV",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd754cb1001vAJouM2o4CeC2M"
+        },
+        {
+          "type": "tool",
+          "tool": "kilo_local_recall",
+          "callID": "call-85420444-d343-4634-910d-44a0e7e69c61",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd755d09001BQ7rLd3qnyr19w"
+            },
+            "output": "[redacted:tool-output:prt_1fd755d09001BQ7rLd3qnyr19w]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd755d09001BQ7rLd3qnyr19w"
+            },
+            "title": "[redacted:tool-title:prt_1fd755d09001BQ7rLd3qnyr19w]",
+            "time": {
+              "start": 1795253689619,
+              "end": 1795253689964
+            }
+          },
+          "id": "prt_1fd755d09001BQ7rLd3qnyr19w",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd754cb1001vAJouM2o4CeC2M"
+        },
+        {
+          "type": "tool",
+          "tool": "kilo_local_recall",
+          "callID": "call-429ed992-58d2-4318-812e-9575f68b5ed6",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd755e27001nr4zGRSS6Hnm3Y"
+            },
+            "output": "[redacted:tool-output:prt_1fd755e27001nr4zGRSS6Hnm3Y]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd755e27001nr4zGRSS6Hnm3Y"
+            },
+            "title": "[redacted:tool-title:prt_1fd755e27001nr4zGRSS6Hnm3Y]",
+            "time": {
+              "start": 1795253689904,
+              "end": 1795253690152
+            }
+          },
+          "id": "prt_1fd755e27001nr4zGRSS6Hnm3Y",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd754cb1001vAJouM2o4CeC2M"
+        },
+        {
+          "type": "tool",
+          "tool": "kilo_local_recall",
+          "callID": "call-ceeae6a5-f3cb-4e64-850f-54482d16bd4c",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd755f59001Bh0OAevXAGPrSt"
+            },
+            "output": "[redacted:tool-output:prt_1fd755f59001Bh0OAevXAGPrSt]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd755f59001Bh0OAevXAGPrSt"
+            },
+            "title": "[redacted:tool-title:prt_1fd755f59001Bh0OAevXAGPrSt]",
+            "time": {
+              "start": 1795253690212,
+              "end": 1795253690448
+            }
+          },
+          "id": "prt_1fd755f59001Bh0OAevXAGPrSt",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd754cb1001vAJouM2o4CeC2M"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "time": {
+            "start": 1795253686857,
+            "end": 1795253690464,
+            "elapsed": 3607
+          },
+          "model": {
+            "providerID": "kilo",
+            "modelID": "nvidia/nemotron-3-ultra-550b-a55b:free"
+          },
+          "vercelID": "fra1::fra1::4k2b6-1795253694446-c35ce004e54e",
+          "metrics": {
+            "generation": 111.72719711671749,
+            "source": "computed"
+          },
+          "tokens": {
+            "total": 37338,
+            "input": 1863,
+            "output": 230,
+            "reasoning": 173,
+            "cache": {
+              "write": 0,
+              "read": 35072
+            }
+          },
+          "cost": 0,
+          "id": "prt_1fd756062001gDB4QAFqrq4eEf",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd754cb1001vAJouM2o4CeC2M"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fd753db1001R35iDtQ2Hgx446",
+        "role": "assistant",
+        "mode": "general",
+        "agent": "general",
+        "path": {
+          "cwd": "[redacted:cwd:msg_1fd756081001lPO7jh1dbq6KeY]",
+          "root": "[redacted:root:msg_1fd756081001lPO7jh1dbq6KeY]"
+        },
+        "cost": 0,
+        "tokens": {
+          "total": 57738,
+          "input": 18519,
+          "output": 2461,
+          "reasoning": 1686,
+          "cache": {
+            "write": 0,
+            "read": 35072
+          }
+        },
+        "modelID": "kilo-auto/free",
+        "providerID": "kilo",
+        "time": {
+          "created": 1795253690497,
+          "completed": 1795253768072
+        },
+        "finish": "stop",
+        "id": "msg_1fd756081001lPO7jh1dbq6KeY",
+        "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "time": {
+            "start": 1795253693478
+          },
+          "id": "prt_1fd756c29001rwD26bhrBOkgCl",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd756081001lPO7jh1dbq6KeY"
+        },
+        {
+          "type": "reasoning",
+          "text": "[redacted:reasoning:prt_1fd756c2f001BacGT2TBlsMS9z]",
+          "time": {
+            "start": 1795253693487,
+            "end": 1795253730527
+          },
+          "metadata": {
+            "redacted": "reasoning-metadata:prt_1fd756c2f001BacGT2TBlsMS9z"
+          },
+          "id": "prt_1fd756c2f001BacGT2TBlsMS9z",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd756081001lPO7jh1dbq6KeY"
+        },
+        {
+          "type": "text",
+          "text": "[redacted:text:prt_1fd75fceb001a7j8W4TUF46hVY]",
+          "time": {
+            "start": 1795253730539,
+            "end": 1795253768001
+          },
+          "id": "prt_1fd75fceb001a7j8W4TUF46hVY",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd756081001lPO7jh1dbq6KeY"
+        },
+        {
+          "reason": "stop",
+          "type": "step-finish",
+          "time": {
+            "start": 1795253693478,
+            "end": 1795253768023,
+            "elapsed": 74545
+          },
+          "model": {
+            "providerID": "kilo",
+            "modelID": "nvidia/nemotron-3-ultra-550b-a55b:free"
+          },
+          "vercelID": "fra1::fra1::tdv7t-1795253699527-24a857f94aa9",
+          "metrics": {
+            "generation": 55.63082701723791,
+            "source": "computed"
+          },
+          "tokens": {
+            "total": 57738,
+            "input": 18519,
+            "output": 2461,
+            "reasoning": 1686,
+            "cache": {
+              "write": 0,
+              "read": 35072
+            }
+          },
+          "cost": 0,
+          "id": "prt_1fd768f5a001yhGeTJ2Td3396h",
+          "sessionID": "ses_e028ac273ffeY5BYSRUC8Z2lOp",
+          "messageID": "msg_1fd756081001lPO7jh1dbq6KeY"
+        }
+      ]
+    }
+  ]
+}
