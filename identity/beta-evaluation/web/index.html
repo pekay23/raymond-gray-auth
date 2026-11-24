@@ -936,12 +936,12 @@ if (path === '/sign-in') {
     $('setup-key').textContent = key;
     $('totp-qr').hidden = true; $('totp-qr-status').hidden = true;
     try {
-      const createTotpQrDataUrl = window.createTotpQrDataUrl || (async (uri) => null);
     try {
-      const qrUrl = 'https://api.qrserver.com/v1/create-qr-code/?size=256x256&data=' + encodeURIComponent(data.totpURI);
-      $('totp-qr').src = qrUrl;
-      $('totp-qr').hidden = false;
-      $('totp-qr-status').hidden = true;
+      const qrUrl = '/api/auth/managed/qr-code?uri=' + encodeURIComponent(data.totpURI);
+      fetch(qrUrl).then(r => r.json()).then(qrData => {
+        if (qrData.dataUrl) { $('totp-qr').src = qrData.dataUrl; $('totp-qr').hidden = false; $('totp-qr-status').hidden = true; }
+        else { $('totp-qr').hidden = true; $('totp-qr-status').hidden = false; }
+      }).catch(() => { $('totp-qr').hidden = true; $('totp-qr-status').hidden = false; });
     } catch (e) { $('totp-qr').hidden = true; $('totp-qr-status').hidden = false; }
     } catch {
       $('totp-qr-status').hidden = false;
