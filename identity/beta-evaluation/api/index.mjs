@@ -1,3 +1,4 @@
+export const config = { runtime: 'edge' };
 import { readFile } from 'node:fs/promises';
 import { createProductionAuth, createProtectedPreviewAuth } from '../auth.mjs';
 import { createManagedHandler } from '../handler.mjs';
