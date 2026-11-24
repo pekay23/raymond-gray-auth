@@ -926,9 +926,8 @@ if (path === '/sign-in') {
     $('setup-key').textContent = key;
     $('totp-qr').hidden = true; $('totp-qr-status').hidden = true;
     try {
-      const { createTotpQrDataUrl } = (typeof window.createTotpQrDataUrl === 'function') ? { createTotpQrDataUrl: window.createTotpQrDataUrl } : { createTotpQrDataUrl: (uri) => null };
-      $('totp-qr').src = await createTotpQrDataUrl(data.totpURI);
-      $('totp-qr').hidden = false;
+      const createTotpQrDataUrl = window.createTotpQrDataUrl || (async (uri) => null);
+      const _qr = await createTotpQrDataUrl(data.totpURI); if (_qr) { $('totp-qr').src = _qr; $('totp-qr').hidden = false; } else { $('totp-qr').hidden = true; $('totp-qr-status').hidden = false; }
     } catch {
       $('totp-qr-status').hidden = false;
     }
