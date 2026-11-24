@@ -4,11 +4,1095 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in | Raymond Gray</title>
-  <link rel="stylesheet" href="/assets/sign-in.css">
-  <script src="/assets/sign-in.js" defer></script>
+  <style>:root {
+  font-family: Inter, "Segoe UI", Arial, sans-serif;
+  color: #171b1f;
+  background: #f5f5f2;
+  color-scheme: light;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100svh;
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(22rem, .92fr);
+}
+
+.brand {
+  padding: clamp(1.25rem, 4vw, 3.5rem);
+  display: flex;
+  gap: .9rem;
+  align-items: flex-start;
+  color: white;
+  background: #17634c;
+}
+
+.brand img {
+  width: clamp(8.5rem, 15vw, 12.5rem);
+}
+
+.brand span {
+  font-size: .875rem;
+  font-weight: 600;
+  padding-top: .4rem;
+}
+
+.panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(1.5rem, 5vw, 4rem);
+}
+
+.content {
+  width: min(100%, 26rem);
+}
+
+h1 {
+  font-size: 2rem;
+  margin: 0 0 .75rem;
+  text-wrap: balance;
+}
+
+p {
+  line-height: 1.55;
+  color: #616970;
+  text-wrap: pretty;
+}
+
+form {
+  display: grid;
+  gap: .55rem;
+  margin-top: 1.5rem;
+}
+
+label {
+  font-weight: 600;
+  margin-top: .7rem;
+}
+
+input {
+  font: inherit;
+  padding: .8rem;
+  border: 1px solid #aab2ae;
+  border-radius: .35rem;
+  background: white;
+  min-width: 0;
+}
+
+button {
+  font: inherit;
+  font-weight: 600;
+  border: 0;
+  border-radius: .35rem;
+  padding: .85rem 1rem;
+  background: #17634c;
+  color: white;
+  cursor: pointer;
+  margin-top: 1rem;
+}
+
+button:disabled {
+  opacity: .65;
+  cursor: wait;
+}
+
+button.secondary {
+  background: transparent;
+  color: #17634c;
+  border: 1px solid #17634c;
+}
+
+input:focus-visible,
+button:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #145c95;
+  outline-offset: 3px;
+}
+
+#message {
+  padding: .8rem;
+  border: 1px solid #b54634;
+  border-radius: .35rem;
+  color: #84291e;
+  background: #fff5f3;
+}
+
+#setup-key {
+  overflow-wrap: anywhere;
+  color: #171b1f;
+}
+
+.actions {
+  display: flex;
+  gap: .75rem;
+  flex-wrap: wrap;
+}
+
+.account-list {
+  display: grid;
+  gap: .65rem;
+  margin: 1rem 0;
+}
+
+.account-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: .8rem;
+  border: 1px solid #d2d8d4;
+  border-radius: .35rem;
+  background: white;
+}
+
+.account-row button {
+  margin: 0;
+  flex: 0 0 auto;
+}
+
+.check-label {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+
+.check-label input {
+  width: 1.1rem;
+  height: 1.1rem;
+}
+
+#backup-code-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem;
+  font-family: ui-monospace, monospace;
+  color: #171b1f;
+}
+
+a {
+  color: #17634c;
+  font-weight: 600;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+#passkey-heading {
+  font-size: 1.2rem;
+  margin: 1.5rem 0 .5rem;
+}
+
+#passkey-list .account-row {
+  margin: 0;
+}
+
+.totp-qr {
+  display: block;
+  width: min(100%, 16rem);
+  height: auto;
+  padding: .5rem;
+  margin: 1rem auto;
+  border: 1px solid #d2d8d4;
+  border-radius: .35rem;
+  background: #fff;
+  image-rendering: pixelated;
+}
+
+/* Admin page layout */
+body.admin-page {
+  grid-template-columns: minmax(14rem, 22vw) minmax(0, 1fr);
+}
+
+.admin-page .brand {
+  flex-direction: column;
+  gap: .75rem;
+}
+
+.admin-page .brand img {
+  width: min(100%, 12.5rem);
+}
+
+.admin-page .brand span {
+  width: 100%;
+}
+
+.admin-page .content {
+  width: min(100%, 70rem);
+}
+
+@media (max-width: 39.999rem) {
+  .admin-page {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(9rem, 30svh) 1fr;
+  }
+}
+
+/* Admin navigation */
+.admin-nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 1rem 0;
+  border-bottom: 1px solid #d2d8d4;
+  margin-bottom: 1.5rem;
+  flex-wrap: wrap;
+  gap: .75rem;
+}
+
+.admin-nav a {
+  font-weight: 600;
+}
+
+/* Tabs */
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  border-bottom: 2px solid #d2d8d4;
+  margin-bottom: 1.5rem;
+  overflow-x: auto;
+  scrollbar-gutter: stable;
+}
+
+.tabs button[role="tab"] {
+  padding: .75rem 1rem;
+  background: transparent;
+  color: #616970;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin: 0;
+  margin-bottom: -2px;
+  font-weight: 500;
+  font-size: .875rem;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 150ms ease, border-color 150ms ease;
+}
+
+.tabs button[role="tab"]:hover {
+  color: #171b1f;
+}
+
+.tabs button[role="tab"][aria-selected="true"] {
+  color: #17634c;
+  border-bottom-color: #17634c;
+}
+
+.tabs button[role="tab"]:focus-visible {
+  outline: 3px solid #145c95;
+  outline-offset: 3px;
+  border-radius: .25rem .25rem 0 0;
+  z-index: 1;
+}
+
+/* Tab panels */
+[role="tabpanel"] {
+  animation: fadeIn 150ms ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+[role="tabpanel"] h2 {
+  font-size: 1.5rem;
+  margin: 0 0 .5rem;
+  text-wrap: balance;
+}
+
+[role="tabpanel"] h3 {
+  font-size: 1.125rem;
+  margin: 1.5rem 0 .75rem;
+  color: #171b1f;
+}
+
+[role="tabpanel"] p {
+  margin-top: .5rem;
+  margin-bottom: 1rem;
+}
+
+/* Card form styling */
+.card-form {
+  background: white;
+  border: 1px solid #d2d8d4;
+  border-radius: .5rem;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.card-form .form-row {
+  display: grid;
+  gap: .5rem;
+}
+
+.card-form .form-row label {
+  margin-top: 0;
+}
+
+.card-form .required {
+  color: #b54634;
+}
+
+.card-form .hint {
+  font-size: .8125rem;
+  color: #616970;
+  margin: .25rem 0 0;
+  line-height: 1.4;
+}
+
+.card-form fieldset {
+  border: 1px solid #d2d8d4;
+  border-radius: .35rem;
+  padding: 1rem;
+  margin-top: .5rem;
+}
+
+.card-form legend {
+  font-weight: 600;
+  padding: 0 .5rem;
+  font-size: .875rem;
+}
+
+.card-form .checkbox-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: .5rem;
+  margin-top: .5rem;
+}
+
+.card-form .checkbox-item {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  cursor: pointer;
+}
+
+.card-form .checkbox-item input[type="checkbox"] {
+  width: 1.125rem;
+  height: 1.125rem;
+  accent-color: #17634c;
+  margin: 0;
+  padding: 0;
+}
+
+.form-actions {
+  display: flex;
+  gap: .75rem;
+  flex-wrap: wrap;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid #d2d8d4;
+}
+
+.search-box {
+  margin-bottom: 1rem;
+}
+
+.search-box label {
+  display: block;
+  margin-bottom: .5rem;
+}
+
+.search-box input[type="search"] {
+  width: 100%;
+  max-width: 400px;
+}
+
+/* Table container for responsive tables */
+.table-container {
+  overflow-x: auto;
+  border: 1px solid #d2d8d4;
+  border-radius: .5rem;
+  background: white;
+}
+
+.table-container:focus {
+  outline: 3px solid #145c95;
+  outline-offset: 2px;
+}
+
+.data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .875rem;
+}
+
+.data-table th,
+.data-table td {
+  padding: .75rem 1rem;
+  text-align: left;
+  border-bottom: 1px solid #e8ebe7;
+  vertical-align: middle;
+}
+
+.data-table th {
+  background: #f8f9f6;
+  font-weight: 600;
+  color: #3d444a;
+  white-space: nowrap;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.data-table tr:last-child td {
+  border-bottom: none;
+}
+
+.data-table tr:hover td {
+  background: #fcfcfb;
+}
+
+.data-table code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: .8125rem;
+  background: #f0f2f0;
+  padding: .125rem .375rem;
+  border-radius: .2rem;
+  word-break: break-all;
+}
+
+.data-table br {
+  content: "";
+  display: block;
+  margin: .25rem 0;
+}
+
+/* Badges */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  padding: .25rem .5rem;
+  font-size: .75rem;
+  font-weight: 600;
+  border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.badge-active { background: #d4edda; color: #155724; }
+.badge-suspended { background: #f8d7da; color: #721c24; }
+.badge-pending { background: #fff3cd; color: #5c4503; }
+.badge-accepted { background: #d4edda; color: #155724; }
+.badge-expired { background: #e2e3e5; color: #383d41; }
+.badge-revoked { background: #f8d7da; color: #721c24; }
+.badge-disabled { background: #e2e3e5; color: #383d41; }
+.badge-enabled { background: #d4edda; color: #155724; }
+.badge-verified { background: #d4edda; color: #155724; }
+.badge-unverified { background: #fff3cd; color: #5c4503; }
+
+.muted {
+  color: #9aa3ab;
+  font-style: italic;
+}
+
+/* Action buttons in tables */
+.action-btn {
+  padding: .375rem .75rem;
+  font-size: .8125rem;
+  border-radius: .25rem;
+  margin: 0;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.action-btn-danger {
+  background: #b54634;
+}
+
+.action-btn-danger:hover {
+  background: #9e3a2c;
+}
+
+.btn-group {
+  display: flex;
+  gap: .375rem;
+  flex-wrap: wrap;
+}
+
+/* Result messages */
+.result-message {
+  padding: 1rem;
+  border-radius: .35rem;
+  margin-top: 1rem;
+}
+
+.result-message h3 {
+  margin-top: 0;
+  margin-bottom: .5rem;
+  font-size: 1rem;
+}
+
+.result-message p {
+  margin: .5rem 0;
+  color: #171b1f;
+}
+
+.result-message code {
+  background: #f0f2f0;
+  padding: .125rem .375rem;
+  border-radius: .2rem;
+}
+
+/* Empty state */
+.empty-state {
+  padding: 2rem;
+  text-align: center;
+  color: #616970;
+  font-style: italic;
+}
+
+/* Status message */
+#status {
+  padding: .75rem 1rem;
+  border-radius: .35rem;
+  margin-bottom: 1rem;
+  font-weight: 500;
+}
+
+#status[data-error="true"] {
+  background: #fff5f3;
+  color: #84291e;
+  border: 1px solid #b54634;
+}
+
+#status:not([data-error="true"]) {
+  background: #f0f7f3;
+  color: #17523a;
+  border: 1px solid #17634c;
+}
+
+/* Toast notifications */
+.toast-container {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  max-width: 28rem;
+}
+
+.toast {
+  display: flex;
+  align-items: flex-start;
+  gap: .75rem;
+  padding: 1rem 1.25rem;
+  border-radius: .5rem;
+  background: white;
+  border: 1px solid #d2d8d4;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+  animation: toastIn 200ms ease-out;
+  min-width: 20rem;
+}
+
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(100%); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes toastOut {
+  from { opacity: 1; transform: translateX(0); }
+  to { opacity: 0; transform: translateX(100%); }
+}
+
+.toast.removing {
+  animation: toastOut 200ms ease-in forwards;
+}
+
+.toast-icon {
+  flex-shrink: 0;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: .125rem;
+}
+
+.toast-success .toast-icon { color: #17634c; }
+.toast-error .toast-icon { color: #b54634; }
+.toast-warning .toast-icon { color: #856404; }
+.toast-info .toast-icon { color: #145c95; }
+
+.toast-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.toast-title {
+  font-weight: 600;
+  font-size: .875rem;
+  color: #171b1f;
+  margin-bottom: .25rem;
+}
+
+.toast-message {
+  font-size: .8125rem;
+  color: #616970;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.toast-close {
+  flex-shrink: 0;
+  width: 1.5rem;
+  height: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: #9aa3ab;
+  padding: 0;
+  margin: 0;
+}
+
+.toast-close:hover {
+  color: #171b1f;
+}
+
+.toast-close:focus-visible {
+  outline: 2px solid #145c95;
+  outline-offset: 2px;
+  border-radius: .25rem;
+}
+
+/* Responsive toast */
+@media (max-width: 39.999rem) {
+  .toast-container {
+    left: 1rem;
+    right: 1rem;
+    max-width: none;
+  }
+  .toast {
+    min-width: 0;
+  }
+}
+  .card-form .checkbox-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: .5rem .75rem;
+  }
+
+  .tabs button[role="tab"] {
+    padding: .625rem .75rem;
+    font-size: .8125rem;
+  }
+}
+
+@media (max-width: 39.999rem) {
+  .admin-nav {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .form-actions {
+    flex-direction: column;
+  }
+
+  .form-actions button {
+    width: 100%;
+  }
+
+  .btn-group {
+    flex-direction: column;
+  }
+
+  .btn-group .action-btn {
+    width: 100%;
+  }
+}
+
+/* Focus visible polyfill for older browsers */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+:focus-visible {
+  outline: 3px solid #145c95;
+  outline-offset: 3px;
+}
+
+/* Print styles */
+@media print {
+  .tabs,
+  .action-btn,
+  .form-actions,
+  .admin-nav,
+  #status {
+    display: none !important;
+  }
+
+  [role="tabpanel"] {
+    display: block !important;
+    animation: none;
+  }
+
+  .table-container {
+    overflow: visible;
+    border: none;
+  }
+
+  .data-table {
+    page-break-inside: auto;
+  }
+
+  .data-table tr {
+    page-break-inside: avoid;
+    page-break-after: auto;
+  }
+}
+
+/* High contrast mode support */
+@media (prefers-contrast: high) {
+  :root {
+    --border-color: #000;
+  }
+
+  .data-table th,
+  .data-table td {
+    border-color: #000;
+  }
+
+  .badge {
+    border: 1px solid currentColor;
+  }
+}
+
+/* Reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  [role="tabpanel"],
+  .tabs button[role="tab"],
+  .toast,
+  .toast.removing {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Tabindex=0 focus styles for keyboard navigation of table container */
+.table-container:focus-visible {
+  outline: 3px solid #145c95;
+  outline-offset: 2px;
+}
+
+/* Select and textarea base styles */
+select,
+textarea {
+  font: inherit;
+  padding: .8rem;
+  border: 1px solid #aab2ae;
+  border-radius: .35rem;
+  background: white;
+  min-width: 0;
+  width: 100%;
+}
+
+select:focus-visible,
+textarea:focus-visible {
+  outline: 3px solid #145c95;
+  outline-offset: 3px;
+}
+
+textarea {
+  resize: vertical;
+  min-height: 80px;
+}</style>
+  <script>const $ = id => document.getElementById(id);
+const query = location.search.slice(1);
+const searchParams = new URLSearchParams(location.search);
+const returnToAccount = searchParams.get('returnTo') === '/account';
+const returnToAdmin = searchParams.get('returnTo') === '/admin';
+const oauthQuery = searchParams.has('client_id') && searchParams.has('redirect_uri') ? query : '';
+const path = location.pathname;
+const message = $('message');
+let pendingBackupCodes = [];
+const showError = text => { message.textContent = text; message.hidden = false; };
+const clearError = () => { message.hidden = true; message.textContent = ''; };
+const go = route => location.assign(`${route}${location.search}`);
+async function call(route, body) {
+  const response = await fetch(route, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const data = response.status === 204 ? {} : await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error('We could not complete that request. Check your details and try again.');
+  return data;
+}
+async function session() {
+  const response = await fetch('/api/auth/get-session', { credentials: 'same-origin', cache: 'no-store' });
+  if (!response.ok) throw new Error('We could not check your session. Please try again.');
+  return response.json();
+}
+async function continueAuthorization() {
+  if (returnToAdmin) { location.assign('/admin'); return; }
+  if (returnToAccount || !query) { location.assign('/account'); return; }
+  const result = await call('/api/auth/oauth2/continue', { postLogin: true, oauth_query: query });
+  if (result.url) location.assign(result.url);
+  else throw new Error('We could not continue. Return to the application and try again.');
+}
+function bind(form, action) {
+  form.addEventListener('submit', async event => {
+    event.preventDefault(); clearError(); const button = form.querySelector('button'); button.disabled = true;
+    try { await action(); } catch (error) { showError(error.message || 'Please try again.'); } finally { button.disabled = false; }
+  });
+}
+const loadPasskeyClient = async () => null;
+const browserSupportsPasskeys = () => window.isSecureContext && 'PublicKeyCredential' in window && Boolean(navigator.credentials?.create && navigator.credentials?.get);
+if (path === '/sign-in') {
+  $('login').hidden = false;
+  fetch('/api/auth/managed/capabilities', { credentials: 'same-origin', cache: 'no-store' }).then(async response => {
+    if (!response.ok) return;
+    const capabilities = await response.json();
+    $('google-sign-in').hidden = !capabilities.providers.includes('google');
+    $('passkey-sign-in').hidden = !capabilities.passkeys || !browserSupportsPasskeys();
+  }).catch(() => {});
+  $('google-sign-in').addEventListener('click', async () => {
+    clearError(); $('google-sign-in').disabled = true;
+    try {
+      const callback = new URL('/mfa', location.origin);
+      if (query) callback.search = query;
+      const result = await call('/api/auth/sign-in/social', {
+        provider: 'google', callbackURL: callback.href,
+        errorCallbackURL: `${location.origin}/sign-in?google_error=1`,
+      });
+      if (!result.url) throw new Error('Google sign-in could not be started.');
+      location.assign(result.url);
+    } catch (error) { showError(error.message || 'Google sign-in could not be started.'); $('google-sign-in').disabled = false; }
+  });
+  $('passkey-sign-in').addEventListener('click', async () => {
+    clearError(); $('passkey-sign-in').disabled = true;
+    try {
+      const authClient = await loadPasskeyClient();
+      const result = await authClient.signIn.passkey({ autoFill: false });
+      if (result.error) throw new Error('Passkey sign-in could not be completed. Try another sign-in method.');
+      go('/mfa');
+    } catch (error) { showError(error.message || 'Passkey sign-in could not be completed.'); $('passkey-sign-in').disabled = false; }
+  });
+  if (new URLSearchParams(location.search).has('google_error')) showError('Google sign-in failed. Use an already linked account or contact your administrator.');
+  bind($('login'), async () => {
+    const result = await call('/api/auth/sign-in/email', { email: $('email').value.trim(), password: $('password').value, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) });
+    $('password').value = '';
+    if (result.twoFactorRedirect) { go('/mfa'); return; }
+    if (result.url && result.redirect) { location.assign(result.url); return; }
+    go('/mfa');
+  });
+} else if (path === '/mfa') {
+  $('heading').textContent = 'Verify your identity';
+  $('intro').textContent = 'Enter the code from your authenticator app.';
+  session().then(async current => {
+    if (current && !current.user.twoFactorEnabled) {
+      $('heading').textContent = 'Set up your authenticator';
+      $('intro').textContent = 'Your Google sign-in is complete. Start setup below to add an authenticator app.';
+      $('verify').hidden = true; $('enroll').hidden = false;
+      const accountsResponse = await fetch('/api/auth/list-accounts', { credentials: 'same-origin', cache: 'no-store' });
+      if (!accountsResponse.ok) throw new Error('We could not check your sign-in methods. Please try again.');
+      const accounts = await accountsResponse.json();
+      const hasPassword = accounts.some(account => account.providerId === 'credential');
+      $('enroll-password-wrap').hidden = !hasPassword;
+      $('enroll-password').required = hasPassword;
+      $('enroll-intro').textContent = hasPassword ? 'Set up an authenticator app to protect your account.' : 'You signed in with Google, so no password is needed to set up an authenticator.';
+    }
+    else { $('verify').hidden = false; $('use-backup-code').hidden = Boolean(current); }
+  }).catch(error => showError(error.message));
+  bind($('verify'), async () => {
+    const current = await session();
+    const code = $('code').value; $('code').value = '';
+    await call(current ? '/api/auth/managed/step-up' : '/api/auth/two-factor/verify-totp', { code });
+    if (returnToAccount) location.assign('/account'); else await continueAuthorization();
+  });
+  $('use-backup-code').addEventListener('click', () => { $('verify').hidden = true; $('use-backup-code').hidden = true; $('backup-verify').hidden = false; });
+  bind($('backup-verify'), async () => {
+    const code = $('backup-code').value.trim(); $('backup-code').value = '';
+    await call('/api/auth/two-factor/verify-backup-code', { code });
+    if (returnToAccount) location.assign('/account'); else await continueAuthorization();
+  });
+  bind($('enroll'), async () => {
+    const payload = {};
+    if (!$('enroll-password-wrap').hidden) payload.password = $('enroll-password').value;
+    const data = await call('/api/auth/two-factor/enable', payload);
+    $('enroll-password').value = '';
+    if (!Array.isArray(data.backupCodes) || data.backupCodes.length < 5) throw new Error('Recovery codes could not be created. Contact your administrator before continuing.');
+    pendingBackupCodes = data.backupCodes;
+    const key = new URL(data.totpURI).searchParams.get('secret');
+    if (!key) throw new Error('Setup could not be started. Please try again.');
+    $('setup-key').textContent = key;
+    $('totp-qr').hidden = true; $('totp-qr-status').hidden = true;
+    try {
+      const { createTotpQrDataUrl } = (typeof window.createTotpQrDataUrl === 'function') ? { createTotpQrDataUrl: window.createTotpQrDataUrl } : { createTotpQrDataUrl: (uri) => null };
+      $('totp-qr').src = await createTotpQrDataUrl(data.totpURI);
+      $('totp-qr').hidden = false;
+    } catch {
+      $('totp-qr-status').hidden = false;
+    }
+    $('enroll').hidden = true; $('setup').hidden = false;
+  });
+  bind($('confirm'), async () => {
+    const code = $('setup-code').value; $('setup-code').value = '';
+    await call('/api/auth/two-factor/verify-totp', { code });
+    $('setup-key').textContent = ''; $('totp-qr').removeAttribute('src'); $('totp-qr').hidden = true; $('setup').hidden = true;
+    for (const code of pendingBackupCodes) { const item = document.createElement('li'); item.textContent = code; $('backup-code-list').append(item); }
+    $('backup-codes').hidden = false;
+  });
+  $('backup-codes-saved').addEventListener('change', () => { $('finish-enrollment').disabled = !$('backup-codes-saved').checked; });
+  $('finish-enrollment').addEventListener('click', async () => {
+    if (!$('backup-codes-saved').checked || !pendingBackupCodes.length) return;
+    pendingBackupCodes = []; $('backup-code-list').replaceChildren(); $('backup-codes').hidden = true;
+    if (returnToAccount) location.assign('/account'); else await continueAuthorization();
+  });
+} else if (path === '/consent') {
+  $('heading').textContent = 'Allow sign in'; $('intro').textContent = 'Review this request before continuing.'; $('consent').hidden = false;
+  const consentRequest = new URLSearchParams(location.search);
+  fetch('/api/auth/oauth2/public-client-prelogin', {
+    method: 'POST', credentials: 'same-origin', cache: 'no-store',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ client_id: consentRequest.get('client_id'), oauth_query: query }),
+  }).then(async response => {
+    if (!response.ok) throw new Error('We cannot verify this application. Cancel and return to the application.');
+    const client = await response.json();
+    const redirectUri = new URL(consentRequest.get('redirect_uri'));
+    if (!['https:', 'http:'].includes(redirectUri.protocol) || redirectUri.username || redirectUri.password) throw new Error('We cannot verify this application. Cancel and return to the application.');
+    let claims = [];
+    try {
+      const userinfo = JSON.parse(consentRequest.get('claims') || '{}').userinfo;
+      if (userinfo && typeof userinfo === 'object' && !Array.isArray(userinfo)) claims = Object.keys(userinfo).slice(0, 32);
+    } catch { throw new Error('We cannot verify this application. Cancel and return to the application.'); }
+    const scopes = (consentRequest.get('scope') || '').split(/\s+/).filter(Boolean);
+    $('consent-description').textContent = `${client.client_name || client.name || 'Application'} (${redirectUri.host}) wants to use your identity to sign you in.`;
+    $('consent-scopes').textContent = `Requested information: ${[...scopes, ...claims].join(', ') || 'identity'}.`;
+    $('accept').disabled = false;
+  }).catch(error => { $('consent-description').textContent = error.message; });
+  for (const [id, accept] of [['accept', true], ['decline', false]]) $(id).addEventListener('click', async () => {
+    clearError(); $('accept').disabled = $('decline').disabled = true;
+    try { const result = await call('/api/auth/oauth2/consent', { accept, oauth_query: query }); if (!result.url) throw new Error('Return to the application and try again.'); location.assign(result.url); }
+    catch (error) { showError(error.message); $('decline').disabled = false; }
+  });
+} else if (path === '/account') {
+  $('heading').textContent = 'Your account';
+  $('intro').textContent = 'Manage the sign-in methods explicitly connected to your account.';
+  $('account').hidden = false;
+  (async () => {
+    const current = await session();
+    if (!current?.user) {
+      $('account-status').textContent = 'Sign in to manage your account.';
+      const signIn = document.createElement('a'); signIn.href = '/sign-in'; signIn.textContent = 'Sign in'; $('account-list').append(signIn);
+      return;
+    }
+    if (!new URLSearchParams(location.search).has('returnTo')) {
+      const adminAccess = await fetch('/api/auth/managed/admin/overview', { credentials: 'same-origin', cache: 'no-store' });
+      if (adminAccess.ok) { location.replace('/admin'); return; }
+    }
+    const [accountsResponse, capabilitiesResponse] = await Promise.all([
+      fetch('/api/auth/list-accounts', { credentials: 'same-origin', cache: 'no-store' }),
+      fetch('/api/auth/managed/capabilities', { credentials: 'same-origin', cache: 'no-store' }),
+    ]);
+    if (!accountsResponse.ok || !capabilitiesResponse.ok) throw new Error('We could not load your linked accounts. Please try again.');
+    const accounts = await accountsResponse.json();
+    const capabilities = await capabilitiesResponse.json();
+    const hasPassword = accounts.some(account => account.providerId === 'credential');
+    $('account-status').textContent = `Signed in as ${current.user.email}.`;
+    $('sign-out').hidden = false;
+    const verifiedAt = Date.parse(current.session?.twoFactorVerifiedAt || '');
+    const mfaFresh = current.user.twoFactorEnabled === true && current.session?.twoFactorVerified === true && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() + 30_000 && verifiedAt > Date.now() - 15 * 60_000;
+    if (!mfaFresh) $('verify-mfa').hidden = false;
+    $('password-sign-in').hidden = false;
+    if (hasPassword) $('password-status').textContent = 'Email and password sign-in is enabled for this account.';
+    else if (!mfaFresh) $('password-status').textContent = 'Verify your identity with MFA before adding email and password sign-in.';
+    else {
+      $('password-status').textContent = 'Choose a password you will use with this email address. Your password is sent only to Raymond Gray Auth.';
+      $('password-form').hidden = false;
+      bind($('password-form'), async () => {
+        const password = $('new-password').value;
+        if (password.length < 12 || password.length > 128) throw new Error('Use a password between 12 and 128 characters.');
+        if (password !== $('confirm-password').value) throw new Error('The passwords do not match.');
+        let response;
+        try {
+          response = await fetch('/api/auth/managed/account/set-password', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ newPassword: password }) });
+        } catch { throw new Error('The password could not be set. Please try again.'); }
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'The password could not be set. Please try again.');
+        $('new-password').value = '';
+        $('confirm-password').value = '';
+        $('password-form').hidden = true;
+        $('password-status').textContent = 'Email and password sign-in is now enabled for this account.';
+      });
+    }
+    if (capabilities.passkeys) {
+      $('passkeys').hidden = false;
+      if (!mfaFresh) $('passkey-status').textContent = 'Verify your identity to view or change passkeys.';
+      else if (!browserSupportsPasskeys()) $('passkey-status').textContent = 'This browser does not support passkeys. Use a supported browser to manage them.';
+      else {
+        try {
+          const authClient = await loadPasskeyClient();
+          const result = await authClient.passkey.listUserPasskeys();
+          if (result.error || !Array.isArray(result.data)) throw new Error('Passkeys could not be loaded.');
+          $('passkey-status').textContent = result.data.length ? 'Passkeys saved to your account:' : 'No passkeys are registered yet.';
+          for (const passkey of result.data) {
+            const row = document.createElement('div'); row.className = 'account-row';
+            const label = document.createElement('span'); label.textContent = passkey.name || 'Passkey'; row.append(label);
+            const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'secondary'; remove.textContent = 'Remove';
+            remove.addEventListener('click', async () => {
+              if (!window.confirm(`Remove ${passkey.name || 'this passkey'} from your account?`)) return;
+              remove.disabled = true;
+              try {
+                const deleted = await authClient.passkey.deletePasskey({ id: passkey.id });
+                if (deleted.error) throw new Error('Passkey could not be removed.');
+                location.reload();
+              } catch (error) { showError(error.message || 'Passkey could not be removed.'); remove.disabled = false; }
+            });
+            row.append(remove); $('passkey-list').append(row);
+          }
+          $('passkey-add-form').hidden = false;
+          bind($('passkey-add-form'), async () => {
+            const name = $('passkey-name').value.trim();
+            if (!name) throw new Error('Enter a name for this passkey.');
+            const added = await authClient.passkey.addPasskey({ name });
+            if (added.error) throw new Error('Passkey registration could not be completed. Try again or use another sign-in method.');
+            $('passkey-name').value = ''; location.reload();
+          });
+        } catch (error) { $('passkey-status').textContent = 'Passkeys could not be loaded. Please try again.'; showError(error.message || 'Passkeys could not be loaded.'); }
+      }
+    }
+    for (const account of accounts) {
+      const row = document.createElement('div'); row.className = 'account-row';
+      const label = document.createElement('span'); label.textContent = account.providerId === 'credential' ? 'Password sign-in' : `${account.providerId} account`;
+      row.append(label);
+      if (account.providerId !== 'credential' && mfaFresh) {
+        const unlink = document.createElement('button'); unlink.type = 'button'; unlink.className = 'secondary'; unlink.textContent = 'Unlink'; unlink.addEventListener('click', async () => {
+          if (!window.confirm(`Unlink this ${account.providerId} sign-in method?`)) return;
+          unlink.disabled = true;
+          try { await call('/api/auth/unlink-account', { accountId: account.id }); location.reload(); }
+          catch (error) { showError(error.message); unlink.disabled = false; $('verify-mfa').hidden = false; }
+        }); row.append(unlink);
+      }
+      $('account-list').append(row);
+    }
+    const googleLinked = accounts.some(account => account.providerId === 'google');
+    if (capabilities.providers.includes('google') && !googleLinked && mfaFresh) $('link-google').hidden = false;
+    else if (!capabilities.providers.includes('google')) $('provider-status').textContent = 'Google linking is unavailable until the OAuth client is configured.';
+    $('link-google').addEventListener('click', async () => {
+      $('link-google').disabled = true;
+      try {
+        const result = await call('/api/auth/link-social', { provider: 'google', callbackURL: `${location.origin}/account?linked=1`, errorCallbackURL: `${location.origin}/account?link_error=1` });
+        if (result.url) location.assign(result.url); else throw new Error('The provider did not start the linking flow.');
+      } catch (error) { showError(error.message); $('link-google').disabled = false; }
+    });
+    $('sign-out').addEventListener('click', async () => { $('sign-out').disabled = true; try { await call('/api/auth/sign-out', {}); location.assign('/sign-in'); } catch (error) { showError(error.message); $('sign-out').disabled = false; } });
+    if (new URLSearchParams(location.search).has('link_error')) showError('The provider could not link that account. No automatic account merge was performed.');
+  })().catch(error => { $('account-status').textContent = 'Your account could not be loaded.'; showError(error.message); });
+} else { $('heading').textContent = 'Page not found'; $('intro').textContent = 'Return to the application and try again.'; }
+</script>
+<script type="module">window.createTotpQrDataUrl = (await import("data:text/javascript;base64,dmFyIFVlPU9iamVjdC5jcmVhdGU7dmFyIEx0PU9iamVjdC5kZWZpbmVQcm9wZXJ0eTt2YXIgcWU9T2JqZWN0LmdldE93blByb3BlcnR5RGVzY3JpcHRvcjt2YXIgRGU9T2JqZWN0LmdldE93blByb3BlcnR5TmFtZXM7dmFyIEZlPU9iamVjdC5nZXRQcm90b3R5cGVPZixrZT1PYmplY3QucHJvdG90eXBlLmhhc093blByb3BlcnR5O3ZhciBnPShuLHQpPT4oKT0+KHR8fG4oKHQ9e2V4cG9ydHM6e319KS5leHBvcnRzLHQpLHQuZXhwb3J0cyk7dmFyIHplPShuLHQsZSxyKT0+e2lmKHQmJnR5cGVvZiB0PT0ib2JqZWN0Inx8dHlwZW9mIHQ9PSJmdW5jdGlvbiIpZm9yKGxldCBvIG9mIERlKHQpKSFrZS5jYWxsKG4sbykmJm8hPT1lJiZMdChuLG8se2dldDooKT0+dFtvXSxlbnVtZXJhYmxlOiEocj1xZSh0LG8pKXx8ci5lbnVtZXJhYmxlfSk7cmV0dXJuIG59O3ZhciBWZT0obix0LGUpPT4oZT1uIT1udWxsP1VlKEZlKG4pKTp7fSx6ZSh0fHwhbnx8IW4uX19lc01vZHVsZT9MdChlLCJkZWZhdWx0Iix7dmFsdWU6bixlbnVtZXJhYmxlOiEwfSk6ZSxuKSk7dmFyIHh0PWcoKERuLF90KT0+e190LmV4cG9ydHM9ZnVuY3Rpb24oKXtyZXR1cm4gdHlwZW9mIFByb21pc2U9PSJmdW5jdGlvbiImJlByb21pc2UucHJvdG90eXBlJiZQcm9taXNlLnByb3RvdHlwZS50aGVufX0pO3ZhciBJPWcoUD0+e3ZhciBzdCxIZT1bMCwyNiw0NCw3MCwxMDAsMTM0LDE3MiwxOTYsMjQyLDI5MiwzNDYsNDA0LDQ2Niw1MzIsNTgxLDY1NSw3MzMsODE1LDkwMSw5OTEsMTA4NSwxMTU2LDEyNTgsMTM2NCwxNDc0LDE1ODgsMTcwNiwxODI4LDE5MjEsMjA1MSwyMTg1LDIzMjMsMjQ2NSwyNjExLDI3NjEsMjg3NiwzMDM0LDMxOTYsMzM2MiwzNTMyLDM3MDZdO1AuZ2V0U3ltYm9sU2l6ZT1mdW5jdGlvbih0KXtpZighdCl0aHJvdyBuZXcgRXJyb3IoJyJ2ZXJzaW9uIiBjYW5ub3QgYmUgbnVsbCBvciB1bmRlZmluZWQnKTtpZih0PDF8fHQ+NDApdGhyb3cgbmV3IEVycm9yKCcidmVyc2lvbiIgc2hvdWxkIGJlIGluIHJhbmdlIGZyb20gMSB0byA0MCcpO3JldHVybiB0KjQrMTd9O1AuZ2V0U3ltYm9sVG90YWxDb2Rld29yZHM9ZnVuY3Rpb24odCl7cmV0dXJuIEhlW3RdfTtQLmdldEJDSERpZ2l0PWZ1bmN0aW9uKG4pe2xldCB0PTA7Zm9yKDtuIT09MDspdCsrLG4+Pj49MTtyZXR1cm4gdH07UC5zZXRUb1NKSVNGdW5jdGlvbj1mdW5jdGlvbih0KXtpZih0eXBlb2YgdCE9ImZ1bmN0aW9uIil0aHJvdyBuZXcgRXJyb3IoJyJ0b1NKSVNGdW5jIiBpcyBub3QgYSB2YWxpZCBmdW5jdGlvbi4nKTtzdD10fTtQLmlzS2FuamlNb2RlRW5hYmxlZD1mdW5jdGlvbigpe3JldHVybiB0eXBlb2Ygc3Q8InUifTtQLnRvU0pJUz1mdW5jdGlvbih0KXtyZXR1cm4gc3QodCl9fSk7dmFyIGo9ZyhtPT57bS5MPXtiaXQ6MX07bS5NPXtiaXQ6MH07bS5RPXtiaXQ6M307bS5IPXtiaXQ6Mn07ZnVuY3Rpb24gS2Uobil7aWYodHlwZW9mIG4hPSJzdHJpbmciKXRocm93IG5ldyBFcnJvcigiUGFyYW0gaXMgbm90IGEgc3RyaW5nIik7c3dpdGNoKG4udG9Mb3dlckNhc2UoKSl7Y2FzZSJsIjpjYXNlImxvdyI6cmV0dXJuIG0uTDtjYXNlIm0iOmNhc2UibWVkaXVtIjpyZXR1cm4gbS5NO2Nhc2UicSI6Y2FzZSJxdWFydGlsZSI6cmV0dXJuIG0uUTtjYXNlImgiOmNhc2UiaGlnaCI6cmV0dXJuIG0uSDtkZWZhdWx0OnRocm93IG5ldyBFcnJvcigiVW5rbm93biBFQyBMZXZlbDogIituKX19bS5pc1ZhbGlkPWZ1bmN0aW9uKHQpe3JldHVybiB0JiZ0eXBlb2YgdC5iaXQ8InUiJiZ0LmJpdD49MCYmdC5iaXQ8NH07bS5mcm9tPWZ1bmN0aW9uKHQsZSl7aWYobS5pc1ZhbGlkKHQpKXJldHVybiB0O3RyeXtyZXR1cm4gS2UodCl9Y2F0Y2h7cmV0dXJuIGV9fX0pO3ZhciBEdD1nKCh6bixxdCk9PntmdW5jdGlvbiBVdCgpe3RoaXMuYnVmZmVyPVtdLHRoaXMubGVuZ3RoPTB9VXQucHJvdG90eXBlPXtnZXQ6ZnVuY3Rpb24obil7bGV0IHQ9TWF0aC5mbG9vcihuLzgpO3JldHVybih0aGlzLmJ1ZmZlclt0XT4+PjctbiU4JjEpPT09MX0scHV0OmZ1bmN0aW9uKG4sdCl7Zm9yKGxldCBlPTA7ZTx0O2UrKyl0aGlzLnB1dEJpdCgobj4+PnQtZS0xJjEpPT09MSl9LGdldExlbmd0aEluQml0czpmdW5jdGlvbigpe3JldHVybiB0aGlzLmxlbmd0aH0scHV0Qml0OmZ1bmN0aW9uKG4pe2xldCB0PU1hdGguZmxvb3IodGhpcy5sZW5ndGgvOCk7dGhpcy5idWZmZXIubGVuZ3RoPD10JiZ0aGlzLmJ1ZmZlci5wdXNoKDApLG4mJih0aGlzLmJ1ZmZlclt0XXw9MTI4Pj4+dGhpcy5sZW5ndGglOCksdGhpcy5sZW5ndGgrK319O3F0LmV4cG9ydHM9VXR9KTt2YXIga3Q9ZygoVm4sRnQpPT57ZnVuY3Rpb24gayhuKXtpZighbnx8bjwxKXRocm93IG5ldyBFcnJvcigiQml0TWF0cml4IHNpemUgbXVzdCBiZSBkZWZpbmVkIGFuZCBncmVhdGVyIHRoYW4gMCIpO3RoaXMuc2l6ZT1uLHRoaXMuZGF0YT1uZXcgVWludDhBcnJheShuKm4pLHRoaXMucmVzZXJ2ZWRCaXQ9bmV3IFVpbnQ4QXJyYXkobipuKX1rLnByb3RvdHlwZS5zZXQ9ZnVuY3Rpb24obix0LGUscil7bGV0IG89bip0aGlzLnNpemUrdDt0aGlzLmRhdGFbb109ZSxyJiYodGhpcy5yZXNlcnZlZEJpdFtvXT0hMCl9O2sucHJvdG90eXBlLmdldD1mdW5jdGlvbihuLHQpe3JldHVybiB0aGlzLmRhdGFbbip0aGlzLnNpemUrdF19O2sucHJvdG90eXBlLnhvcj1mdW5jdGlvbihuLHQsZSl7dGhpcy5kYXRhW24qdGhpcy5zaXplK3RdXj1lfTtrLnByb3RvdHlwZS5pc1Jlc2VydmVkPWZ1bmN0aW9uKG4sdCl7cmV0dXJuIHRoaXMucmVzZXJ2ZWRCaXRbbip0aGlzLnNpemUrdF19O0Z0LmV4cG9ydHM9a30pO3ZhciB6dD1nKEc9Pnt2YXIgSmU9SSgpLmdldFN5bWJvbFNpemU7Ry5nZXRSb3dDb2xDb29yZHM9ZnVuY3Rpb24odCl7aWYodD09PTEpcmV0dXJuW107bGV0IGU9TWF0aC5mbG9vcih0LzcpKzIscj1KZSh0KSxvPXI9PT0xNDU/MjY6TWF0aC5jZWlsKChyLTEzKS8oMiplLTIpKSoyLGk9W3ItN107Zm9yKGxldCBzPTE7czxlLTE7cysrKWlbc109aVtzLTFdLW87cmV0dXJuIGkucHVzaCg2KSxpLnJldmVyc2UoKX07Ry5nZXRQb3NpdGlvbnM9ZnVuY3Rpb24odCl7bGV0IGU9W10scj1HLmdldFJvd0NvbENvb3Jkcyh0KSxvPXIubGVuZ3RoO2ZvcihsZXQgaT0wO2k8bztpKyspZm9yKGxldCBzPTA7czxvO3MrKylpPT09MCYmcz09PTB8fGk9PT0wJiZzPT09by0xfHxpPT09by0xJiZzPT09MHx8ZS5wdXNoKFtyW2ldLHJbc11dKTtyZXR1cm4gZX19KTt2YXIgS3Q9ZyhIdD0+e3ZhciBZZT1JKCkuZ2V0U3ltYm9sU2l6ZSxWdD03O0h0LmdldFBvc2l0aW9ucz1mdW5jdGlvbih0KXtsZXQgZT1ZZSh0KTtyZXR1cm5bWzAsMF0sW2UtVnQsMF0sWzAsZS1WdF1dfX0pO3ZhciBKdD1nKGQ9PntkLlBhdHRlcm5zPXtQQVRURVJOMDAwOjAsUEFUVEVSTjAwMToxLFBBVFRFUk4wMTA6MixQQVRURVJOMDExOjMsUEFUVEVSTjEwMDo0LFBBVFRFUk4xMDE6NSxQQVRURVJOMTEwOjYsUEFUVEVSTjExMTo3fTt2YXIgYj17TjE6MyxOMjozLE4zOjQwLE40OjEwfTtkLmlzVmFsaWQ9ZnVuY3Rpb24odCl7cmV0dXJuIHQhPW51bGwmJnQhPT0iIiYmIWlzTmFOKHQpJiZ0Pj0wJiZ0PD03fTtkLmZyb209ZnVuY3Rpb24odCl7cmV0dXJuIGQuaXNWYWxpZCh0KT9wYXJzZUludCh0LDEwKTp2b2lkIDB9O2QuZ2V0UGVuYWx0eU4xPWZ1bmN0aW9uKHQpe2xldCBlPXQuc2l6ZSxyPTAsbz0wLGk9MCxzPW51bGwsdT1udWxsO2ZvcihsZXQgYz0wO2M8ZTtjKyspe289aT0wLHM9dT1udWxsO2ZvcihsZXQgbD0wO2w8ZTtsKyspe2xldCBhPXQuZ2V0KGMsbCk7YT09PXM/bysrOihvPj01JiYocis9Yi5OMSsoby01KSkscz1hLG89MSksYT10LmdldChsLGMpLGE9PT11P2krKzooaT49NSYmKHIrPWIuTjErKGktNSkpLHU9YSxpPTEpfW8+PTUmJihyKz1iLk4xKyhvLTUpKSxpPj01JiYocis9Yi5OMSsoaS01KSl9cmV0dXJuIHJ9O2QuZ2V0UGVuYWx0eU4yPWZ1bmN0aW9uKHQpe2xldCBlPXQuc2l6ZSxyPTA7Zm9yKGxldCBvPTA7bzxlLTE7bysrKWZvcihsZXQgaT0wO2k8ZS0xO2krKyl7bGV0IHM9dC5nZXQobyxpKSt0LmdldChvLGkrMSkrdC5nZXQobysxLGkpK3QuZ2V0KG8rMSxpKzEpOyhzPT09NHx8cz09PTApJiZyKyt9cmV0dXJuIHIqYi5OMn07ZC5nZXRQZW5hbHR5TjM9ZnVuY3Rpb24odCl7bGV0IGU9dC5zaXplLHI9MCxvPTAsaT0wO2ZvcihsZXQgcz0wO3M8ZTtzKyspe289aT0wO2ZvcihsZXQgdT0wO3U8ZTt1Kyspbz1vPDwxJjIwNDd8dC5nZXQocyx1KSx1Pj0xMCYmKG89PT0xNDg4fHxvPT09OTMpJiZyKyssaT1pPDwxJjIwNDd8dC5nZXQodSxzKSx1Pj0xMCYmKGk9PT0xNDg4fHxpPT09OTMpJiZyKyt9cmV0dXJuIHIqYi5OM307ZC5nZXRQZW5hbHR5TjQ9ZnVuY3Rpb24odCl7bGV0IGU9MCxyPXQuZGF0YS5sZW5ndGg7Zm9yKGxldCBpPTA7aTxyO2krKyllKz10LmRhdGFbaV07cmV0dXJuIE1hdGguYWJzKE1hdGguY2VpbChlKjEwMC9yLzUpLTEwKSpiLk40fTtmdW5jdGlvbiBPZShuLHQsZSl7c3dpdGNoKG4pe2Nhc2UgZC5QYXR0ZXJucy5QQVRURVJOMDAwOnJldHVybih0K2UpJTI9PT0wO2Nhc2UgZC5QYXR0ZXJucy5QQVRURVJOMDAxOnJldHVybiB0JTI9PT0wO2Nhc2UgZC5QYXR0ZXJucy5QQVRURVJOMDEwOnJldHVybiBlJTM9PT0wO2Nhc2UgZC5QYXR0ZXJucy5QQVRURVJOMDExOnJldHVybih0K2UpJTM9PT0wO2Nhc2UgZC5QYXR0ZXJucy5QQVRURVJOMTAwOnJldHVybihNYXRoLmZsb29yKHQvMikrTWF0aC5mbG9vcihlLzMpKSUyPT09MDtjYXNlIGQuUGF0dGVybnMuUEFUVEVSTjEwMTpyZXR1cm4gdCplJTIrdCplJTM9PT0wO2Nhc2UgZC5QYXR0ZXJucy5QQVRURVJOMTEwOnJldHVybih0KmUlMit0KmUlMyklMj09PTA7Y2FzZSBkLlBhdHRlcm5zLlBBVFRFUk4xMTE6cmV0dXJuKHQqZSUzKyh0K2UpJTIpJTI9PT0wO2RlZmF1bHQ6dGhyb3cgbmV3IEVycm9yKCJiYWQgbWFza1BhdHRlcm46IituKX19ZC5hcHBseU1hc2s9ZnVuY3Rpb24odCxlKXtsZXQgcj1lLnNpemU7Zm9yKGxldCBvPTA7bzxyO28rKylmb3IobGV0IGk9MDtpPHI7aSsrKWUuaXNSZXNlcnZlZChpLG8pfHxlLnhvcihpLG8sT2UodCxpLG8pKX07ZC5nZXRCZXN0TWFzaz1mdW5jdGlvbih0LGUpe2xldCByPU9iamVjdC5rZXlzKGQuUGF0dGVybnMpLmxlbmd0aCxvPTAsaT0xLzA7Zm9yKGxldCBzPTA7czxyO3MrKyl7ZShzKSxkLmFwcGx5TWFzayhzLHQpO2xldCB1PWQuZ2V0UGVuYWx0eU4xKHQpK2QuZ2V0UGVuYWx0eU4yKHQpK2QuZ2V0UGVuYWx0eU4zKHQpK2QuZ2V0UGVuYWx0eU40KHQpO2QuYXBwbHlNYXNrKHMsdCksdTxpJiYoaT11LG89cyl9cmV0dXJuIG99fSk7dmFyIGN0PWcodXQ9Pnt2YXIgTj1qKCksUT1bMSwxLDEsMSwxLDEsMSwxLDEsMSwyLDIsMSwyLDIsNCwxLDIsNCw0LDIsNCw0LDQsMiw0LDYsNSwyLDQsNiw2LDIsNSw4LDgsNCw1LDgsOCw0LDUsOCwxMSw0LDgsMTAsMTEsNCw5LDEyLDE2LDQsOSwxNiwxNiw2LDEwLDEyLDE4LDYsMTAsMTcsMTYsNiwxMSwxNiwxOSw2LDEzLDE4LDIxLDcsMTQsMjEsMjUsOCwxNiwyMCwyNSw4LDE3LDIzLDI1LDksMTcsMjMsMzQsOSwxOCwyNSwzMCwxMCwyMCwyNywzMiwxMiwyMSwyOSwzNSwxMiwyMywzNCwzNywxMiwyNSwzNCw0MCwxMywyNiwzNSw0MiwxNCwyOCwzOCw0NSwxNSwyOSw0MCw0OCwxNiwzMSw0Myw1MSwxNywzMyw0NSw1NCwxOCwzNSw0OCw1NywxOSwzNyw1MSw2MCwxOSwzOCw1Myw2MywyMCw0MCw1Niw2NiwyMSw0Myw1OSw3MCwyMiw0NSw2Miw3NCwyNCw0Nyw2NSw3NywyNSw0OSw2OCw4MV0sJD1bNywxMCwxMywxNywxMCwxNiwyMiwyOCwxNSwyNiwzNiw0NCwyMCwzNiw1Miw2NCwyNiw0OCw3Miw4OCwzNiw2NCw5NiwxMTIsNDAsNzIsMTA4LDEzMCw0OCw4OCwxMzIsMTU2LDYwLDExMCwxNjAsMTkyLDcyLDEzMCwxOTIsMjI0LDgwLDE1MCwyMjQsMjY0LDk2LDE3NiwyNjAsMzA4LDEwNCwxOTgsMjg4LDM1MiwxMjAsMjE2LDMyMCwzODQsMTMyLDI0MCwzNjAsNDMyLDE0NCwyODAsNDA4LDQ4MCwxNjgsMzA4LDQ0OCw1MzIsMTgwLDMzOCw1MDQsNTg4LDE5NiwzNjQsNTQ2LDY1MCwyMjQsNDE2LDYwMCw3MDAsMjI0LDQ0Miw2NDQsNzUwLDI1Miw0NzYsNjkwLDgxNiwyNzAsNTA0LDc1MCw5MDAsMzAwLDU2MCw4MTAsOTYwLDMxMiw1ODgsODcwLDEwNTAsMzM2LDY0NCw5NTIsMTExMCwzNjAsNzAwLDEwMjAsMTIwMCwzOTAsNzI4LDEwNTAsMTI2MCw0MjAsNzg0LDExNDAsMTM1MCw0NTAsODEyLDEyMDAsMTQ0MCw0ODAsODY4LDEyOTAsMTUzMCw1MTAsOTI0LDEzNTAsMTYyMCw1NDAsOTgwLDE0NDAsMTcxMCw1NzAsMTAzNiwxNTMwLDE4MDAsNTcwLDEwNjQsMTU5MCwxODkwLDYwMCwxMTIwLDE2ODAsMTk4MCw2MzAsMTIwNCwxNzcwLDIxMDAsNjYwLDEyNjAsMTg2MCwyMjIwLDcyMCwxMzE2LDE5NTAsMjMxMCw3NTAsMTM3MiwyMDQwLDI0MzBdO3V0LmdldEJsb2Nrc0NvdW50PWZ1bmN0aW9uKHQsZSl7c3dpdGNoKGUpe2Nhc2UgTi5MOnJldHVybiBRWyh0LTEpKjQrMF07Y2FzZSBOLk06cmV0dXJuIFFbKHQtMSkqNCsxXTtjYXNlIE4uUTpyZXR1cm4gUVsodC0xKSo0KzJdO2Nhc2UgTi5IOnJldHVybiBRWyh0LTEpKjQrM107ZGVmYXVsdDpyZXR1cm59fTt1dC5nZXRUb3RhbENvZGV3b3Jkc0NvdW50PWZ1bmN0aW9uKHQsZSl7c3dpdGNoKGUpe2Nhc2UgTi5MOnJldHVybiAkWyh0LTEpKjQrMF07Y2FzZSBOLk06cmV0dXJuICRbKHQtMSkqNCsxXTtjYXNlIE4uUTpyZXR1cm4gJFsodC0xKSo0KzJdO2Nhc2UgTi5IOnJldHVybiAkWyh0LTEpKjQrM107ZGVmYXVsdDpyZXR1cm59fX0pO3ZhciBZdD1nKFo9Pnt2YXIgej1uZXcgVWludDhBcnJheSg1MTIpLFc9bmV3IFVpbnQ4QXJyYXkoMjU2KTsoZnVuY3Rpb24oKXtsZXQgdD0xO2ZvcihsZXQgZT0wO2U8MjU1O2UrKyl6W2VdPXQsV1t0XT1lLHQ8PD0xLHQmMjU2JiYodF49Mjg1KTtmb3IobGV0IGU9MjU1O2U8NTEyO2UrKyl6W2VdPXpbZS0yNTVdfSkoKTtaLmxvZz1mdW5jdGlvbih0KXtpZih0PDEpdGhyb3cgbmV3IEVycm9yKCJsb2coIit0KyIpIik7cmV0dXJuIFdbdF19O1ouZXhwPWZ1bmN0aW9uKHQpe3JldHVybiB6W3RdfTtaLm11bD1mdW5jdGlvbih0LGUpe3JldHVybiB0PT09MHx8ZT09PTA/MDp6W1dbdF0rV1tlXV19fSk7dmFyIE90PWcoVj0+e3ZhciBsdD1ZdCgpO1YubXVsPWZ1bmN0aW9uKHQsZSl7bGV0IHI9bmV3IFVpbnQ4QXJyYXkodC5sZW5ndGgrZS5sZW5ndGgtMSk7Zm9yKGxldCBvPTA7bzx0Lmxlbmd0aDtvKyspZm9yKGxldCBpPTA7aTxlLmxlbmd0aDtpKyspcltvK2ldXj1sdC5tdWwodFtvXSxlW2ldKTtyZXR1cm4gcn07Vi5tb2Q9ZnVuY3Rpb24odCxlKXtsZXQgcj1uZXcgVWludDhBcnJheSh0KTtmb3IoO3IubGVuZ3RoLWUubGVuZ3RoPj0wOyl7bGV0IG89clswXTtmb3IobGV0IHM9MDtzPGUubGVuZ3RoO3MrKylyW3NdXj1sdC5tdWwoZVtzXSxvKTtsZXQgaT0wO2Zvcig7aTxyLmxlbmd0aCYmcltpXT09PTA7KWkrKztyPXIuc2xpY2UoaSl9cmV0dXJuIHJ9O1YuZ2VuZXJhdGVFQ1BvbHlub21pYWw9ZnVuY3Rpb24odCl7bGV0IGU9bmV3IFVpbnQ4QXJyYXkoWzFdKTtmb3IobGV0IHI9MDtyPHQ7cisrKWU9Vi5tdWwoZSxuZXcgVWludDhBcnJheShbMSxsdC5leHAocildKSk7cmV0dXJuIGV9fSk7dmFyIFF0PWcoKEduLEd0KT0+e3ZhciBqdD1PdCgpO2Z1bmN0aW9uIGF0KG4pe3RoaXMuZ2VuUG9seT12b2lkIDAsdGhpcy5kZWdyZWU9bix0aGlzLmRlZ3JlZSYmdGhpcy5pbml0aWFsaXplKHRoaXMuZGVncmVlKX1hdC5wcm90b3R5cGUuaW5pdGlhbGl6ZT1mdW5jdGlvbih0KXt0aGlzLmRlZ3JlZT10LHRoaXMuZ2VuUG9seT1qdC5nZW5lcmF0ZUVDUG9seW5vbWlhbCh0aGlzLmRlZ3JlZSl9O2F0LnByb3RvdHlwZS5lbmNvZGU9ZnVuY3Rpb24odCl7aWYoIXRoaXMuZ2VuUG9seSl0aHJvdyBuZXcgRXJyb3IoIkVuY29kZXIgbm90IGluaXRpYWxpemVkIik7bGV0IGU9bmV3IFVpbnQ4QXJyYXkodC5sZW5ndGgrdGhpcy5kZWdyZWUpO2Uuc2V0KHQpO2xldCByPWp0Lm1vZChlLHRoaXMuZ2VuUG9seSksbz10aGlzLmRlZ3JlZS1yLmxlbmd0aDtpZihvPjApe2xldCBpPW5ldyBVaW50OEFycmF5KHRoaXMuZGVncmVlKTtyZXR1cm4gaS5zZXQocixvKSxpfXJldHVybiByfTtHdC5leHBvcnRzPWF0fSk7dmFyIGZ0PWcoJHQ9PnskdC5pc1ZhbGlkPWZ1bmN0aW9uKHQpe3JldHVybiFpc05hTih0KSYmdD49MSYmdDw9NDB9fSk7dmFyIGd0PWcoQj0+e3ZhciBXdD0iWzAtOV0rIixqZT0iW0EtWiAkJSorXFwtLi86XSsiLEg9Iig/Olt1MzAwMC11MzAzRl18W3UzMDQwLXUzMDlGXXxbdTMwQTAtdTMwRkZdfFt1RkYwMC11RkZFRl18W3U0RTAwLXU5RkFGXXxbdTI2MDUtdTI2MDZdfFt1MjE5MC11MjE5NV18dTIwM0J8W3UyMDEwdTIwMTV1MjAxOHUyMDE5dTIwMjV1MjAyNnUyMDFDdTIwMUR1MjIyNXUyMjYwXXxbdTAzOTEtdTA0NTFdfFt1MDBBN3UwMEE4dTAwQjF1MDBCNHUwMEQ3dTAwRjddKSsiO0g9SC5yZXBsYWNlKC91L2csIlxcdSIpO3ZhciBHZT0iKD86KD8hW0EtWjAtOSAkJSorXFwtLi86XXwiK0grYCkoPzoufFtccgpdKSkrYDtCLktBTkpJPW5ldyBSZWdFeHAoSCwiZyIpO0IuQllURV9LQU5KST1uZXcgUmVnRXhwKCJbXkEtWjAtOSAkJSorXFwtLi86XSsiLCJnIik7Qi5CWVRFPW5ldyBSZWdFeHAoR2UsImciKTtCLk5VTUVSSUM9bmV3IFJlZ0V4cChXdCwiZyIpO0IuQUxQSEFOVU1FUklDPW5ldyBSZWdFeHAoamUsImciKTt2YXIgUWU9bmV3IFJlZ0V4cCgiXiIrSCsiJCIpLCRlPW5ldyBSZWdFeHAoIl4iK1d0KyIkIiksV2U9bmV3IFJlZ0V4cCgiXltBLVowLTkgJCUqK1xcLS4vOl0rJCIpO0IudGVzdEthbmppPWZ1bmN0aW9uKHQpe3JldHVybiBRZS50ZXN0KHQpfTtCLnRlc3ROdW1lcmljPWZ1bmN0aW9uKHQpe3JldHVybiAkZS50ZXN0KHQpfTtCLnRlc3RBbHBoYW51bWVyaWM9ZnVuY3Rpb24odCl7cmV0dXJuIFdlLnRlc3QodCl9fSk7dmFyIE09ZyhwPT57dmFyIFplPWZ0KCksZHQ9Z3QoKTtwLk5VTUVSSUM9e2lkOiJOdW1lcmljIixiaXQ6MSxjY0JpdHM6WzEwLDEyLDE0XX07cC5BTFBIQU5VTUVSSUM9e2lkOiJBbHBoYW51bWVyaWMiLGJpdDoyLGNjQml0czpbOSwxMSwxM119O3AuQllURT17aWQ6IkJ5dGUiLGJpdDo0LGNjQml0czpbOCwxNiwxNl19O3AuS0FOSkk9e2lkOiJLYW5qaSIsYml0OjgsY2NCaXRzOls4LDEwLDEyXX07cC5NSVhFRD17Yml0Oi0xfTtwLmdldENoYXJDb3VudEluZGljYXRvcj1mdW5jdGlvbih0LGUpe2lmKCF0LmNjQml0cyl0aHJvdyBuZXcgRXJyb3IoIkludmFsaWQgbW9kZTogIit0KTtpZighWmUuaXNWYWxpZChlKSl0aHJvdyBuZXcgRXJyb3IoIkludmFsaWQgdmVyc2lvbjogIitlKTtyZXR1cm4gZT49MSYmZTwxMD90LmNjQml0c1swXTplPDI3P3QuY2NCaXRzWzFdOnQuY2NCaXRzWzJdfTtwLmdldEJlc3RNb2RlRm9yRGF0YT1mdW5jdGlvbih0KXtyZXR1cm4gZHQudGVzdE51bWVyaWModCk/cC5OVU1FUklDOmR0LnRlc3RBbHBoYW51bWVyaWModCk/cC5BTFBIQU5VTUVSSUM6ZHQudGVzdEthbmppKHQpP3AuS0FOSkk6cC5CWVRFfTtwLnRvU3RyaW5nPWZ1bmN0aW9uKHQpe2lmKHQmJnQuaWQpcmV0dXJuIHQuaWQ7dGhyb3cgbmV3IEVycm9yKCJJbnZhbGlkIG1vZGUiKX07cC5pc1ZhbGlkPWZ1bmN0aW9uKHQpe3JldHVybiB0JiZ0LmJpdCYmdC5jY0JpdHN9O2Z1bmN0aW9uIFhlKG4pe2lmKHR5cGVvZiBuIT0ic3RyaW5nIil0aHJvdyBuZXcgRXJyb3IoIlBhcmFtIGlzIG5vdCBhIHN0cmluZyIpO3N3aXRjaChuLnRvTG93ZXJDYXNlKCkpe2Nhc2UibnVtZXJpYyI6cmV0dXJuIHAuTlVNRVJJQztjYXNlImFscGhhbnVtZXJpYyI6cmV0dXJuIHAuQUxQSEFOVU1FUklDO2Nhc2Uia2FuamkiOnJldHVybiBwLktBTkpJO2Nhc2UiYnl0ZSI6cmV0dXJuIHAuQllURTtkZWZhdWx0OnRocm93IG5ldyBFcnJvcigiVW5rbm93biBtb2RlOiAiK24pfX1wLmZyb209ZnVuY3Rpb24odCxlKXtpZihwLmlzVmFsaWQodCkpcmV0dXJuIHQ7dHJ5e3JldHVybiBYZSh0KX1jYXRjaHtyZXR1cm4gZX19fSk7dmFyIGVlPWcoUj0+e3ZhciBYPUkoKSx2ZT1jdCgpLFp0PWooKSxTPU0oKSxodD1mdCgpLHZ0PTc5NzMsWHQ9WC5nZXRCQ0hEaWdpdCh2dCk7ZnVuY3Rpb24gdG4obix0LGUpe2ZvcihsZXQgcj0xO3I8PTQwO3IrKylpZih0PD1SLmdldENhcGFjaXR5KHIsZSxuKSlyZXR1cm4gcn1mdW5jdGlvbiB0ZShuLHQpe3JldHVybiBTLmdldENoYXJDb3VudEluZGljYXRvcihuLHQpKzR9ZnVuY3Rpb24gZW4obix0KXtsZXQgZT0wO3JldHVybiBuLmZvckVhY2goZnVuY3Rpb24ocil7bGV0IG89dGUoci5tb2RlLHQpO2UrPW8rci5nZXRCaXRzTGVuZ3RoKCl9KSxlfWZ1bmN0aW9uIG5uKG4sdCl7Zm9yKGxldCBlPTE7ZTw9NDA7ZSsrKWlmKGVuKG4sZSk8PVIuZ2V0Q2FwYWNpdHkoZSx0LFMuTUlYRUQpKXJldHVybiBlfVIuZnJvbT1mdW5jdGlvbih0LGUpe3JldHVybiBodC5pc1ZhbGlkKHQpP3BhcnNlSW50KHQsMTApOmV9O1IuZ2V0Q2FwYWNpdHk9ZnVuY3Rpb24odCxlLHIpe2lmKCFodC5pc1ZhbGlkKHQpKXRocm93IG5ldyBFcnJvcigiSW52YWxpZCBRUiBDb2RlIHZlcnNpb24iKTt0eXBlb2Ygcj4idSImJihyPVMuQllURSk7bGV0IG89WC5nZXRTeW1ib2xUb3RhbENvZGV3b3Jkcyh0KSxpPXZlLmdldFRvdGFsQ29kZXdvcmRzQ291bnQodCxlKSxzPShvLWkpKjg7aWYocj09PVMuTUlYRUQpcmV0dXJuIHM7bGV0IHU9cy10ZShyLHQpO3N3aXRjaChyKXtjYXNlIFMuTlVNRVJJQzpyZXR1cm4gTWF0aC5mbG9vcih1LzEwKjMpO2Nhc2UgUy5BTFBIQU5VTUVSSUM6cmV0dXJuIE1hdGguZmxvb3IodS8xMSoyKTtjYXNlIFMuS0FOSkk6cmV0dXJuIE1hdGguZmxvb3IodS8xMyk7Y2FzZSBTLkJZVEU6ZGVmYXVsdDpyZXR1cm4gTWF0aC5mbG9vcih1LzgpfX07Ui5nZXRCZXN0VmVyc2lvbkZvckRhdGE9ZnVuY3Rpb24odCxlKXtsZXQgcixvPVp0LmZyb20oZSxadC5NKTtpZihBcnJheS5pc0FycmF5KHQpKXtpZih0Lmxlbmd0aD4xKXJldHVybiBubih0LG8pO2lmKHQubGVuZ3RoPT09MClyZXR1cm4gMTtyPXRbMF19ZWxzZSByPXQ7cmV0dXJuIHRuKHIubW9kZSxyLmdldExlbmd0aCgpLG8pfTtSLmdldEVuY29kZWRCaXRzPWZ1bmN0aW9uKHQpe2lmKCFodC5pc1ZhbGlkKHQpfHx0PDcpdGhyb3cgbmV3IEVycm9yKCJJbnZhbGlkIFFSIENvZGUgdmVyc2lvbiIpO2xldCBlPXQ8PDEyO2Zvcig7WC5nZXRCQ0hEaWdpdChlKS1YdD49MDspZV49dnQ8PFguZ2V0QkNIRGlnaXQoZSktWHQ7cmV0dXJuIHQ8PDEyfGV9fSk7dmFyIGllPWcob2U9Pnt2YXIgcHQ9SSgpLHJlPTEzMzUscm49MjE1MjIsbmU9cHQuZ2V0QkNIRGlnaXQocmUpO29lLmdldEVuY29kZWRCaXRzPWZ1bmN0aW9uKHQsZSl7bGV0IHI9dC5iaXQ8PDN8ZSxvPXI8PDEwO2Zvcig7cHQuZ2V0QkNIRGlnaXQobyktbmU+PTA7KW9ePXJlPDxwdC5nZXRCQ0hEaWdpdChvKS1uZTtyZXR1cm4ocjw8MTB8bylecm59fSk7dmFyIHVlPWcoKHZuLHNlKT0+e3ZhciBvbj1NKCk7ZnVuY3Rpb24geChuKXt0aGlzLm1vZGU9b24uTlVNRVJJQyx0aGlzLmRhdGE9bi50b1N0cmluZygpfXguZ2V0Qml0c0xlbmd0aD1mdW5jdGlvbih0KXtyZXR1cm4gMTAqTWF0aC5mbG9vcih0LzMpKyh0JTM/dCUzKjMrMTowKX07eC5wcm90b3R5cGUuZ2V0TGVuZ3RoPWZ1bmN0aW9uKCl7cmV0dXJuIHRoaXMuZGF0YS5sZW5ndGh9O3gucHJvdG90eXBlLmdldEJpdHNMZW5ndGg9ZnVuY3Rpb24oKXtyZXR1cm4geC5nZXRCaXRzTGVuZ3RoKHRoaXMuZGF0YS5sZW5ndGgpfTt4LnByb3RvdHlwZS53cml0ZT1mdW5jdGlvbih0KXtsZXQgZSxyLG87Zm9yKGU9MDtlKzM8PXRoaXMuZGF0YS5sZW5ndGg7ZSs9MylyPXRoaXMuZGF0YS5zdWJzdHIoZSwzKSxvPXBhcnNlSW50KHIsMTApLHQucHV0KG8sMTApO2xldCBpPXRoaXMuZGF0YS5sZW5ndGgtZTtpPjAmJihyPXRoaXMuZGF0YS5zdWJzdHIoZSksbz1wYXJzZUludChyLDEwKSx0LnB1dChvLGkqMysxKSl9O3NlLmV4cG9ydHM9eH0pO3ZhciBsZT1nKCh0cixjZSk9Pnt2YXIgc249TSgpLHd0PVsiMCIsIjEiLCIyIiwiMyIsIjQiLCI1IiwiNiIsIjciLCI4IiwiOSIsIkEiLCJCIiwiQyIsIkQiLCJFIiwiRiIsIkciLCJIIiwiSSIsIkoiLCJLIiwiTCIsIk0iLCJOIiwiTyIsIlAiLCJRIiwiUiIsIlMiLCJUIiwiVSIsIlYiLCJXIiwiWCIsIlkiLCJaIiwiICIsIiQiLCIlIiwiKiIsIisiLCItIiwiLiIsIi8iLCI6Il07ZnVuY3Rpb24gVShuKXt0aGlzLm1vZGU9c24uQUxQSEFOVU1FUklDLHRoaXMuZGF0YT1ufVUuZ2V0Qml0c0xlbmd0aD1mdW5jdGlvbih0KXtyZXR1cm4gMTEqTWF0aC5mbG9vcih0LzIpKzYqKHQlMil9O1UucHJvdG90eXBlLmdldExlbmd0aD1mdW5jdGlvbigpe3JldHVybiB0aGlzLmRhdGEubGVuZ3RofTtVLnByb3RvdHlwZS5nZXRCaXRzTGVuZ3RoPWZ1bmN0aW9uKCl7cmV0dXJuIFUuZ2V0Qml0c0xlbmd0aCh0aGlzLmRhdGEubGVuZ3RoKX07VS5wcm90b3R5cGUud3JpdGU9ZnVuY3Rpb24odCl7bGV0IGU7Zm9yKGU9MDtlKzI8PXRoaXMuZGF0YS5sZW5ndGg7ZSs9Mil7bGV0IHI9d3QuaW5kZXhPZih0aGlzLmRhdGFbZV0pKjQ1O3IrPXd0LmluZGV4T2YodGhpcy5kYXRhW2UrMV0pLHQucHV0KHIsMTEpfXRoaXMuZGF0YS5sZW5ndGglMiYmdC5wdXQod3QuaW5kZXhPZih0aGlzLmRhdGFbZV0pLDYpfTtjZS5leHBvcnRzPVV9KTt2YXIgZmU9ZygoZXIsYWUpPT57dmFyIHVuPU0oKTtmdW5jdGlvbiBxKG4pe3RoaXMubW9kZT11bi5CWVRFLHR5cGVvZiBuPT0ic3RyaW5nIj90aGlzLmRhdGE9bmV3IFRleHRFbmNvZGVyKCkuZW5jb2RlKG4pOnRoaXMuZGF0YT1uZXcgVWludDhBcnJheShuKX1xLmdldEJpdHNMZW5ndGg9ZnVuY3Rpb24odCl7cmV0dXJuIHQqOH07cS5wcm90b3R5cGUuZ2V0TGVuZ3RoPWZ1bmN0aW9uKCl7cmV0dXJuIHRoaXMuZGF0YS5sZW5ndGh9O3EucHJvdG90eXBlLmdldEJpdHNMZW5ndGg9ZnVuY3Rpb24oKXtyZXR1cm4gcS5nZXRCaXRzTGVuZ3RoKHRoaXMuZGF0YS5sZW5ndGgpfTtxLnByb3RvdHlwZS53cml0ZT1mdW5jdGlvbihuKXtmb3IobGV0IHQ9MCxlPXRoaXMuZGF0YS5sZW5ndGg7dDxlO3QrKyluLnB1dCh0aGlzLmRhdGFbdF0sOCl9O2FlLmV4cG9ydHM9cX0pO3ZhciBkZT1nKChucixnZSk9Pnt2YXIgY249TSgpLGxuPUkoKTtmdW5jdGlvbiBEKG4pe3RoaXMubW9kZT1jbi5LQU5KSSx0aGlzLmRhdGE9bn1ELmdldEJpdHNMZW5ndGg9ZnVuY3Rpb24odCl7cmV0dXJuIHQqMTN9O0QucHJvdG90eXBlLmdldExlbmd0aD1mdW5jdGlvbigpe3JldHVybiB0aGlzLmRhdGEubGVuZ3RofTtELnByb3RvdHlwZS5nZXRCaXRzTGVuZ3RoPWZ1bmN0aW9uKCl7cmV0dXJuIEQuZ2V0Qml0c0xlbmd0aCh0aGlzLmRhdGEubGVuZ3RoKX07RC5wcm90b3R5cGUud3JpdGU9ZnVuY3Rpb24obil7bGV0IHQ7Zm9yKHQ9MDt0PHRoaXMuZGF0YS5sZW5ndGg7dCsrKXtsZXQgZT1sbi50b1NKSVModGhpcy5kYXRhW3RdKTtpZihlPj0zMzA4OCYmZTw9NDA5NTYpZS09MzMwODg7ZWxzZSBpZihlPj01NzQwOCYmZTw9NjAzNTEpZS09NDk0NzI7ZWxzZSB0aHJvdyBuZXcgRXJyb3IoIkludmFsaWQgU0pJUyBjaGFyYWN0ZXI6ICIrdGhpcy5kYXRhW3RdK2AKTWFrZSBzdXJlIHlvdXIgY2hhcnNldCBpcyBVVEYtOGApO2U9KGU+Pj44JjI1NSkqMTkyKyhlJjI1NSksbi5wdXQoZSwxMyl9fTtnZS5leHBvcnRzPUR9KTt2YXIgaGU9ZygocnIsbXQpPT57InVzZSBzdHJpY3QiO3ZhciBLPXtzaW5nbGVfc291cmNlX3Nob3J0ZXN0X3BhdGhzOmZ1bmN0aW9uKG4sdCxlKXt2YXIgcj17fSxvPXt9O29bdF09MDt2YXIgaT1LLlByaW9yaXR5UXVldWUubWFrZSgpO2kucHVzaCh0LDApO2Zvcih2YXIgcyx1LGMsbCxhLHcsaCx5LEE7IWkuZW1wdHkoKTspe3M9aS5wb3AoKSx1PXMudmFsdWUsbD1zLmNvc3QsYT1uW3VdfHx7fTtmb3IoYyBpbiBhKWEuaGFzT3duUHJvcGVydHkoYykmJih3PWFbY10saD1sK3cseT1vW2NdLEE9dHlwZW9mIG9bY10+InUiLChBfHx5PmgpJiYob1tjXT1oLGkucHVzaChjLGgpLHJbY109dSkpfWlmKHR5cGVvZiBlPCJ1IiYmdHlwZW9mIG9bZV0+InUiKXt2YXIgVD1bIkNvdWxkIG5vdCBmaW5kIGEgcGF0aCBmcm9tICIsdCwiIHRvICIsZSwiLiJdLmpvaW4oIiIpO3Rocm93IG5ldyBFcnJvcihUKX1yZXR1cm4gcn0sZXh0cmFjdF9zaG9ydGVzdF9wYXRoX2Zyb21fcHJlZGVjZXNzb3JfbGlzdDpmdW5jdGlvbihuLHQpe2Zvcih2YXIgZT1bXSxyPXQsbztyOyllLnB1c2gociksbz1uW3JdLHI9bltyXTtyZXR1cm4gZS5yZXZlcnNlKCksZX0sZmluZF9wYXRoOmZ1bmN0aW9uKG4sdCxlKXt2YXIgcj1LLnNpbmdsZV9zb3VyY2Vfc2hvcnRlc3RfcGF0aHMobix0LGUpO3JldHVybiBLLmV4dHJhY3Rfc2hvcnRlc3RfcGF0aF9mcm9tX3ByZWRlY2Vzc29yX2xpc3QocixlKX0sUHJpb3JpdHlRdWV1ZTp7bWFrZTpmdW5jdGlvbihuKXt2YXIgdD1LLlByaW9yaXR5UXVldWUsZT17fSxyO249bnx8e307Zm9yKHIgaW4gdCl0Lmhhc093blByb3BlcnR5KHIpJiYoZVtyXT10W3JdKTtyZXR1cm4gZS5xdWV1ZT1bXSxlLnNvcnRlcj1uLnNvcnRlcnx8dC5kZWZhdWx0X3NvcnRlcixlfSxkZWZhdWx0X3NvcnRlcjpmdW5jdGlvbihuLHQpe3JldHVybiBuLmNvc3QtdC5jb3N0fSxwdXNoOmZ1bmN0aW9uKG4sdCl7dmFyIGU9e3ZhbHVlOm4sY29zdDp0fTt0aGlzLnF1ZXVlLnB1c2goZSksdGhpcy5xdWV1ZS5zb3J0KHRoaXMuc29ydGVyKX0scG9wOmZ1bmN0aW9uKCl7cmV0dXJuIHRoaXMucXVldWUuc2hpZnQoKX0sZW1wdHk6ZnVuY3Rpb24oKXtyZXR1cm4gdGhpcy5xdWV1ZS5sZW5ndGg9PT0wfX19O3R5cGVvZiBtdDwidSImJihtdC5leHBvcnRzPUspfSk7dmFyIEFlPWcoRj0+e3ZhciBmPU0oKSxtZT11ZSgpLHllPWxlKCksRWU9ZmUoKSxDZT1kZSgpLEo9Z3QoKSx2PUkoKSxhbj1oZSgpO2Z1bmN0aW9uIHBlKG4pe3JldHVybiB1bmVzY2FwZShlbmNvZGVVUklDb21wb25lbnQobikpLmxlbmd0aH1mdW5jdGlvbiBZKG4sdCxlKXtsZXQgcj1bXSxvO2Zvcig7KG89bi5leGVjKGUpKSE9PW51bGw7KXIucHVzaCh7ZGF0YTpvWzBdLGluZGV4Om8uaW5kZXgsbW9kZTp0LGxlbmd0aDpvWzBdLmxlbmd0aH0pO3JldHVybiByfWZ1bmN0aW9uIEJlKG4pe2xldCB0PVkoSi5OVU1FUklDLGYuTlVNRVJJQyxuKSxlPVkoSi5BTFBIQU5VTUVSSUMsZi5BTFBIQU5VTUVSSUMsbikscixvO3JldHVybiB2LmlzS2FuamlNb2RlRW5hYmxlZCgpPyhyPVkoSi5CWVRFLGYuQllURSxuKSxvPVkoSi5LQU5KSSxmLktBTkpJLG4pKToocj1ZKEouQllURV9LQU5KSSxmLkJZVEUsbiksbz1bXSksdC5jb25jYXQoZSxyLG8pLnNvcnQoZnVuY3Rpb24ocyx1KXtyZXR1cm4gcy5pbmRleC11LmluZGV4fSkubWFwKGZ1bmN0aW9uKHMpe3JldHVybntkYXRhOnMuZGF0YSxtb2RlOnMubW9kZSxsZW5ndGg6cy5sZW5ndGh9fSl9ZnVuY3Rpb24geXQobix0KXtzd2l0Y2godCl7Y2FzZSBmLk5VTUVSSUM6cmV0dXJuIG1lLmdldEJpdHNMZW5ndGgobik7Y2FzZSBmLkFMUEhBTlVNRVJJQzpyZXR1cm4geWUuZ2V0Qml0c0xlbmd0aChuKTtjYXNlIGYuS0FOSkk6cmV0dXJuIENlLmdldEJpdHNMZW5ndGgobik7Y2FzZSBmLkJZVEU6cmV0dXJuIEVlLmdldEJpdHNMZW5ndGgobil9fWZ1bmN0aW9uIGZuKG4pe3JldHVybiBuLnJlZHVjZShmdW5jdGlvbih0LGUpe2xldCByPXQubGVuZ3RoLTE+PTA/dFt0Lmxlbmd0aC0xXTpudWxsO3JldHVybiByJiZyLm1vZGU9PT1lLm1vZGU/KHRbdC5sZW5ndGgtMV0uZGF0YSs9ZS5kYXRhLHQpOih0LnB1c2goZSksdCl9LFtdKX1mdW5jdGlvbiBnbihuKXtsZXQgdD1bXTtmb3IobGV0IGU9MDtlPG4ubGVuZ3RoO2UrKyl7bGV0IHI9bltlXTtzd2l0Y2goci5tb2RlKXtjYXNlIGYuTlVNRVJJQzp0LnB1c2goW3Ise2RhdGE6ci5kYXRhLG1vZGU6Zi5BTFBIQU5VTUVSSUMsbGVuZ3RoOnIubGVuZ3RofSx7ZGF0YTpyLmRhdGEsbW9kZTpmLkJZVEUsbGVuZ3RoOnIubGVuZ3RofV0pO2JyZWFrO2Nhc2UgZi5BTFBIQU5VTUVSSUM6dC5wdXNoKFtyLHtkYXRhOnIuZGF0YSxtb2RlOmYuQllURSxsZW5ndGg6ci5sZW5ndGh9XSk7YnJlYWs7Y2FzZSBmLktBTkpJOnQucHVzaChbcix7ZGF0YTpyLmRhdGEsbW9kZTpmLkJZVEUsbGVuZ3RoOnBlKHIuZGF0YSl9XSk7YnJlYWs7Y2FzZSBmLkJZVEU6dC5wdXNoKFt7ZGF0YTpyLmRhdGEsbW9kZTpmLkJZVEUsbGVuZ3RoOnBlKHIuZGF0YSl9XSl9fXJldHVybiB0fWZ1bmN0aW9uIGRuKG4sdCl7bGV0IGU9e30scj17c3RhcnQ6e319LG89WyJzdGFydCJdO2ZvcihsZXQgaT0wO2k8bi5sZW5ndGg7aSsrKXtsZXQgcz1uW2ldLHU9W107Zm9yKGxldCBjPTA7YzxzLmxlbmd0aDtjKyspe2xldCBsPXNbY10sYT0iIitpK2M7dS5wdXNoKGEpLGVbYV09e25vZGU6bCxsYXN0Q291bnQ6MH0sclthXT17fTtmb3IobGV0IHc9MDt3PG8ubGVuZ3RoO3crKyl7bGV0IGg9b1t3XTtlW2hdJiZlW2hdLm5vZGUubW9kZT09PWwubW9kZT8ocltoXVthXT15dChlW2hdLmxhc3RDb3VudCtsLmxlbmd0aCxsLm1vZGUpLXl0KGVbaF0ubGFzdENvdW50LGwubW9kZSksZVtoXS5sYXN0Q291bnQrPWwubGVuZ3RoKTooZVtoXSYmKGVbaF0ubGFzdENvdW50PWwubGVuZ3RoKSxyW2hdW2FdPXl0KGwubGVuZ3RoLGwubW9kZSkrNCtmLmdldENoYXJDb3VudEluZGljYXRvcihsLm1vZGUsdCkpfX1vPXV9Zm9yKGxldCBpPTA7aTxvLmxlbmd0aDtpKyspcltvW2ldXS5lbmQ9MDtyZXR1cm57bWFwOnIsdGFibGU6ZX19ZnVuY3Rpb24gd2Uobix0KXtsZXQgZSxyPWYuZ2V0QmVzdE1vZGVGb3JEYXRhKG4pO2lmKGU9Zi5mcm9tKHQsciksZSE9PWYuQllURSYmZS5iaXQ8ci5iaXQpdGhyb3cgbmV3IEVycm9yKCciJytuKyciIGNhbm5vdCBiZSBlbmNvZGVkIHdpdGggbW9kZSAnK2YudG9TdHJpbmcoZSkrYC4KIFN1Z2dlc3RlZCBtb2RlIGlzOiBgK2YudG9TdHJpbmcocikpO3N3aXRjaChlPT09Zi5LQU5KSSYmIXYuaXNLYW5qaU1vZGVFbmFibGVkKCkmJihlPWYuQllURSksZSl7Y2FzZSBmLk5VTUVSSUM6cmV0dXJuIG5ldyBtZShuKTtjYXNlIGYuQUxQSEFOVU1FUklDOnJldHVybiBuZXcgeWUobik7Y2FzZSBmLktBTkpJOnJldHVybiBuZXcgQ2Uobik7Y2FzZSBmLkJZVEU6cmV0dXJuIG5ldyBFZShuKX19Ri5mcm9tQXJyYXk9ZnVuY3Rpb24odCl7cmV0dXJuIHQucmVkdWNlKGZ1bmN0aW9uKGUscil7cmV0dXJuIHR5cGVvZiByPT0ic3RyaW5nIj9lLnB1c2god2UocixudWxsKSk6ci5kYXRhJiZlLnB1c2god2Uoci5kYXRhLHIubW9kZSkpLGV9LFtdKX07Ri5mcm9tU3RyaW5nPWZ1bmN0aW9uKHQsZSl7bGV0IHI9QmUodCx2LmlzS2FuamlNb2RlRW5hYmxlZCgpKSxvPWduKHIpLGk9ZG4obyxlKSxzPWFuLmZpbmRfcGF0aChpLm1hcCwic3RhcnQiLCJlbmQiKSx1PVtdO2ZvcihsZXQgYz0xO2M8cy5sZW5ndGgtMTtjKyspdS5wdXNoKGkudGFibGVbc1tjXV0ubm9kZSk7cmV0dXJuIEYuZnJvbUFycmF5KGZuKHUpKX07Ri5yYXdTcGxpdD1mdW5jdGlvbih0KXtyZXR1cm4gRi5mcm9tQXJyYXkoQmUodCx2LmlzS2FuamlNb2RlRW5hYmxlZCgpKSl9fSk7dmFyIEllPWcoVGU9Pnt2YXIgZXQ9SSgpLEV0PWooKSxobj1EdCgpLHBuPWt0KCksd249enQoKSxtbj1LdCgpLEF0PUp0KCksVHQ9Y3QoKSx5bj1RdCgpLHR0PWVlKCksRW49aWUoKSxDbj1NKCksQ3Q9QWUoKTtmdW5jdGlvbiBCbihuLHQpe2xldCBlPW4uc2l6ZSxyPW1uLmdldFBvc2l0aW9ucyh0KTtmb3IobGV0IG89MDtvPHIubGVuZ3RoO28rKyl7bGV0IGk9cltvXVswXSxzPXJbb11bMV07Zm9yKGxldCB1PS0xO3U8PTc7dSsrKWlmKCEoaSt1PD0tMXx8ZTw9aSt1KSlmb3IobGV0IGM9LTE7Yzw9NztjKyspcytjPD0tMXx8ZTw9cytjfHwodT49MCYmdTw9NiYmKGM9PT0wfHxjPT09Nil8fGM+PTAmJmM8PTYmJih1PT09MHx8dT09PTYpfHx1Pj0yJiZ1PD00JiZjPj0yJiZjPD00P24uc2V0KGkrdSxzK2MsITAsITApOm4uc2V0KGkrdSxzK2MsITEsITApKX19ZnVuY3Rpb24gQW4obil7bGV0IHQ9bi5zaXplO2ZvcihsZXQgZT04O2U8dC04O2UrKyl7bGV0IHI9ZSUyPT09MDtuLnNldChlLDYsciwhMCksbi5zZXQoNixlLHIsITApfX1mdW5jdGlvbiBUbihuLHQpe2xldCBlPXduLmdldFBvc2l0aW9ucyh0KTtmb3IobGV0IHI9MDtyPGUubGVuZ3RoO3IrKyl7bGV0IG89ZVtyXVswXSxpPWVbcl1bMV07Zm9yKGxldCBzPS0yO3M8PTI7cysrKWZvcihsZXQgdT0tMjt1PD0yO3UrKylzPT09LTJ8fHM9PT0yfHx1PT09LTJ8fHU9PT0yfHxzPT09MCYmdT09PTA/bi5zZXQobytzLGkrdSwhMCwhMCk6bi5zZXQobytzLGkrdSwhMSwhMCl9fWZ1bmN0aW9uIEluKG4sdCl7bGV0IGU9bi5zaXplLHI9dHQuZ2V0RW5jb2RlZEJpdHModCksbyxpLHM7Zm9yKGxldCB1PTA7dTwxODt1Kyspbz1NYXRoLmZsb29yKHUvMyksaT11JTMrZS04LTMscz0ocj4+dSYxKT09PTEsbi5zZXQobyxpLHMsITApLG4uc2V0KGksbyxzLCEwKX1mdW5jdGlvbiBCdChuLHQsZSl7bGV0IHI9bi5zaXplLG89RW4uZ2V0RW5jb2RlZEJpdHModCxlKSxpLHM7Zm9yKGk9MDtpPDE1O2krKylzPShvPj5pJjEpPT09MSxpPDY/bi5zZXQoaSw4LHMsITApOmk8OD9uLnNldChpKzEsOCxzLCEwKTpuLnNldChyLTE1K2ksOCxzLCEwKSxpPDg/bi5zZXQoOCxyLWktMSxzLCEwKTppPDk/bi5zZXQoOCwxNS1pLTErMSxzLCEwKTpuLnNldCg4LDE1LWktMSxzLCEwKTtuLnNldChyLTgsOCwxLCEwKX1mdW5jdGlvbiBObihuLHQpe2xldCBlPW4uc2l6ZSxyPS0xLG89ZS0xLGk9NyxzPTA7Zm9yKGxldCB1PWUtMTt1PjA7dS09Milmb3IodT09PTYmJnUtLTs7KXtmb3IobGV0IGM9MDtjPDI7YysrKWlmKCFuLmlzUmVzZXJ2ZWQobyx1LWMpKXtsZXQgbD0hMTtzPHQubGVuZ3RoJiYobD0odFtzXT4+PmkmMSk9PT0xKSxuLnNldChvLHUtYyxsKSxpLS0saT09PS0xJiYocysrLGk9Nyl9aWYobys9cixvPDB8fGU8PW8pe28tPXIscj0tcjticmVha319fWZ1bmN0aW9uIE1uKG4sdCxlKXtsZXQgcj1uZXcgaG47ZS5mb3JFYWNoKGZ1bmN0aW9uKGMpe3IucHV0KGMubW9kZS5iaXQsNCksci5wdXQoYy5nZXRMZW5ndGgoKSxDbi5nZXRDaGFyQ291bnRJbmRpY2F0b3IoYy5tb2RlLG4pKSxjLndyaXRlKHIpfSk7bGV0IG89ZXQuZ2V0U3ltYm9sVG90YWxDb2Rld29yZHMobiksaT1UdC5nZXRUb3RhbENvZGV3b3Jkc0NvdW50KG4sdCkscz0oby1pKSo4O2ZvcihyLmdldExlbmd0aEluQml0cygpKzQ8PXMmJnIucHV0KDAsNCk7ci5nZXRMZW5ndGhJbkJpdHMoKSU4IT09MDspci5wdXRCaXQoMCk7bGV0IHU9KHMtci5nZXRMZW5ndGhJbkJpdHMoKSkvODtmb3IobGV0IGM9MDtjPHU7YysrKXIucHV0KGMlMj8xNzoyMzYsOCk7cmV0dXJuIFNuKHIsbix0KX1mdW5jdGlvbiBTbihuLHQsZSl7bGV0IHI9ZXQuZ2V0U3ltYm9sVG90YWxDb2Rld29yZHModCksbz1UdC5nZXRUb3RhbENvZGV3b3Jkc0NvdW50KHQsZSksaT1yLW8scz1UdC5nZXRCbG9ja3NDb3VudCh0LGUpLHU9ciVzLGM9cy11LGw9TWF0aC5mbG9vcihyL3MpLGE9TWF0aC5mbG9vcihpL3MpLHc9YSsxLGg9bC1hLHk9bmV3IHluKGgpLEE9MCxUPW5ldyBBcnJheShzKSxidD1uZXcgQXJyYXkocykscnQ9MCx4ZT1uZXcgVWludDhBcnJheShuLmJ1ZmZlcik7Zm9yKGxldCBfPTA7XzxzO18rKyl7bGV0IGl0PV88Yz9hOnc7VFtfXT14ZS5zbGljZShBLEEraXQpLGJ0W19dPXkuZW5jb2RlKFRbX10pLEErPWl0LHJ0PU1hdGgubWF4KHJ0LGl0KX1sZXQgb3Q9bmV3IFVpbnQ4QXJyYXkociksUnQ9MCxFLEM7Zm9yKEU9MDtFPHJ0O0UrKylmb3IoQz0wO0M8cztDKyspRTxUW0NdLmxlbmd0aCYmKG90W1J0KytdPVRbQ11bRV0pO2ZvcihFPTA7RTxoO0UrKylmb3IoQz0wO0M8cztDKyspb3RbUnQrK109YnRbQ11bRV07cmV0dXJuIG90fWZ1bmN0aW9uIFBuKG4sdCxlLHIpe2xldCBvO2lmKEFycmF5LmlzQXJyYXkobikpbz1DdC5mcm9tQXJyYXkobik7ZWxzZSBpZih0eXBlb2Ygbj09InN0cmluZyIpe2xldCBsPXQ7aWYoIWwpe2xldCBhPUN0LnJhd1NwbGl0KG4pO2w9dHQuZ2V0QmVzdFZlcnNpb25Gb3JEYXRhKGEsZSl9bz1DdC5mcm9tU3RyaW5nKG4sbHx8NDApfWVsc2UgdGhyb3cgbmV3IEVycm9yKCJJbnZhbGlkIGRhdGEiKTtsZXQgaT10dC5nZXRCZXN0VmVyc2lvbkZvckRhdGEobyxlKTtpZighaSl0aHJvdyBuZXcgRXJyb3IoIlRoZSBhbW91bnQgb2YgZGF0YSBpcyB0b28gYmlnIHRvIGJlIHN0b3JlZCBpbiBhIFFSIENvZGUiKTtpZighdCl0PWk7ZWxzZSBpZih0PGkpdGhyb3cgbmV3IEVycm9yKGAKVGhlIGNob3NlbiBRUiBDb2RlIHZlcnNpb24gY2Fubm90IGNvbnRhaW4gdGhpcyBhbW91bnQgb2YgZGF0YS4KTWluaW11bSB2ZXJzaW9uIHJlcXVpcmVkIHRvIHN0b3JlIGN1cnJlbnQgZGF0YSBpczogYCtpK2AuCmApO2xldCBzPU1uKHQsZSxvKSx1PWV0LmdldFN5bWJvbFNpemUodCksYz1uZXcgcG4odSk7cmV0dXJuIEJuKGMsdCksQW4oYyksVG4oYyx0KSxCdChjLGUsMCksdD49NyYmSW4oYyx0KSxObihjLHMpLGlzTmFOKHIpJiYocj1BdC5nZXRCZXN0TWFzayhjLEJ0LmJpbmQobnVsbCxjLGUpKSksQXQuYXBwbHlNYXNrKHIsYyksQnQoYyxlLHIpLHttb2R1bGVzOmMsdmVyc2lvbjp0LGVycm9yQ29ycmVjdGlvbkxldmVsOmUsbWFza1BhdHRlcm46cixzZWdtZW50czpvfX1UZS5jcmVhdGU9ZnVuY3Rpb24odCxlKXtpZih0eXBlb2YgdD4idSJ8fHQ9PT0iIil0aHJvdyBuZXcgRXJyb3IoIk5vIGlucHV0IHRleHQiKTtsZXQgcj1FdC5NLG8saTtyZXR1cm4gdHlwZW9mIGU8InUiJiYocj1FdC5mcm9tKGUuZXJyb3JDb3JyZWN0aW9uTGV2ZWwsRXQuTSksbz10dC5mcm9tKGUudmVyc2lvbiksaT1BdC5mcm9tKGUubWFza1BhdHRlcm4pLGUudG9TSklTRnVuYyYmZXQuc2V0VG9TSklTRnVuY3Rpb24oZS50b1NKSVNGdW5jKSksUG4odCxvLHIsaSl9fSk7dmFyIEl0PWcoTD0+e2Z1bmN0aW9uIE5lKG4pe2lmKHR5cGVvZiBuPT0ibnVtYmVyIiYmKG49bi50b1N0cmluZygpKSx0eXBlb2YgbiE9InN0cmluZyIpdGhyb3cgbmV3IEVycm9yKCJDb2xvciBzaG91bGQgYmUgZGVmaW5lZCBhcyBoZXggc3RyaW5nIik7bGV0IHQ9bi5zbGljZSgpLnJlcGxhY2UoIiMiLCIiKS5zcGxpdCgiIik7aWYodC5sZW5ndGg8M3x8dC5sZW5ndGg9PT01fHx0Lmxlbmd0aD44KXRocm93IG5ldyBFcnJvcigiSW52YWxpZCBoZXggY29sb3I6ICIrbik7KHQubGVuZ3RoPT09M3x8dC5sZW5ndGg9PT00KSYmKHQ9QXJyYXkucHJvdG90eXBlLmNvbmNhdC5hcHBseShbXSx0Lm1hcChmdW5jdGlvbihyKXtyZXR1cm5bcixyXX0pKSksdC5sZW5ndGg9PT02JiZ0LnB1c2goIkYiLCJGIik7bGV0IGU9cGFyc2VJbnQodC5qb2luKCIiKSwxNik7cmV0dXJue3I6ZT4+MjQmMjU1LGc6ZT4+MTYmMjU1LGI6ZT4+OCYyNTUsYTplJjI1NSxoZXg6IiMiK3Quc2xpY2UoMCw2KS5qb2luKCIiKX19TC5nZXRPcHRpb25zPWZ1bmN0aW9uKHQpe3R8fCh0PXt9KSx0LmNvbG9yfHwodC5jb2xvcj17fSk7bGV0IGU9dHlwZW9mIHQubWFyZ2luPiJ1Inx8dC5tYXJnaW49PT1udWxsfHx0Lm1hcmdpbjwwPzQ6dC5tYXJnaW4scj10LndpZHRoJiZ0LndpZHRoPj0yMT90LndpZHRoOnZvaWQgMCxvPXQuc2NhbGV8fDQ7cmV0dXJue3dpZHRoOnIsc2NhbGU6cj80Om8sbWFyZ2luOmUsY29sb3I6e2Rhcms6TmUodC5jb2xvci5kYXJrfHwiIzAwMDAwMGZmIiksbGlnaHQ6TmUodC5jb2xvci5saWdodHx8IiNmZmZmZmZmZiIpfSx0eXBlOnQudHlwZSxyZW5kZXJlck9wdHM6dC5yZW5kZXJlck9wdHN8fHt9fX07TC5nZXRTY2FsZT1mdW5jdGlvbih0LGUpe3JldHVybiBlLndpZHRoJiZlLndpZHRoPj10K2UubWFyZ2luKjI/ZS53aWR0aC8odCtlLm1hcmdpbioyKTplLnNjYWxlfTtMLmdldEltYWdlV2lkdGg9ZnVuY3Rpb24odCxlKXtsZXQgcj1MLmdldFNjYWxlKHQsZSk7cmV0dXJuIE1hdGguZmxvb3IoKHQrZS5tYXJnaW4qMikqcil9O0wucXJUb0ltYWdlRGF0YT1mdW5jdGlvbih0LGUscil7bGV0IG89ZS5tb2R1bGVzLnNpemUsaT1lLm1vZHVsZXMuZGF0YSxzPUwuZ2V0U2NhbGUobyxyKSx1PU1hdGguZmxvb3IoKG8rci5tYXJnaW4qMikqcyksYz1yLm1hcmdpbipzLGw9W3IuY29sb3IubGlnaHQsci5jb2xvci5kYXJrXTtmb3IobGV0IGE9MDthPHU7YSsrKWZvcihsZXQgdz0wO3c8dTt3Kyspe2xldCBoPShhKnUrdykqNCx5PXIuY29sb3IubGlnaHQ7aWYoYT49YyYmdz49YyYmYTx1LWMmJnc8dS1jKXtsZXQgQT1NYXRoLmZsb29yKChhLWMpL3MpLFQ9TWF0aC5mbG9vcigody1jKS9zKTt5PWxbaVtBKm8rVF0/MTowXX10W2grK109eS5yLHRbaCsrXT15LmcsdFtoKytdPXkuYix0W2hdPXkuYX19fSk7dmFyIE1lPWcobnQ9Pnt2YXIgTnQ9SXQoKTtmdW5jdGlvbiBibihuLHQsZSl7bi5jbGVhclJlY3QoMCwwLHQud2lkdGgsdC5oZWlnaHQpLHQuc3R5bGV8fCh0LnN0eWxlPXt9KSx0LmhlaWdodD1lLHQud2lkdGg9ZSx0LnN0eWxlLmhlaWdodD1lKyJweCIsdC5zdHlsZS53aWR0aD1lKyJweCJ9ZnVuY3Rpb24gUm4oKXt0cnl7cmV0dXJuIGRvY3VtZW50LmNyZWF0ZUVsZW1lbnQoImNhbnZhcyIpfWNhdGNoe3Rocm93IG5ldyBFcnJvcigiWW91IG5lZWQgdG8gc3BlY2lmeSBhIGNhbnZhcyBlbGVtZW50Iil9fW50LnJlbmRlcj1mdW5jdGlvbih0LGUscil7bGV0IG89cixpPWU7dHlwZW9mIG8+InUiJiYoIWV8fCFlLmdldENvbnRleHQpJiYobz1lLGU9dm9pZCAwKSxlfHwoaT1SbigpKSxvPU50LmdldE9wdGlvbnMobyk7bGV0IHM9TnQuZ2V0SW1hZ2VXaWR0aCh0Lm1vZHVsZXMuc2l6ZSxvKSx1PWkuZ2V0Q29udGV4dCgiMmQiKSxjPXUuY3JlYXRlSW1hZ2VEYXRhKHMscyk7cmV0dXJuIE50LnFyVG9JbWFnZURhdGEoYy5kYXRhLHQsbyksYm4odSxpLHMpLHUucHV0SW1hZ2VEYXRhKGMsMCwwKSxpfTtudC5yZW5kZXJUb0RhdGFVUkw9ZnVuY3Rpb24odCxlLHIpe2xldCBvPXI7dHlwZW9mIG8+InUiJiYoIWV8fCFlLmdldENvbnRleHQpJiYobz1lLGU9dm9pZCAwKSxvfHwobz17fSk7bGV0IGk9bnQucmVuZGVyKHQsZSxvKSxzPW8udHlwZXx8ImltYWdlL3BuZyIsdT1vLnJlbmRlcmVyT3B0c3x8e307cmV0dXJuIGkudG9EYXRhVVJMKHMsdS5xdWFsaXR5KX19KTt2YXIgYmU9ZyhQZT0+e3ZhciBMbj1JdCgpO2Z1bmN0aW9uIFNlKG4sdCl7bGV0IGU9bi5hLzI1NSxyPXQrJz0iJytuLmhleCsnIic7cmV0dXJuIGU8MT9yKyIgIit0Kyctb3BhY2l0eT0iJytlLnRvRml4ZWQoMikuc2xpY2UoMSkrJyInOnJ9ZnVuY3Rpb24gTXQobix0LGUpe2xldCByPW4rdDtyZXR1cm4gdHlwZW9mIGU8InUiJiYocis9IiAiK2UpLHJ9ZnVuY3Rpb24gX24obix0LGUpe2xldCByPSIiLG89MCxpPSExLHM9MDtmb3IobGV0IHU9MDt1PG4ubGVuZ3RoO3UrKyl7bGV0IGM9TWF0aC5mbG9vcih1JXQpLGw9TWF0aC5mbG9vcih1L3QpOyFjJiYhaSYmKGk9ITApLG5bdV0/KHMrKyx1PjAmJmM+MCYmblt1LTFdfHwocis9aT9NdCgiTSIsYytlLC41K2wrZSk6TXQoIm0iLG8sMCksbz0wLGk9ITEpLGMrMTx0JiZuW3UrMV18fChyKz1NdCgiaCIscykscz0wKSk6bysrfXJldHVybiByfVBlLnJlbmRlcj1mdW5jdGlvbih0LGUscil7bGV0IG89TG4uZ2V0T3B0aW9ucyhlKSxpPXQubW9kdWxlcy5zaXplLHM9dC5tb2R1bGVzLmRhdGEsdT1pK28ubWFyZ2luKjIsYz1vLmNvbG9yLmxpZ2h0LmE/IjxwYXRoICIrU2Uoby5jb2xvci5saWdodCwiZmlsbCIpKycgZD0iTTAgMGgnK3UrInYiK3UrJ0gweiIvPic6IiIsbD0iPHBhdGggIitTZShvLmNvbG9yLmRhcmssInN0cm9rZSIpKycgZD0iJytfbihzLGksby5tYXJnaW4pKyciLz4nLGE9J3ZpZXdCb3g9IjAgMCAnK3UrIiAiK3UrJyInLGg9JzxzdmcgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIiAnKyhvLndpZHRoPyd3aWR0aD0iJytvLndpZHRoKyciIGhlaWdodD0iJytvLndpZHRoKyciICc6IiIpK2ErJyBzaGFwZS1yZW5kZXJpbmc9ImNyaXNwRWRnZXMiPicrYytsK2A8L3N2Zz4KYDtyZXR1cm4gdHlwZW9mIHI9PSJmdW5jdGlvbiImJnIobnVsbCxoKSxofX0pO3ZhciBMZT1nKE89Pnt2YXIgeG49eHQoKSxTdD1JZSgpLFJlPU1lKCksVW49YmUoKTtmdW5jdGlvbiBQdChuLHQsZSxyLG8pe2xldCBpPVtdLnNsaWNlLmNhbGwoYXJndW1lbnRzLDEpLHM9aS5sZW5ndGgsdT10eXBlb2YgaVtzLTFdPT0iZnVuY3Rpb24iO2lmKCF1JiYheG4oKSl0aHJvdyBuZXcgRXJyb3IoIkNhbGxiYWNrIHJlcXVpcmVkIGFzIGxhc3QgYXJndW1lbnQiKTtpZih1KXtpZihzPDIpdGhyb3cgbmV3IEVycm9yKCJUb28gZmV3IGFyZ3VtZW50cyBwcm92aWRlZCIpO3M9PT0yPyhvPWUsZT10LHQ9cj12b2lkIDApOnM9PT0zJiYodC5nZXRDb250ZXh0JiZ0eXBlb2Ygbz4idSI/KG89cixyPXZvaWQgMCk6KG89cixyPWUsZT10LHQ9dm9pZCAwKSl9ZWxzZXtpZihzPDEpdGhyb3cgbmV3IEVycm9yKCJUb28gZmV3IGFyZ3VtZW50cyBwcm92aWRlZCIpO3JldHVybiBzPT09MT8oZT10LHQ9cj12b2lkIDApOnM9PT0yJiYhdC5nZXRDb250ZXh0JiYocj1lLGU9dCx0PXZvaWQgMCksbmV3IFByb21pc2UoZnVuY3Rpb24oYyxsKXt0cnl7bGV0IGE9U3QuY3JlYXRlKGUscik7YyhuKGEsdCxyKSl9Y2F0Y2goYSl7bChhKX19KX10cnl7bGV0IGM9U3QuY3JlYXRlKGUscik7byhudWxsLG4oYyx0LHIpKX1jYXRjaChjKXtvKGMpfX1PLmNyZWF0ZT1TdC5jcmVhdGU7Ty50b0NhbnZhcz1QdC5iaW5kKG51bGwsUmUucmVuZGVyKTtPLnRvRGF0YVVSTD1QdC5iaW5kKG51bGwsUmUucmVuZGVyVG9EYXRhVVJMKTtPLnRvU3RyaW5nPVB0LmJpbmQobnVsbCxmdW5jdGlvbihuLHQsZSl7cmV0dXJuIFVuLnJlbmRlcihuLGUpfSl9KTt2YXIgX2U9VmUoTGUoKSwxKTtmdW5jdGlvbiBhcihuKXtyZXR1cm4gX2UuZGVmYXVsdC50b0RhdGFVUkwobix7ZXJyb3JDb3JyZWN0aW9uTGV2ZWw6Ik0iLG1hcmdpbjoyLHdpZHRoOjI1Nixjb2xvcjp7ZGFyazoiIzExMTgyNyIsbGlnaHQ6IiNmZmZmZmYifX0pfWV4cG9ydHthciBhcyBjcmVhdGVUb3RwUXJEYXRhVXJsfTsK")).createTotpQrDataUrl;</script>
 </head>
 <body>
-  <header class="brand"><img src="/assets/logo.webp" alt="Raymond Gray"><span>Shared sign in</span></header>
+  <header class="brand"><img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23fff' width='100' height='100'/%3E%3Ctext x='50' y='55' font-size='40' text-anchor='middle' fill='%2317634c'%3ERG%3C/text%3E%3C/svg%3E" alt="Raymond Gray"><span>Shared sign in</span></header>
   <main class="panel"><div class="content">
     <h1 id="heading">Sign in</h1>
     <p id="intro">Use your Raymond Gray account to continue.</p>
