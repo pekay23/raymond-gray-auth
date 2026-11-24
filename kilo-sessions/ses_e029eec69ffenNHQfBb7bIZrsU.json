@@ -1,0 +1,828 @@
+﻿{
+  "info": {
+    "id": "ses_e029eec69ffenNHQfBb7bIZrsU",
+    "slug": "hidden-cactus",
+    "projectID": "838434a3ed5a341bf49426db85ab0cfc9488f2c6",
+    "directory": "[redacted:session-directory:ses_e029eec69ffenNHQfBb7bIZrsU]",
+    "path": "",
+    "parentID": "ses_e02b5ced2ffeaOmCP6ifGj6kuH",
+    "title": "[redacted:session-title:ses_e029eec69ffenNHQfBb7bIZrsU]",
+    "agent": "general",
+    "model": {
+      "id": "kilo-auto/free",
+      "providerID": "kilo",
+      "variant": "default"
+    },
+    "version": "7.8.32",
+    "cost": 0,
+    "tokens": {
+      "input": 17572,
+      "output": 715,
+      "reasoning": 2866,
+      "cache": {
+        "read": 172800,
+        "write": 0
+      }
+    },
+    "permission": [
+      {
+        "permission": "suggest",
+        "pattern": "*",
+        "action": "deny"
+      },
+      {
+        "permission": "repo_clone",
+        "action": "deny",
+        "pattern": "*"
+      },
+      {
+        "permission": "question",
+        "action": "deny",
+        "pattern": "*"
+      },
+      {
+        "permission": "task",
+        "action": "deny",
+        "pattern": "*"
+      }
+    ],
+    "time": {
+      "created": 1795252360086,
+      "updated": 1795252360198
+    }
+  },
+  "messages": [
+    {
+      "info": {
+        "role": "user",
+        "time": {
+          "created": 1795252360154
+        },
+        "tools": {
+          "question": false,
+          "task": false
+        },
+        "agent": "general",
+        "model": {
+          "providerID": "kilo",
+          "modelID": "kilo-auto/free"
+        },
+        "id": "msg_1fd6113d0001qtPJIbvM03bcAE",
+        "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU"
+      },
+      "parts": [
+        {
+          "type": "text",
+          "text": "[redacted:text:prt_1fd6113f4001vOWt67AQ81tlER]",
+          "id": "prt_1fd6113f4001vOWt67AQ81tlER",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd6113d0001qtPJIbvM03bcAE"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fd6113d0001qtPJIbvM03bcAE",
+        "role": "assistant",
+        "mode": "general",
+        "agent": "general",
+        "path": {
+          "cwd": "[redacted:cwd:msg_1fd61143a001NWpZ3F3WUN3puF]",
+          "root": "[redacted:root:msg_1fd61143a001NWpZ3F3WUN3puF]"
+        },
+        "cost": 0,
+        "tokens": {
+          "total": 33949,
+          "input": 9014,
+          "output": 103,
+          "reasoning": 0,
+          "cache": {
+            "write": 0,
+            "read": 24832
+          }
+        },
+        "modelID": "kilo-auto/free",
+        "providerID": "kilo",
+        "time": {
+          "created": 1795252360251,
+          "completed": 1795252384058
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fd61143a001NWpZ3F3WUN3puF",
+        "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "time": {
+            "start": 1795252381733
+          },
+          "id": "prt_1fd61683a001cmjCRzS4mwxD7Q",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61143a001NWpZ3F3WUN3puF"
+        },
+        {
+          "type": "text",
+          "text": "[redacted:text:prt_1fd616841001M0FgBwXXnETLpQ]",
+          "time": {
+            "start": 1795252381761,
+            "end": 1795252381848
+          },
+          "id": "prt_1fd616841001M0FgBwXXnETLpQ",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61143a001NWpZ3F3WUN3puF"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_8cb04366c5e042018dc6c00f",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd61687c001vsqLb5UzHPbeKz"
+            },
+            "output": "[redacted:tool-output:prt_1fd61687c001vsqLb5UzHPbeKz]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd61687c001vsqLb5UzHPbeKz"
+            },
+            "title": "[redacted:tool-title:prt_1fd61687c001vsqLb5UzHPbeKz]",
+            "time": {
+              "start": 1795252381828,
+              "end": 1795252383867
+            }
+          },
+          "metadata": {
+            "redacted": "tool-metadata:prt_1fd61687c001vsqLb5UzHPbeKz"
+          },
+          "id": "prt_1fd61687c001vsqLb5UzHPbeKz",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61143a001NWpZ3F3WUN3puF"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_f5a275128ddd4721b4f6751d",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd616889001YMS7R98ntqk8rv"
+            },
+            "output": "[redacted:tool-output:prt_1fd616889001YMS7R98ntqk8rv]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd616889001YMS7R98ntqk8rv"
+            },
+            "title": "[redacted:tool-title:prt_1fd616889001YMS7R98ntqk8rv]",
+            "time": {
+              "start": 1795252381842,
+              "end": 1795252384024
+            }
+          },
+          "id": "prt_1fd616889001YMS7R98ntqk8rv",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61143a001NWpZ3F3WUN3puF"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "time": {
+            "start": 1795252381733,
+            "end": 1795252384038,
+            "elapsed": 2305
+          },
+          "model": {
+            "providerID": "kilo",
+            "modelID": "baidu/ernie-5.5-flash-preview:free"
+          },
+          "vercelID": "fra1::fra1::tdv7t-1795252388232-9159983d53c2",
+          "metrics": {
+            "generation": 44.68546637744035,
+            "source": "computed"
+          },
+          "tokens": {
+            "total": 33949,
+            "input": 9014,
+            "output": 103,
+            "reasoning": 0,
+            "cache": {
+              "write": 0,
+              "read": 24832
+            }
+          },
+          "cost": 0,
+          "id": "prt_1fd617127001s04gpMh8JCWrbE",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61143a001NWpZ3F3WUN3puF"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fd6113d0001qtPJIbvM03bcAE",
+        "role": "assistant",
+        "mode": "general",
+        "agent": "general",
+        "path": {
+          "cwd": "[redacted:cwd:msg_1fd617149001YX2JofMpaZeD5d]",
+          "root": "[redacted:root:msg_1fd617149001YX2JofMpaZeD5d]"
+        },
+        "cost": 0,
+        "tokens": {
+          "total": 35915,
+          "input": 1361,
+          "output": 165,
+          "reasoning": 597,
+          "cache": {
+            "write": 0,
+            "read": 33792
+          }
+        },
+        "modelID": "kilo-auto/free",
+        "providerID": "kilo",
+        "time": {
+          "created": 1795252384073,
+          "completed": 1795252400945
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fd617149001YX2JofMpaZeD5d",
+        "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "time": {
+            "start": 1795252386322
+          },
+          "id": "prt_1fd617a14001CsM76z76DQzUjW",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd617149001YX2JofMpaZeD5d"
+        },
+        {
+          "type": "reasoning",
+          "text": "[redacted:reasoning:prt_1fd617a18001ligOmBQ45hZrQN]",
+          "time": {
+            "start": 1795252386328,
+            "end": 1795252389214
+          },
+          "metadata": {
+            "redacted": "reasoning-metadata:prt_1fd617a18001ligOmBQ45hZrQN"
+          },
+          "id": "prt_1fd617a18001ligOmBQ45hZrQN",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd617149001YX2JofMpaZeD5d"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_f949d8fe9d1147aa9957b476",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd61849d001ni1WT4Pfu4ZOGf"
+            },
+            "output": "[redacted:tool-output:prt_1fd61849d001ni1WT4Pfu4ZOGf]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd61849d001ni1WT4Pfu4ZOGf"
+            },
+            "title": "[redacted:tool-title:prt_1fd61849d001ni1WT4Pfu4ZOGf]",
+            "time": {
+              "start": 1795252389146,
+              "end": 1795252391313
+            }
+          },
+          "metadata": {
+            "redacted": "tool-metadata:prt_1fd61849d001ni1WT4Pfu4ZOGf"
+          },
+          "id": "prt_1fd61849d001ni1WT4Pfu4ZOGf",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd617149001YX2JofMpaZeD5d"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_3a83069871004ea58f0fade2",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd618522001UxrYv28OcqJ8pE"
+            },
+            "output": "[redacted:tool-output:prt_1fd618522001UxrYv28OcqJ8pE]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd618522001UxrYv28OcqJ8pE"
+            },
+            "title": "[redacted:tool-title:prt_1fd618522001UxrYv28OcqJ8pE]",
+            "time": {
+              "start": 1795252389173,
+              "end": 1795252400889
+            }
+          },
+          "id": "prt_1fd618522001UxrYv28OcqJ8pE",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd617149001YX2JofMpaZeD5d"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "time": {
+            "start": 1795252386322,
+            "end": 1795252400911,
+            "elapsed": 14589
+          },
+          "model": {
+            "providerID": "kilo",
+            "modelID": "baidu/ernie-5.5-flash-preview:free"
+          },
+          "vercelID": "fra1::fra1::z9rjx-1795252393132-792df75377e0",
+          "metrics": {
+            "generation": 52.2311330454452,
+            "source": "computed"
+          },
+          "tokens": {
+            "total": 35915,
+            "input": 1361,
+            "output": 165,
+            "reasoning": 597,
+            "cache": {
+              "write": 0,
+              "read": 33792
+            }
+          },
+          "cost": 0,
+          "id": "prt_1fd61b311001E0qRtUjQmDwMkx",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd617149001YX2JofMpaZeD5d"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fd6113d0001qtPJIbvM03bcAE",
+        "role": "assistant",
+        "mode": "general",
+        "agent": "general",
+        "path": {
+          "cwd": "[redacted:cwd:msg_1fd61b34c001hFhlexDWdFIqfG]",
+          "root": "[redacted:root:msg_1fd61b34c001hFhlexDWdFIqfG]"
+        },
+        "cost": 0,
+        "tokens": {
+          "total": 39629,
+          "input": 2918,
+          "output": 93,
+          "reasoning": 1546,
+          "cache": {
+            "write": 0,
+            "read": 35072
+          }
+        },
+        "modelID": "kilo-auto/free",
+        "providerID": "kilo",
+        "time": {
+          "created": 1795252400972,
+          "completed": 1795252413457
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fd61b34c001hFhlexDWdFIqfG",
+        "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "time": {
+            "start": 1795252403419
+          },
+          "id": "prt_1fd61bcdc001yiY7LvJwMzkAFn",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61b34c001hFhlexDWdFIqfG"
+        },
+        {
+          "type": "reasoning",
+          "text": "[redacted:reasoning:prt_1fd61bce00011G3CZVHGk41qv2]",
+          "time": {
+            "start": 1795252403424,
+            "end": 1795252410798
+          },
+          "metadata": {
+            "redacted": "reasoning-metadata:prt_1fd61bce00011G3CZVHGk41qv2"
+          },
+          "id": "prt_1fd61bce00011G3CZVHGk41qv2",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61b34c001hFhlexDWdFIqfG"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_a6d91020ae4541aa9f535096",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd61d95e001mybOMjsTbWgifF"
+            },
+            "output": "[redacted:tool-output:prt_1fd61d95e001mybOMjsTbWgifF]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd61d95e001mybOMjsTbWgifF"
+            },
+            "title": "[redacted:tool-title:prt_1fd61d95e001mybOMjsTbWgifF]",
+            "time": {
+              "start": 1795252410748,
+              "end": 1795252413212
+            }
+          },
+          "metadata": {
+            "redacted": "tool-metadata:prt_1fd61d95e001mybOMjsTbWgifF"
+          },
+          "id": "prt_1fd61d95e001mybOMjsTbWgifF",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61b34c001hFhlexDWdFIqfG"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_24b7c0e54a154c24b4b2268a",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd61d982001TvDvo37jcOt5V0"
+            },
+            "output": "[redacted:tool-output:prt_1fd61d982001TvDvo37jcOt5V0]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd61d982001TvDvo37jcOt5V0"
+            },
+            "title": "[redacted:tool-title:prt_1fd61d982001TvDvo37jcOt5V0]",
+            "time": {
+              "start": 1795252410788,
+              "end": 1795252413426
+            }
+          },
+          "id": "prt_1fd61d982001TvDvo37jcOt5V0",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61b34c001hFhlexDWdFIqfG"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "time": {
+            "start": 1795252403419,
+            "end": 1795252413441,
+            "elapsed": 10022
+          },
+          "model": {
+            "providerID": "kilo",
+            "modelID": "baidu/ernie-5.5-flash-preview:free"
+          },
+          "vercelID": "fra1::fra1::z9rjx-1795252410131-e6db3ed35779",
+          "metrics": {
+            "generation": 163.54021153462384,
+            "source": "computed"
+          },
+          "tokens": {
+            "total": 39629,
+            "input": 2918,
+            "output": 93,
+            "reasoning": 1546,
+            "cache": {
+              "write": 0,
+              "read": 35072
+            }
+          },
+          "cost": 0,
+          "id": "prt_1fd61e40300178Zq8B1z6yE1PP",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61b34c001hFhlexDWdFIqfG"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fd6113d0001qtPJIbvM03bcAE",
+        "role": "assistant",
+        "mode": "general",
+        "agent": "general",
+        "path": {
+          "cwd": "[redacted:cwd:msg_1fd61e42e001Rf8J4CUhRcjE7l]",
+          "root": "[redacted:root:msg_1fd61e42e001Rf8J4CUhRcjE7l]"
+        },
+        "cost": 0,
+        "tokens": {
+          "total": 41730,
+          "input": 3408,
+          "output": 147,
+          "reasoning": 287,
+          "cache": {
+            "write": 0,
+            "read": 37888
+          }
+        },
+        "modelID": "kilo-auto/free",
+        "providerID": "kilo",
+        "time": {
+          "created": 1795252413486,
+          "completed": 1795252441542
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fd61e42e001Rf8J4CUhRcjE7l",
+        "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "time": {
+            "start": 1795252433731
+          },
+          "id": "prt_1fd623354001S3zUU0ud1NBjZI",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61e42e001Rf8J4CUhRcjE7l"
+        },
+        {
+          "type": "reasoning",
+          "text": "[redacted:reasoning:prt_1fd62335c001t1jYgDpE7ct5CQ]",
+          "time": {
+            "start": 1795252433756,
+            "end": 1795252435380
+          },
+          "metadata": {
+            "redacted": "reasoning-metadata:prt_1fd62335c001t1jYgDpE7ct5CQ"
+          },
+          "id": "prt_1fd62335c001t1jYgDpE7ct5CQ",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61e42e001Rf8J4CUhRcjE7l"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_b961b6c13f054a89886634eb",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd62398b001F55J3EmZOA2aju"
+            },
+            "output": "[redacted:tool-output:prt_1fd62398b001F55J3EmZOA2aju]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd62398b001F55J3EmZOA2aju"
+            },
+            "title": "[redacted:tool-title:prt_1fd62398b001F55J3EmZOA2aju]",
+            "time": {
+              "start": 1795252435357,
+              "end": 1795252439427
+            }
+          },
+          "metadata": {
+            "redacted": "tool-metadata:prt_1fd62398b001F55J3EmZOA2aju"
+          },
+          "id": "prt_1fd62398b001F55J3EmZOA2aju",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61e42e001Rf8J4CUhRcjE7l"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_4cc64672a2404cdc9199b377",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd6239a2001mTw7r27hHag3l3"
+            },
+            "output": "[redacted:tool-output:prt_1fd6239a2001mTw7r27hHag3l3]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd6239a2001mTw7r27hHag3l3"
+            },
+            "title": "[redacted:tool-title:prt_1fd6239a2001mTw7r27hHag3l3]",
+            "time": {
+              "start": 1795252435375,
+              "end": 1795252441520
+            }
+          },
+          "id": "prt_1fd6239a2001mTw7r27hHag3l3",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61e42e001Rf8J4CUhRcjE7l"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "time": {
+            "start": 1795252433731,
+            "end": 1795252441529,
+            "elapsed": 7799
+          },
+          "model": {
+            "providerID": "kilo",
+            "modelID": "baidu/ernie-5.5-flash-preview:free"
+          },
+          "vercelID": "fra1::fra1::9xm6l-1795252440675-a8787deeb34c",
+          "metrics": {
+            "generation": 55.64816002051545,
+            "source": "computed"
+          },
+          "tokens": {
+            "total": 41730,
+            "input": 3408,
+            "output": 147,
+            "reasoning": 287,
+            "cache": {
+              "write": 0,
+              "read": 37888
+            }
+          },
+          "cost": 0,
+          "id": "prt_1fd6251bb001oVTdsmxJd1w4hT",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd61e42e001Rf8J4CUhRcjE7l"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fd6113d0001qtPJIbvM03bcAE",
+        "role": "assistant",
+        "mode": "general",
+        "agent": "general",
+        "path": {
+          "cwd": "[redacted:cwd:msg_1fd6251de001VkT0Ejyqa3FK4y]",
+          "root": "[redacted:root:msg_1fd6251de001VkT0Ejyqa3FK4y]"
+        },
+        "cost": 0,
+        "tokens": {
+          "total": 42730,
+          "input": 871,
+          "output": 207,
+          "reasoning": 436,
+          "cache": {
+            "write": 0,
+            "read": 41216
+          }
+        },
+        "modelID": "kilo-auto/free",
+        "providerID": "kilo",
+        "time": {
+          "created": 1795252441566,
+          "completed": 1795252449876
+        },
+        "finish": "tool-calls",
+        "id": "msg_1fd6251de001VkT0Ejyqa3FK4y",
+        "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU"
+      },
+      "parts": [
+        {
+          "type": "step-start",
+          "time": {
+            "start": 1795252444305
+          },
+          "id": "prt_1fd625c9d001WFQ0HQGJnV03kv",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd6251de001VkT0Ejyqa3FK4y"
+        },
+        {
+          "type": "reasoning",
+          "text": "[redacted:reasoning:prt_1fd625ca1001H4tWbWyqqqeOrs]",
+          "time": {
+            "start": 1795252444322,
+            "end": 1795252446795
+          },
+          "metadata": {
+            "redacted": "reasoning-metadata:prt_1fd625ca1001H4tWbWyqqqeOrs"
+          },
+          "id": "prt_1fd625ca1001H4tWbWyqqqeOrs",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd6251de001VkT0Ejyqa3FK4y"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_5c57762026b44e8cabfa3d41",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd62642c001IfgaRlOvj7Z82i"
+            },
+            "output": "[redacted:tool-output:prt_1fd62642c001IfgaRlOvj7Z82i]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd62642c001IfgaRlOvj7Z82i"
+            },
+            "title": "[redacted:tool-title:prt_1fd62642c001IfgaRlOvj7Z82i]",
+            "time": {
+              "start": 1795252446730,
+              "end": 1795252449797
+            }
+          },
+          "metadata": {
+            "redacted": "tool-metadata:prt_1fd62642c001IfgaRlOvj7Z82i"
+          },
+          "id": "prt_1fd62642c001IfgaRlOvj7Z82i",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd6251de001VkT0Ejyqa3FK4y"
+        },
+        {
+          "type": "tool",
+          "tool": "bash",
+          "callID": "call_8bc2af75561f44348887d845",
+          "state": {
+            "status": "completed",
+            "input": {
+              "redacted": "tool-input:prt_1fd62660f001IXsLZUyzeXbPHA"
+            },
+            "output": "[redacted:tool-output:prt_1fd62660f001IXsLZUyzeXbPHA]",
+            "metadata": {
+              "redacted": "tool-state-metadata:prt_1fd62660f001IXsLZUyzeXbPHA"
+            },
+            "title": "[redacted:tool-title:prt_1fd62660f001IXsLZUyzeXbPHA]",
+            "time": {
+              "start": 1795252446787,
+              "end": 1795252449709
+            }
+          },
+          "id": "prt_1fd62660f001IXsLZUyzeXbPHA",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd6251de001VkT0Ejyqa3FK4y"
+        },
+        {
+          "reason": "tool-calls",
+          "type": "step-finish",
+          "time": {
+            "start": 1795252444305,
+            "end": 1795252449813,
+            "elapsed": 5507
+          },
+          "model": {
+            "providerID": "kilo",
+            "modelID": "baidu/ernie-5.5-flash-preview:free"
+          },
+          "vercelID": "fra1::fra1::crpb8-1795252450612-5060b8ebb8c2",
+          "metrics": {
+            "generation": 116.76048665335028,
+            "source": "computed"
+          },
+          "tokens": {
+            "total": 42730,
+            "input": 871,
+            "output": 207,
+            "reasoning": 436,
+            "cache": {
+              "write": 0,
+              "read": 41216
+            }
+          },
+          "cost": 0,
+          "id": "prt_1fd627216001R58LkasG98p7sR",
+          "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU",
+          "messageID": "msg_1fd6251de001VkT0Ejyqa3FK4y"
+        }
+      ]
+    },
+    {
+      "info": {
+        "parentID": "msg_1fd6113d0001qtPJIbvM03bcAE",
+        "role": "assistant",
+        "mode": "general",
+        "agent": "general",
+        "path": {
+          "cwd": "[redacted:cwd:msg_1fd62726b001OHXYyBeA4fEs0K]",
+          "root": "[redacted:root:msg_1fd62726b001OHXYyBeA4fEs0K]"
+        },
+        "cost": 0,
+        "tokens": {
+          "input": 0,
+          "output": 0,
+          "reasoning": 0,
+          "cache": {
+            "read": 0,
+            "write": 0
+          }
+        },
+        "modelID": "kilo-auto/free",
+        "providerID": "kilo",
+        "time": {
+          "created": 1795252449899,
+          "completed": 1795252521439
+        },
+        "error": {
+          "name": "APIError",
+          "data": {
+            "message": "Too Many Requests: Free model usage limit reached. Please try again later, or switch to a paid model or your own API key.",
+            "statusCode": 429,
+            "isRetryable": true,
+            "responseHeaders": {
+              "cache-control": "public, max-age=0, must-revalidate",
+              "content-type": "application/json",
+              "date": "Sat, 21 Nov 2026 09:15:30 GMT",
+              "referrer-policy": "no-referrer",
+              "server": "Vercel",
+              "strict-transport-security": "max-age=31536000; includeSubDomains",
+              "transfer-encoding": "chunked",
+              "x-content-type-options": "nosniff",
+              "x-matched-path": "/api/v1/[...path]",
+              "x-should-retry": "false",
+              "x-vercel-cache": "MISS",
+              "x-vercel-id": "fra1::fra1::hd94g-1795252529967-1f8b775fbbaa"
+            },
+            "responseBody": "{\"error\":\"Rate limit exceeded\",\"error_type\":\"rate_limit_exceeded\",\"message\":\"Free model usage limit reached. Please try again later, or switch to a paid model or your own API key.\"}",
+            "metadata": {
+              "url": "https://ai-gateway.kilo.ai/api/v1/chat/completions"
+            }
+          }
+        },
+        "id": "msg_1fd62726b001OHXYyBeA4fEs0K",
+        "sessionID": "ses_e029eec69ffenNHQfBb7bIZrsU"
+      },
+      "parts": []
+    }
+  ]
+}
