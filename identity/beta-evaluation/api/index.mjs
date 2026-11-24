@@ -1,4 +1,3 @@
-export const config = { runtime: 'edge' };
 import { readFile } from 'node:fs/promises';
 import { createProductionAuth, createProtectedPreviewAuth } from '../auth.mjs';
 import { createManagedHandler } from '../handler.mjs';
@@ -43,7 +42,18 @@ export default {
           return new Response(null, { status: 404, headers });
         }
       }
-      if (request.method === 'GET' && url.pathname === '/') return new Response(null, { status: 302, headers: { ...headers, location: `${service.origin}/sign-in${url.search}` } });
+      // Serve QR code for TOTP enrollment
+      if (request.method === 'GET' && url.pathname === '/assets/qr-code') {
+        const uri = url.searchParams.get('uri');
+        if (!uri) return new Response(null, { status: 400, headers });
+        try {
+          const QRCode = require('qrcode');
+          const dataUrl = await QRCode.toDataURL(uri, { width: 256, margin: 2, color: { dark: '#111827', light: '#ffffff' } });
+          return new Response(JSON.stringify({ dataUrl }), { headers: { ...headers, 'content-type': 'application/json' } });
+        } catch (e) {
+          return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { ...headers, 'content-type': 'application/json' } });
+        }
+      }
       if (request.method === 'GET' && ['/sign-in', '/mfa', '/consent', '/account', '/admin'].includes(url.pathname)) {
         if (url.pathname === '/admin') return new Response(await readFile(new URL('../web/admin.html', import.meta.url)), { headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } });
         return new Response(await readFile(new URL('../web/index.html', import.meta.url)), { headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } });
