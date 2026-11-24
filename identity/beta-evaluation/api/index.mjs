@@ -3,7 +3,7 @@ import { createProductionAuth, createProtectedPreviewAuth } from '../auth.mjs';
 import { createManagedHandler } from '../handler.mjs';
 
 let service;
-const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': 'default-src \'self\'; base-uri \'none\'; frame-ancestors \'none\'; form-action \'self\'; img-src \'self\' data: https://api.qrserver.com' };
+const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': 'default-src \'self\'; base-uri \'none\'; frame-ancestors \'none\'; form-action \'self\'; img-src \'self\' data: https://api.qrserver.com; connect-src \'self\'' };
 
 export default {
   async fetch(request) {
