@@ -47,8 +47,8 @@ export default {
         const uri = url.searchParams.get('uri');
         if (!uri) return new Response(null, { status: 400, headers });
         try {
-          const QRCode = require('qrcode');
-          const dataUrl = await QRCode.toDataURL(uri, { width: 256, margin: 2, color: { dark: '#111827', light: '#ffffff' } });
+          const QRCode = await import('qrcode');
+          const dataUrl = await QRCode.default.toDataURL(uri, { width: 256, margin: 2, color: { dark: '#111827', light: '#ffffff' } });
           return new Response(JSON.stringify({ dataUrl }), { headers: { ...headers, 'content-type': 'application/json' } });
         } catch (e) {
           return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { ...headers, 'content-type': 'application/json' } });
