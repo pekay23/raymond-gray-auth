@@ -938,7 +938,7 @@ if (path === '/sign-in') {
     try {
       const createTotpQrDataUrl = window.createTotpQrDataUrl || (async (uri) => null);
       try {
-        const qrResp = await fetch('/assets/qr-code?uri=' + encodeURIComponent(data.totpURI));
+        const qrResp = await fetch('/api/auth/managed/qr-code?uri=' + encodeURIComponent(data.totpURI));
         const qrData = await qrResp.json();
         if (qrData.dataUrl) { $('totp-qr').src = qrData.dataUrl; $('totp-qr').hidden = false; $('totp-qr-status').hidden = true; }
         else { $('totp-qr').hidden = true; $('totp-qr-status').hidden = false; }

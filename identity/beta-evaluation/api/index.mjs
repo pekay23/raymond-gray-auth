@@ -3,7 +3,7 @@ import { createProductionAuth, createProtectedPreviewAuth } from '../auth.mjs';
 import { createManagedHandler } from '../handler.mjs';
 
 let service;
-const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': 'default-src \'self\'; base-uri \'none\'; frame-ancestors \'none\'; form-action \'self\'' };
+const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': 'default-src \'self\'; base-uri \'none\'; frame-ancestors \'none\'; form-action \'self\'; img-src \'self\' https://api.qrserver.com' };
 
 export default {
   async fetch(request) {
@@ -43,7 +43,7 @@ export default {
         }
       }
       // Serve QR code for TOTP enrollment
-      if (request.method === 'GET' && url.pathname === '/assets/qr-code') {
+      if (request.method === 'GET' && url.pathname === '/api/auth/managed/qr-code') {
         const uri = url.searchParams.get('uri');
         if (!uri) return new Response(null, { status: 400, headers });
         try {
