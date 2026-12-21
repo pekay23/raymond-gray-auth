@@ -1,5 +1,5 @@
 # Railway Keycloak Deployment
-FROM quay.io/keycloak/keycloak:26.8.2 AS builder
+FROM quay.io/keycloak/keycloak:26.8.4 AS builder
 
 # Enable health and metrics
 ENV KC_HEALTH_ENABLED=true
@@ -10,7 +10,7 @@ ENV KC_DB=postgres
 RUN /opt/keycloak/bin/kc.sh build
 
 # Runtime stage
-FROM quay.io/keycloak/keycloak:26.8.2
+FROM quay.io/keycloak/keycloak:26.8.4
 
 COPY --from=builder /opt/keycloak/ /opt/keycloak/
 
