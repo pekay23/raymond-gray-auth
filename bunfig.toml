@@ -1,4 +1,5 @@
 [install]
+linker = "isolated"
 trustedDependencies = [
   "@electric-sql/pglite",
   "esbuild",
