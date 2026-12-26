@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [codex/auth-staging-review]
+    branches: [codex/auth-reconciled-review]
   workflow_dispatch:
 
 permissions:
@@ -45,6 +45,10 @@ jobs:
             identity/beta-evaluation/mfa-assurance.test.mjs \
             identity/beta-evaluation/account.test.mjs \
             identity/beta-evaluation/mfa.test.mjs \
+            identity/beta-evaluation/control-plane.test.mjs \
+            identity/beta-evaluation/postgres.test.mjs \
+            identity/beta-evaluation/migrations/000_better_auth_schema.sql \
+            identity/beta-evaluation/migrations/002_identity_control_plane.sql \
             identity/beta-evaluation/cloudflare-worker.mjs \
             identity/beta-evaluation/cloudflare-worker.test.mjs \
             identity/beta-evaluation/cloudflare-loopback-fixture.test.mjs \
@@ -70,14 +74,20 @@ jobs:
         run: |
           cd "$AUTH_REVIEW_ROOT/identity/beta-evaluation"
           node -e 'const fs=require("fs"); for (const n of ["better-auth","@better-auth/oauth-provider","@better-auth/passkey"]) if(JSON.parse(fs.readFileSync("node_modules/"+n+"/package.json")).version!=="1.8.0-beta.10") process.exit(1)'
-      - name: Run 15 isolated synthetic tests
+      - name: Run isolated synthetic Auth, account and realm tests
         run: |
           cd "$AUTH_REVIEW_ROOT/identity/beta-evaluation"
-          node --test --test-concurrency=1 mfa-assurance.test.mjs account.test.mjs cloudflare-worker.test.mjs mfa.test.mjs cloudflare-loopback-fixture.test.mjs
+          env -u RESEND_API_KEY -u EMAIL_FROM node --test --test-concurrency=1 mfa-assurance.test.mjs account.test.mjs cloudflare-worker.test.mjs mfa.test.mjs cloudflare-loopback-fixture.test.mjs control-plane.test.mjs postgres.test.mjs
       - name: Rebuild locked browser clients
         run: cd "$AUTH_REVIEW_ROOT" && node identity/beta-evaluation/scripts/build-passkey-client.mjs
       - name: Build staging assets
         run: cd "$AUTH_REVIEW_ROOT" && node identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
+      - name: Require built brand assets
+        run: |
+          cd "$AUTH_REVIEW_ROOT"
+          for asset in favicon-32x32.png apple-touch-icon.png raymond-gray-logo.webp; do
+            test -s "identity/beta-evaluation/.cloudflare-stage-assets/assets/$asset"
+          done
       - name: Wrangler staging dry run
         env:
           WRANGLER_SEND_METRICS: "false"
