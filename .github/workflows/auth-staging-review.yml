@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [codex/auth-stage-audit-review]
+    branches: [codex/auth-preview-fixture-review]
   workflow_dispatch:
 
 permissions:
@@ -53,6 +53,8 @@ jobs:
             identity/beta-evaluation/migrations/000_better_auth_schema.sql \
             identity/beta-evaluation/migrations/002_identity_control_plane.sql \
             identity/beta-evaluation/cloudflare-worker.mjs \
+            identity/beta-evaluation/cloudflare-preview-fixture-worker.mjs \
+            identity/beta-evaluation/cloudflare-preview-fixture-worker.test.mjs \
             identity/beta-evaluation/cloudflare-worker.test.mjs \
             identity/beta-evaluation/cloudflare-loopback-fixture.test.mjs \
             identity/beta-evaluation/public/assets \
@@ -67,6 +69,7 @@ jobs:
           cd "$AUTH_REVIEW_ROOT"
           test -f "$WRANGLER_CONFIG"
           test "$(jq -r .name "$WRANGLER_CONFIG")" = "raymond-gray-auth-staging"
+          test "$(jq -r .main "$WRANGLER_CONFIG")" = "identity/beta-evaluation/cloudflare-preview-fixture-worker.mjs"
           test "$(jq -r .vars.RG_AUTH_MODE "$WRANGLER_CONFIG")" = "preview"
           test "$(jq -r .vars.AUTH_CLOUDFLARE_PREVIEW_ORIGIN "$WRANGLER_CONFIG")" = "$STAGING_ORIGIN"
           test "$(jq -r .vars.AUTH_CLOUDFLARE_FIXTURE_SCHEMA "$WRANGLER_CONFIG")" = "cloudflare_migration_fixture"
@@ -80,7 +83,7 @@ jobs:
       - name: Run isolated synthetic Auth, account and realm tests
         run: |
           cd "$AUTH_REVIEW_ROOT/identity/beta-evaluation"
-          env -u RESEND_API_KEY -u EMAIL_FROM node --test --test-concurrency=1 mfa-assurance.test.mjs account.test.mjs cloudflare-worker.test.mjs mfa.test.mjs cloudflare-loopback-fixture.test.mjs control-plane.test.mjs postgres.test.mjs mfa-oidc-assurance.test.mjs
+          env -u RESEND_API_KEY -u EMAIL_FROM node --test --test-concurrency=1 mfa-assurance.test.mjs account.test.mjs cloudflare-worker.test.mjs cloudflare-preview-fixture-worker.test.mjs mfa.test.mjs cloudflare-loopback-fixture.test.mjs control-plane.test.mjs postgres.test.mjs mfa-oidc-assurance.test.mjs
       - name: Rebuild locked browser clients
         run: cd "$AUTH_REVIEW_ROOT" && node identity/beta-evaluation/scripts/build-passkey-client.mjs
       - name: Build staging assets

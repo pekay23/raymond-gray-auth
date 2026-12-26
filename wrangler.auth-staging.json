@@ -1,7 +1,7 @@
 {
   "name": "raymond-gray-auth-staging",
   "account_id": "b92155512e8604bae644ef0e55f94749",
-  "main": "identity/beta-evaluation/cloudflare-worker.mjs",
+  "main": "identity/beta-evaluation/cloudflare-preview-fixture-worker.mjs",
   "compatibility_date": "2026-12-23",
   "workers_dev": true,
   "preview_urls": false,
