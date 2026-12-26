@@ -190,6 +190,7 @@ if (path === '/sign-in') {
     const capabilities = await capabilitiesResponse.json();
     const hasPassword = accounts.some(account => account.providerId === 'credential');
     $('account-status').textContent = `Signed in as ${current.user.email}.`;
+    $('sign-out').addEventListener('click', async () => { $('sign-out').disabled = true; try { await call('/api/auth/sign-out', {}); location.assign('/sign-in'); } catch (error) { showError(error.message); $('sign-out').disabled = false; } });
     $('sign-out').hidden = false;
     const verifiedAt = Date.parse(current.session?.twoFactorVerifiedAt || '');
     const mfaFresh = current.user.twoFactorEnabled === true && current.session?.twoFactorVerified === true && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() + 30_000 && verifiedAt > Date.now() - 10 * 60_000;
@@ -276,7 +277,6 @@ if (path === '/sign-in') {
         if (result.url) location.assign(result.url); else throw new Error('The provider did not start the linking flow.');
       } catch (error) { showError(error.message); $('link-google').disabled = false; }
     });
-    $('sign-out').addEventListener('click', async () => { $('sign-out').disabled = true; try { await call('/api/auth/sign-out', {}); location.assign('/sign-in'); } catch (error) { showError(error.message); $('sign-out').disabled = false; } });
     if (new URLSearchParams(location.search).has('link_error')) showError('The provider could not link that account. No automatic account merge was performed.');
   })().catch(error => { $('account-status').textContent = 'Your account could not be loaded.'; showError(error.message); });
 } else { $('heading').textContent = 'Page not found'; $('intro').textContent = 'Return to the application and try again.'; }

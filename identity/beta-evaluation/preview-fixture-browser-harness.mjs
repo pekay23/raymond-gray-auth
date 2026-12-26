@@ -129,14 +129,40 @@ try {
     await page.setViewportSize(viewport);await page.locator('[data-tab-target=realms]').click();
     const ok=await page.evaluate(()=>document.querySelector('.sidebar-brand img').naturalWidth>0&&document.querySelector('[data-tab-target=realms]').classList.contains('active')&&document.documentElement.scrollWidth<=innerWidth);assert.ok(ok);
   }
-  await page.getByRole('link',{name:'Account security'}).click();await page.waitForURL(url=>url.pathname==='/account'&&url.searchParams.get('returnTo')==='/account');
+  phase='sign-out UI race under delayed actual passkey list';
+  let releaseList, pendingList=false, signoutPosts=0;
+  const listGate=new Promise(resolve=>{releaseList=resolve;});
+  page.on('request',r=>{if(new URL(r.url()).pathname==='/api/auth/sign-out'&&r.method()==='POST')signoutPosts++;});
+  await context.route(local+'/api/auth/passkey/list-user-passkeys',async route=>{
+    pendingList=true;
+    await listGate;
+    await route.continue().catch(()=>{});
+  });
+  await page.getByRole('link',{name:'Account security'}).click();
+  await page.waitForURL(url=>url.pathname==='/account'&&url.searchParams.get('returnTo')==='/account');
+  await page.locator('#sign-out').waitFor({state:'visible',timeout:15000});
+  for(let i=0;i<100&&!pendingList;i++) await new Promise(resolve=>setTimeout(resolve,50));
+  assert.equal(pendingList,true);
+  await page.locator('#sign-out').click();
+  await page.waitForURL(url=>url.pathname==='/sign-in',{timeout:15000});
+  assert.equal(signoutPosts,1);
+  console.log('Sign-out works while passkey list pending: exactly one actual sign-out POST and navigation to sign-in.');
+  releaseList();
+  await context.unroute(local+'/api/auth/passkey/list-user-passkeys');
+
   phase='passkey challenge and fresh MFA';
-  await page.locator('#sign-out').click();await page.waitForURL(url=>url.pathname==='/sign-in');assert.equal(await session(),null);
+  phase='sign-out session cleared';
+  await page.waitForURL(url=>url.pathname==='/sign-in',{timeout:15000});assert.equal(await session(),null);
+  console.log('Actual sign-out session cleared.');
+  phase='passkey sign-in button and challenge';
   await page.goto(`${local}/sign-in?returnTo=%2Faccount`);await page.locator('#passkey-sign-in').waitFor({state:'visible',timeout:15000});await page.locator('#passkey-sign-in').click();
+  phase='passkey factor challenge visible';
   await page.locator('#code').waitFor({state:'visible',timeout:15000});assert.notEqual((await session())?.session?.twoFactorVerified,true);assert.equal(await admin(),403);
+  phase='wrong MFA denied';
   const current=await otp();await page.locator('#code').fill(current==='000000'?'111111':'000000');
   const [invalid]=await Promise.all([page.waitForResponse(r=>['/api/auth/managed/step-up','/api/auth/two-factor/verify-totp'].includes(new URL(r.url()).pathname)),page.locator('#verify button[type=submit]').click()]);assert.ok(invalid.status()>=400);assert.equal(await admin(),403);
   await new Promise(resolve=>setTimeout(resolve,Math.max(1000,31000-Date.now()%30000)));
+  phase='valid fresh MFA accepted';
   await page.locator('#code').fill(await otp());const [valid]=await Promise.all([page.waitForResponse(r=>['/api/auth/managed/step-up','/api/auth/two-factor/verify-totp'].includes(new URL(r.url()).pathname)),page.locator('#verify button[type=submit]').click()]);assert.ok(valid.ok());await page.waitForURL(url=>['/account','/admin'].includes(url.pathname));assert.equal((await session()).session.twoFactorVerified,true);assert.equal(await admin(),200);
   assert.equal(externalRequests,0);assert.equal(errors.length,0);console.log('Actual resident passkey, additional MFA, identity audit and responsive portal passed');
   await cdp.send('WebAuthn.removeVirtualAuthenticator',{authenticatorId});await context.close();await browser.close();browser=null;

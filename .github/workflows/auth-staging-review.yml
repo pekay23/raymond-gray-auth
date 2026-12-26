@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [codex/auth-preview-fixture-review]
+    branches: [codex/auth-preview-fixture-review, codex/auth-stage-signout-race-review]
   workflow_dispatch:
 
 permissions:
