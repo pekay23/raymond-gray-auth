@@ -1004,7 +1004,7 @@ if (path === '/sign-in') {
       const signIn = document.createElement('a'); signIn.href = '/sign-in'; signIn.textContent = 'Sign in'; $('account-list').append(signIn);
       return;
     }
-    if (!new URLSearchParams(location.search).has('returnTo')) {
+    if (!returnToAccount) {
       const adminAccess = await fetch('/api/auth/managed/admin/overview', { credentials: 'same-origin', cache: 'no-store' });
       if (adminAccess.ok) { location.replace('/admin'); return; }
     }
