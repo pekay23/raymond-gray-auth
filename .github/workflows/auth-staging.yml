@@ -1,4 +1,4 @@
-name: Auth approved finite staging inactive upload
+name: Auth approved finite staging hosted test
 on:
   workflow_dispatch:
 permissions:
@@ -7,10 +7,10 @@ concurrency:
   group: auth-staging-deployment
   cancel-in-progress: false
 jobs:
-  inactive-upload:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'pekay23/raymond-gray-auth' && github.ref == 'refs/heads/codex/auth-finite-stage-inactive-upload'
+  hosted-test:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'pekay23/raymond-gray-auth' && github.ref == 'refs/heads/codex/auth-finite-stage-hosted-test'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 32
     env:
       EXPECTED_SOURCE: 3623cf5fc83ff258d5e896facf15a7f6fb0ccf38
       WRANGLER_SEND_METRICS: 'false'
@@ -21,7 +21,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3623cf5fc83ff258d5e896facf15a7f6fb0ccf38
+          ref: ${{ github.sha }}
+          fetch-depth: 10
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
@@ -30,7 +31,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "$EXPECTED_SOURCE"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          git merge-base --is-ancestor "$EXPECTED_SOURCE" "$GITHUB_SHA"
+          test "$(git diff --name-only "$EXPECTED_SOURCE" "$GITHUB_SHA" | LC_ALL=C sort | paste -sd ',' -)" = ".github/workflows/auth-staging.yml,identity/beta-evaluation/hosted-finite-fixture-browser.mjs,identity/beta-evaluation/hosted-finite-fixture-runner.mjs"
+          git show d367f38c53ba8aebb26fe1096230573f151a9bdd:wrangler.auth-staging.json > "$RUNNER_TEMP/wrangler.auth-staging-core.json"
+          bun install --frozen-lockfile --ignore-scripts
+          node node_modules/playwright/cli.js install --with-deps chromium
           root="$RUNNER_TEMP/auth-stage-pinned"
           mkdir -p "$root"
           git archive "$EXPECTED_SOURCE" wrangler.auth-staging.json \
@@ -42,6 +48,8 @@ jobs:
             identity/beta-evaluation/public/assets identity/beta-evaluation/web \
             identity/beta-evaluation/scripts/build-passkey-client.mjs \
             identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs | tar -xf - -C "$root"
+          cp identity/beta-evaluation/hosted-finite-fixture-{browser,runner}.mjs "$root/identity/beta-evaluation/"
+          cp "$RUNNER_TEMP/wrangler.auth-staging-core.json" "$root/wrangler.auth-staging-core.json"
           cd "$root"
           test "$(sha256sum wrangler.auth-staging.json | cut -d' ' -f1)" = 089f44ae1dac96189061f9291677e071d8c2a7ce51d0f832504aa9f3bd36d2ea
           jq -e --arg account "$EXPECTED_ACCOUNT" --arg worker "$EXPECTED_STAGE" --arg origin "$EXPECTED_ORIGIN" '.account_id==$account and .name==$worker and .main=="identity/beta-evaluation/cloudflare-preview-fixture-worker.mjs" and .vars.RG_AUTH_MODE=="preview" and .vars.AUTH_CLOUDFLARE_PREVIEW_ORIGIN==$origin and .vars.AUTH_CLOUDFLARE_FIXTURE_SCHEMA=="cloudflare_migration_fixture" and .workers_dev==true and .preview_urls==false and (.routes|not)' wrangler.auth-staging.json >/dev/null
@@ -56,22 +64,19 @@ jobs:
           bunx wrangler@4.176.2 deploy --config wrangler.auth-staging.json --dry-run --outdir "$root/bundle"
           test "$(sha256sum bundle/cloudflare-preview-fixture-worker.js|cut -d' ' -f1)" = e3e8d01b01eab304a66c9e57e839b9255af34077653960784dc94656d5a43c9e
           echo 'Pinned config, assets and Worker bundle matched.'
-      - name: Confirm exact old active stage and upload inactive version only
+
+          test "$(sha256sum wrangler.auth-staging-core.json|cut -d' ' -f1)" = 6d2ebfbff8fe439ea8477601ae4a767931ce4f454e60ecb7a8567f52e25d2387
+          bunx wrangler@4.176.2 deploy --config wrangler.auth-staging-core.json --dry-run --outdir "$root/core-bundle"
+          test "$(sha256sum core-bundle/cloudflare-worker.js|cut -d' ' -f1)" = cda157c715e7c590b59ae78831685f76c3e461808f0a9e93323df671c632ac8a
+          ln -s "$GITHUB_WORKSPACE/node_modules/playwright" "$root/identity/beta-evaluation/node_modules/playwright"
+          node --check identity/beta-evaluation/hosted-finite-fixture-browser.mjs
+          node --check identity/beta-evaluation/hosted-finite-fixture-runner.mjs
+      - name: Finite hosted acceptance, retirement and protected core or rollback
         shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          test -n "$CLOUDFLARE_API_TOKEN"
-          test "$CLOUDFLARE_ACCOUNT_ID" = "$EXPECTED_ACCOUNT"
           cd "$RUNNER_TEMP/auth-stage-pinned"
-          check_active() {
-            node --input-type=module -e 'const e=process.env;const url=`https://api.cloudflare.com/client/v4/accounts/${e.EXPECTED_ACCOUNT}/workers/scripts/${e.EXPECTED_STAGE}/deployments`; const r=await fetch(url,{headers:{Authorization:`Bearer ${e.CLOUDFLARE_API_TOKEN}`},redirect:"error",signal:AbortSignal.timeout(30000)}); if(!r.ok)process.exit(1);const j=await r.json();const v=j.result?.deployments?.[0]?.versions;if(!j.success||v?.length!==1||v[0].version_id!==e.EXPECTED_ACTIVE||v[0].percentage!==100)process.exit(1)'
-          }
-          check_active
-          test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$EXPECTED_ORIGIN/sign-in")" = 404
-          bunx wrangler@4.176.2 versions upload --config wrangler.auth-staging.json --keep-vars --tag auth-finite-review-3623cf5
-          check_active
-          test "$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' "$EXPECTED_ORIGIN/sign-in")" = 404
-          echo 'Inactive upload only; original stage still 100%. No test credentials created.'
+          node identity/beta-evaluation/hosted-finite-fixture-runner.mjs
