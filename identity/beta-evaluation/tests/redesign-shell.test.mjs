@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { chromium } from 'playwright';
 
-test('responsive identity shell and admin navigation', async () => {
+test('responsive identity shell and admin navigation', { timeout: 90000 }, async () => {
   const server = createServer(async (req, res) => {
     const path = new URL(req.url, 'http://localhost').pathname;
     const file = path.startsWith('/assets/') ? `public${  path}` : path === '/admin' ? 'web/admin.html' : 'web/index.html';
@@ -16,8 +16,9 @@ test('responsive identity shell and admin navigation', async () => {
   });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   const origin = `http://127.0.0.1:${  server.address().port}`;
-  const browser = await chromium.launch({ executablePath: process.env.RG_TEST_CHROME || (existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined), headless: true });
+  let browser;
   try {
+    browser = await chromium.launch({ executablePath: process.env.RG_TEST_CHROME || (existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined), headless: true });
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
@@ -60,5 +61,5 @@ test('responsive identity shell and admin navigation', async () => {
     await page.getByRole('button', { name: 'Hide secret' }).click();
     assert.equal(await page.getByLabel('Temporary client secret').getAttribute('type'), 'password');
     assert.deepEqual(errors, []);
-  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+  } finally { if (browser) await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });

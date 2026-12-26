@@ -60,8 +60,16 @@ jobs:
           format: 'sarif'
           output: 'trivy-results.sarif'
 
+      - name: Preserve Trivy results
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-results
+          path: trivy-results.sarif
+          if-no-files-found: error
+
       - name: Upload Trivy results to GitHub Security
-        uses: github/codeql-action/upload-sarif@v3
+        if: vars.ENABLE_GITHUB_CODE_SCANNING == 'true'
+        uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: 'trivy-results.sarif'
 
