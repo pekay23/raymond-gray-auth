@@ -133,7 +133,7 @@ try {
   let releaseList, pendingList=false, signoutPosts=0;
   const listGate=new Promise(resolve=>{releaseList=resolve;});
   page.on('request',r=>{if(new URL(r.url()).pathname==='/api/auth/sign-out'&&r.method()==='POST')signoutPosts++;});
-  await context.route(local+'/api/auth/passkey/list-user-passkeys',async route=>{
+  await context.route(`${local}/api/auth/passkey/list-user-passkeys`,async route=>{
     pendingList=true;
     await listGate;
     await route.continue().catch(()=>{});
@@ -148,7 +148,7 @@ try {
   assert.equal(signoutPosts,1);
   console.log('Sign-out works while passkey list pending: exactly one actual sign-out POST and navigation to sign-in.');
   releaseList();
-  await context.unroute(local+'/api/auth/passkey/list-user-passkeys');
+  await context.unroute(`${local}/api/auth/passkey/list-user-passkeys`);
 
   phase='passkey challenge and fresh MFA';
   phase='sign-out session cleared';

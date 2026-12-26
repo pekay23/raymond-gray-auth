@@ -139,10 +139,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          IS_PRIVATE: ${{ github.event.repository.private }}
         run: |
           if [ "$SAME_REPO" != "true" ]; then
             echo "Code scanning upload is not available to fork PR tokens; SARIF retained as artifact."
             echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          elif [ "$IS_PRIVATE" = "false" ]; then
+            # Public repos support SARIF upload. Listing alerts before first analysis can return HTTP 404.
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
           elif gh api --silent "repos/$GITHUB_REPOSITORY/code-scanning/alerts?per_page=1" 2> "$RUNNER_TEMP/sarif-access-error"; then
             echo 'enabled=true' >> "$GITHUB_OUTPUT"
           elif grep -qi 'Code scanning is not enabled for this repository' "$RUNNER_TEMP/sarif-access-error"; then
