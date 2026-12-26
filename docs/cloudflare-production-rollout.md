@@ -6,9 +6,11 @@ Deploy the checked main commit to the existing `raymond-gray-auth` Worker using 
 
 ## Review and approval
 
-Before enabling deployment, the service owner must review this plan and configure the GitHub `auth-production` environment with required reviewers. Restrict deployments to `main`. Set the environment variable `AUTH_PRODUCTION_DEPLOY_ENABLED` to `true` only after that review. Configure the environment's existing Cloudflare account ID variable and a narrowly scoped Cloudflare API token secret through the approved secret store.
+Before enabling deployment, the service owner must review this plan and record approval in the change review. Restrict deployments to `main` where supported. Set the environment variable `AUTH_PRODUCTION_DEPLOY_ENABLED` to `true` only after that review. Configure the Cloudflare account ID variable and a narrowly scoped Cloudflare API token secret through the approved secret store.
 
-The workflow fails closed when the approval variable or configuration is missing. GitHub environment protection must be configured by an authorized administrator. The repository cannot enforce reviewer configuration by itself.
+Required environment reviewers for private repositories require GitHub Enterprise. On plans without this feature, the approval flag is an administrative release control. Protect changes to the workflow and rollout plan through repository access and pull-request review where available. The flag authorizes subsequent successful main builds until it is disabled. It does not provide per-deployment approval.
+
+The workflow fails closed when the approval variable or configuration is missing. Review and flag changes must be performed by an authorized administrator.
 
 ## Gates
 
