@@ -7,6 +7,7 @@ on:
 permissions:
   contents: read
   security-events: write
+  deployments: read
 
 concurrency:
   group: auth-cloudflare-production
@@ -43,6 +44,13 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: '1.4.5'
+      - name: Require protected production environment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/auth-production" --jq '[.protection_rules[] | select(.type == "required_reviewers")] | length')
+          test "$reviewers" -gt 0 || { echo "Required production reviewers are not configured." >&2; exit 1; }
+
       - name: Check reviewed deployment configuration
         env:
           DEPLOY_ENABLED: ${{ vars.AUTH_PRODUCTION_DEPLOY_ENABLED }}
