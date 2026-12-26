@@ -55,3 +55,15 @@ identity/beta-evaluation/.local-data/
 .dev.vars
 .dev.vars.*
 .DS_Store
+
+# Generated deployment staging copies
+identity/beta-evaluation/.preview-upload-account/
+
+# Local diagnostic scripts
+/check-*.cjs
+/inline-totp.cjs
+/reset-mfa.cjs
+/test-parse.cjs
+
+# Private local session archives
+/kilo-sessions/

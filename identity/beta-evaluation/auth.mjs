@@ -53,7 +53,7 @@ function createPreviewAuthForOrigin(env, origin, { clientPrivileges, cloudflareF
 
 export function createPreviewAdminClientPrivileges(pool) {
   return async ({ action, user }) => {
-    if (action !== 'create' || user?.emailVerified !== true || !user.id) return false;
+    if (!['create', 'update', 'rotate'].includes(action) || user?.emailVerified !== true || !user.id) return false;
     try {
       const result = await pool.query('select 1 from "managedIdentityAdmin" where "userId"=$1', [user.id]);
       return result.rowCount > 0;
@@ -65,14 +65,14 @@ export function createPreviewAdminClientPrivileges(pool) {
 
 // Production is pinned to the existing Vercel project and a dedicated, empty Neon database.
 // The launch database name deliberately differs from the existing live auth database.
-export function createProductionAuth(env = process.env, { clientPrivileges, requireTotp = true, enablePasskeys = true } = {}) {
+export function createProductionAuth(env = process.env, { clientPrivileges, enablePasskeys = true } = {}) {
   const origin = env.AUTH_PUBLIC_URL;
   const productionOrigins = new Set(['https://auth.raymond-gray.org', 'https://raymond-gray-auth.vercel.app']);
   if (env.VERCEL_ENV !== 'production' || env.VERCEL_PROJECT_ID !== env.AUTH_PRODUCTION_PROJECT_ID || !productionOrigins.has(origin)) throw new Error('Production identity configuration required.');
-  return createProductionAuthForOrigin(env, origin, { clientPrivileges, requireTotp, enablePasskeys });
+  return createProductionAuthForOrigin(env, origin, { clientPrivileges, enablePasskeys });
 }
 
-function createProductionAuthForOrigin(env, origin, { clientPrivileges, requireTotp = true, enablePasskeys = true } = {}) {
+function createProductionAuthForOrigin(env, origin, { clientPrivileges, enablePasskeys = true } = {}) {
   if (!env.AUTH_SECRET || env.AUTH_SECRET.length < 48 || !env.AUTH_DIGEST_KEY || env.AUTH_DIGEST_KEY.length < 48) throw new Error('Production identity secrets are required.');
   const database = new URL(env.AUTH_DATABASE_URL || '');
   if (database.protocol !== 'postgresql:' || database.hostname !== 'ep-dry-feather-bdqi9rwi-pooler.c-8.us-east-2.aws.neon.tech' || database.pathname !== '/raymond_gray_auth_managed' || database.searchParams.get('sslmode') !== 'require') throw new Error('Only the dedicated managed identity database is permitted.');
@@ -88,7 +88,7 @@ function createProductionAuthForOrigin(env, origin, { clientPrivileges, requireT
   const socialProviders = googleClientId ? { google: { clientId: googleClientId, clientSecret: googleClientSecret, disableSignUp: !ownerBootstrap } } : {};
   const invitationHooks = ownerBootstrap ? createInvitationSignupHooks({ pool, ownerBootstrapEmail }) : {};
   const availablePasskeys = enablePasskeys && origin === 'https://auth.raymond-gray.org';
-  const allowClientCreation = clientPrivileges ?? (async ({ action, user }) => action === 'create' && Boolean(clientAdminEmail) && user?.emailVerified === true && user.email?.toLowerCase() === clientAdminEmail);
+  const allowClientCreation = clientPrivileges ?? (async ({ action, user }) => ['create', 'update', 'rotate'].includes(action) && Boolean(clientAdminEmail) && user?.emailVerified === true && user.email?.toLowerCase() === clientAdminEmail);
   return { ...createWithPool({ origin }, pool, { clientPrivileges: allowClientCreation, includeOAuth: true, includePasskey: availablePasskeys, requireMfa: true, secret: env.AUTH_SECRET, socialProviders, ownerBootstrapHooks: invitationHooks, additionalPlugins: [createSessionRevocationPlugin({ ownerEmail: clientAdminEmail })] }), origin, digestKey: env.AUTH_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys };
 }
 

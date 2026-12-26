@@ -1,1 +1,7 @@
 .vercel
+
+# Built from web/client by scripts/build-ui.mjs
+/public/assets/admin.js
+/public/assets/sign-in.js
+/public/assets/portal.js
+/public/assets/auth-shell.css

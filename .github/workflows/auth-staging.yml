@@ -1,6 +1,7 @@
 name: Auth staging gate
 
 on:
+  workflow_call:
   pull_request:
     branches: [main]
   push:
@@ -45,7 +46,7 @@ jobs:
       - name: Run Cloudflare worker synthetic tests
         run: bun test identity/beta-evaluation/cloudflare-worker.test.mjs
       - name: Run core tests
-        run: bun run test
+        run: bun run test:unit
       - name: Build staging assets
         run: bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
       - name: Wrangler staging dry run

@@ -1,0 +1,64 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { chromium } from 'playwright';
+
+test('responsive identity shell and admin navigation', async () => {
+  const server = createServer(async (req, res) => {
+    const path = new URL(req.url, 'http://localhost').pathname;
+    const file = path.startsWith('/assets/') ? `public${  path}` : path === '/admin' ? 'web/admin.html' : 'web/index.html';
+    try {
+      res.setHeader('content-type', file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : file.endsWith('.webp') ? 'image/webp' : 'text/html');
+      res.end(await readFile(new URL(`../${  file}`, import.meta.url)));
+    } catch { res.writeHead(404).end(); }
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const origin = `http://127.0.0.1:${  server.address().port}`;
+  const browser = await chromium.launch({ executablePath: process.env.RG_TEST_CHROME || (existsSync('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome') ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' : undefined), headless: true });
+  try {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    const errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await page.route('**/api/auth/**', async route => {
+      const path = new URL(route.request().url()).pathname;
+      const data = path.endsWith('/get-session') ? { user: { email: 'owner@example.test', twoFactorEnabled: true }, session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date().toISOString() } }
+        : path.endsWith('/list-accounts') ? [{ providerId: 'google', id: 'synthetic' }]
+          : path.endsWith('/capabilities') ? { providers: ['google'], passkeys: false }
+            : path.endsWith('/clients') ? { clients: [{ clientId: 'synthetic-client', name: 'Synthetic app', applicationType: 'web', hasSecret: true, realmName: 'Synthetic', redirectUris: ['https://example.test/callback'], postLogoutRedirectUris: [] }] }
+              : path.endsWith('/clients/rotate') ? { clientSecret: 'synthetic-new-secret' }
+                : { realms: [], users: [], invitations: [], clients: [] };
+      await route.fulfill({ json: data });
+    });
+    await page.goto(`${origin  }/sign-in`);
+    await page.getByRole('button', { name: 'Continue with Google' }).waitFor();
+    await page.getByRole('button', { name: 'Show', exact: true }).click();
+    assert.equal(await page.locator('#password').getAttribute('type'), 'text');
+    await page.goto(`${origin  }/account`);
+    await page.getByRole('heading', { name: 'Overview' }).waitFor();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.getByRole('link', { name: 'Sign-in methods', exact: true }).click();
+    await page.getByRole('heading', { name: 'Sign-in methods' }).waitFor();
+    await page.goto(`${origin  }/admin`);
+    await page.getByRole('heading', { name: 'Dashboard', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Menu' }).click();
+    await page.locator('#rail').getByRole('link', { name: 'Accounts', exact: true }).click();
+    await page.getByRole('heading', { name: 'Accounts', exact: true }).waitFor();
+    await page.getByRole('link', { name: 'Invite account' }).click();
+    await page.getByRole('heading', { name: 'Invite new account' }).waitFor();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('link', { name: 'Applications', exact: true }).click();
+    await page.getByRole('heading', { name: 'Applications', exact: true }).waitFor();
+    await page.getByRole('link', { name: 'Synthetic app' }).click();
+    await page.getByRole('heading', { name: 'Edit application' }).waitFor();
+    assert.equal(await page.locator('#edit-name').inputValue(), 'Synthetic app');
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Rotate secret' }).click();
+    await page.getByRole('button', { name: 'Show secret' }).click();
+    assert.equal(await page.getByLabel('Temporary client secret').getAttribute('type'), 'text');
+    await page.getByRole('button', { name: 'Hide secret' }).click();
+    assert.equal(await page.getByLabel('Temporary client secret').getAttribute('type'), 'password');
+    assert.deepEqual(errors, []);
+  } finally { await browser.close(); await new Promise(resolve => server.close(resolve)); }
+});

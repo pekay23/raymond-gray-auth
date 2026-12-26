@@ -1,3 +1,5 @@
+import { sharedAssets } from './asset-manifest.mjs';
+import './scripts/build-ui.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
@@ -33,50 +35,21 @@ if (seedFresh) await service.pool.query('insert into "managedRealm" (id,slug,nam
 if (seedFresh) await service.pool.query('insert into "managedRealmClient" ("realmId","clientId","createdBy") values ($1,$2,$3)', ['synthetic-vmms-realm', 'synthetic-browser-client', user.id]);
 if (seedFresh) await service.pool.query('insert into "managedRealmMembership" ("realmId","userId","createdBy") values ($1,$2,$3)', ['synthetic-vmms-realm', user.id, user.id]);
 const handler = createEvaluationHandler({ auth: service.auth, pool: service.pool, origin, digestKey: 'synthetic-local-evaluation-key-only', ownerEmail: user.email, availablePasskeys: service.availablePasskeys });
-const assets = new Map([
-  ['/assets/auth-shell.css', ['public/assets/auth-shell.css', 'text/css; charset=utf-8']],
-  ['/assets/sign-in.css', ['public/assets/sign-in.css', 'text/css; charset=utf-8']],
-  ['/assets/sign-in.js', ['public/assets/sign-in.js', 'text/javascript; charset=utf-8']],
-  ['/assets/admin.js', ['public/assets/admin.js', 'text/javascript; charset=utf-8']],
-  ['/assets/passkey-client.mjs', ['public/assets/passkey-client.mjs', 'text/javascript; charset=utf-8']],
-  ['/assets/logo.webp', ['public/assets/logo.webp', 'image/webp']],
-  ['/assets/workshop.webp', ['public/assets/workshop.webp', 'image/webp']],
+const assets = new Map([...sharedAssets,
   ['/favicon-16x16.png', ['../../public/favicon-16x16.png', 'image/png']],
   ['/favicon-32x32.png', ['../../public/favicon-32x32.png', 'image/png']],
   ['/apple-touch-icon.png', ['../../public/apple-touch-icon.png', 'image/png']],
-  ['/assets/rg-logo.svg', ['../../public/RaymondGray.svg', 'image/svg+xml']],
-  ['/assets/raymond-gray-logo.webp', ['../../public/raymond-gray-logo.webp', 'image/webp']],
-  ['/assets/local-login.js', ['public/local-login.js', 'text/javascript; charset=utf-8']],
-  ['/assets/local-account.js', ['public/local-account.js', 'text/javascript; charset=utf-8']],
-  ['/assets/local-mfa.js', ['public/local-mfa.js', 'text/javascript; charset=utf-8']],
 ]);
 // The synthetic page intentionally uses inline bootstrap code; keep this exception
 // loopback-only and separate from the production CSP, which uses external assets.
-const send = (response, status, body, type) => { response.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'", 'referrer-policy': 'no-referrer' }); response.end(body); };
+const send = (response, status, body, type) => { response.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': 'default-src \'self\'; script-src \'self\' \'unsafe-inline\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; base-uri \'none\'; frame-ancestors \'none\'; form-action \'self\'', 'referrer-policy': 'no-referrer' }); response.end(body); };
 const server = createServer(async (request, response) => {
   try {
     if (request.headers.host !== 'localhost:4300' && request.headers.host !== '127.0.0.1:4300') return send(response, 400, 'Bad request', 'text/plain');
     const url = new URL(request.url, origin);
     if (request.method === 'GET' && url.pathname === '/') { response.writeHead(302, { location: `${origin}/sign-in` }); return response.end(); }
-    if (request.method === 'GET' && url.pathname === '/admin') {
-      let page = await readFile(new URL('./web/admin.html', import.meta.url), 'utf8');
-      page = page.replace(/\s*<script>console\.log\('ADMIN JS LOADED'\);[\s\S]*?<\/script>/, '').replace('</body>', '<script src="/assets/admin.js"></script><script>document.querySelectorAll("[data-tab-target]").forEach(button=>button.addEventListener("click",()=>window.switchTab?.(button.dataset.tabTarget)));</script></body>');
-      return send(response, 200, page, 'text/html; charset=utf-8');
-    }
-    if (request.method === 'GET' && ['/sign-in', '/mfa', '/consent', '/account'].includes(url.pathname)) {
-      let page = await readFile(new URL('./web/index.html', import.meta.url), 'utf8');
-      // Inline classic scripts ignore `defer`; run the existing UI bootstrap
-      // after its DOM nodes exist, without changing its authentication checks.
-      const canonicalBootstrap = /\s*<script>const \$ = id => document\.getElementById\(id\);[\s\S]*?<\/script>/;
-      if (url.pathname !== '/sign-in') {
-        const bootstrap = page.match(canonicalBootstrap)?.[0];
-        if (bootstrap) page = page.replace(canonicalBootstrap, '').replace('</body>', `${bootstrap}</body>`);
-      }
-      // Keep the synthetic sign-in usable even when a browser has stale script/CSP state.
-      if (url.pathname === '/sign-in') page = page.replace(/\s*<script(?: defer)?>const \$ = id => document\.getElementById\(id\);[\s\S]*?<\/script>/, '').replace('<form id="login" hidden>', '<form id="login" method="post" action="/local-sign-in">').replace('</body>', '<script src="/assets/local-login.js?v=6"></script></body>');
-      if (url.pathname === '/account') page = page.replace('</body>', '<script src="/assets/local-account.js"></script></body>');
-      return send(response, 200, page, 'text/html; charset=utf-8');
-    }
+    if (request.method === 'GET' && url.pathname === '/admin') return send(response, 200, await readFile(new URL('./web/admin.html', import.meta.url)), 'text/html; charset=utf-8');
+    if (request.method === 'GET' && ['/sign-in', '/mfa', '/consent', '/account'].includes(url.pathname)) return send(response, 200, await readFile(new URL('./web/index.html', import.meta.url)), 'text/html; charset=utf-8');
     if (request.method === 'GET' && assets.has(url.pathname)) {
       const [path, type] = assets.get(url.pathname);
       return send(response, 200, await readFile(new URL(path, import.meta.url)), type);
@@ -106,6 +79,12 @@ const server = createServer(async (request, response) => {
     const init = { method: request.method, headers };
     if (chunks.length && request.method !== 'GET' && request.method !== 'HEAD') init.body = Buffer.concat(chunks);
     const result = await handler(new Request(url, init));
+    if (/^\/api\/auth\/(two-factor\/verify-(totp|backup-code)|managed\/step-up)$/.test(url.pathname)) {
+      const error = result.ok ? null : await result.clone().json().catch(() => null);
+      const allowedCodes = new Set(['INVALID_CODE', 'INVALID_BACKUP_CODE', 'INVALID_TWO_FACTOR_COOKIE', 'TOO_MANY_ATTEMPTS']);
+      console.log(JSON.stringify({ event: 'mfa-verification', route: url.pathname, status: result.status,
+        reason: allowedCodes.has(error?.code) ? error.code : result.ok ? 'accepted' : 'rejected' }));
+    }
     response.statusCode = result.status;
     result.headers.forEach((value, name) => { if (name !== 'set-cookie') response.setHeader(name, value); });
     const setCookies = result.headers.getSetCookie(); if (setCookies.length) response.setHeader('set-cookie', setCookies);
@@ -119,5 +98,5 @@ function isTotpUri(value) {
   try { const parsed = new URL(value); return !parsed.username && !parsed.password && !parsed.hash && parsed.hostname === 'totp' && parsed.searchParams.has('secret'); } catch { return false; }
 }
 
-server.listen(4300, '::', () => console.log('Synthetic identity evaluation listening on http://localhost:4300/sign-in'));
+server.listen(4300, 'localhost', () => console.log('Synthetic identity evaluation listening on http://localhost:4300/sign-in'));
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close(async () => { await service.close(); await postgres.stop(); await db.close(); }));

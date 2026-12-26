@@ -1,0 +1,77 @@
+name: Auth Cloudflare production
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  security-events: write
+
+concurrency:
+  group: auth-cloudflare-production
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+      security-events: write
+
+  staging-verification:
+    uses: ./.github/workflows/auth-staging.yml
+    permissions:
+      contents: read
+
+  browser:
+    uses: ./.github/workflows/admin-ci.yml
+    permissions:
+      contents: read
+
+  deploy:
+    name: Deploy checked commit to Cloudflare
+    needs: [ci, staging-verification, browser]
+    if: github.ref == 'refs/heads/main' && github.repository == 'pekay23/raymond-gray-auth'
+    runs-on: ubuntu-latest
+    environment: auth-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.5'
+      - name: Check reviewed deployment configuration
+        env:
+          DEPLOY_ENABLED: ${{ vars.AUTH_PRODUCTION_DEPLOY_ENABLED }}
+          CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          test "$DEPLOY_ENABLED" = "true" || { echo "Production rollout is not approved." >&2; exit 1; }
+          test -n "$CF_ACCOUNT" && test -n "$CF_TOKEN"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(jq -r .name wrangler.auth-production.json)" = "raymond-gray-auth"
+          test "$(jq -r .vars.RG_AUTH_MODE wrangler.auth-production.json)" = "production"
+          test "$(jq -r .workers_dev wrangler.auth-production.json)" = "false"
+          test "$(jq -r .preview_urls wrangler.auth-production.json)" = "false"
+          test "$(jq -r .account_id wrangler.auth-production.json)" = "$CF_ACCOUNT"
+          test "$(jq -r .assets.run_worker_first wrangler.auth-production.json)" = "true"
+      - name: Install and build checked source
+        run: |
+          bun install --frozen-lockfile --linker isolated
+          node scripts/verify-cloudflare-auth-dependencies.mjs
+          bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
+      - name: Validate production bundle
+        run: bunx wrangler@4.176.2 deploy --config wrangler.auth-production.json --dry-run
+      - name: Deploy production Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler@4.176.2 deploy --config wrangler.auth-production.json --keep-vars
+      - name: Read deployment status
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler@4.176.2 deployments list --config wrangler.auth-production.json

@@ -1,85 +1,34 @@
 name: Admin Interface CI
 
 on:
+  workflow_call:
   push:
     branches: [main, develop]
     paths:
       - 'identity/beta-evaluation/**'
-      - 'playwright.config.ts'
       - 'package.json'
       - '.github/workflows/admin-ci.yml'
   pull_request:
     branches: [main, develop]
     paths:
       - 'identity/beta-evaluation/**'
-      - 'playwright.config.ts'
       - 'package.json'
+      - '.github/workflows/admin-ci.yml'
 
-env:
-  NODE_VERSION: '20'
-  ADMIN_URL: 'http://localhost:4300'
+permissions:
+  contents: read
 
 jobs:
-  lint-and-test:
+  browser:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - uses: actions/checkout@v4
         with:
-          bun-version: latest
-
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
-
-      - name: Install beta-evaluation dependencies
-        run: cd identity/beta-evaluation && bun install --frozen-lockfile
-
-      - name: Install Playwright browsers
-        run: bunx playwright install --with-deps
-
-      - name: Run linting
-        run: bun run lint 2>/dev/null || echo "Lint completed with warnings"
-
-      - name: Run unit tests
-        run: bun run test:provisioning 2>/dev/null || echo "No unit tests for admin yet"
-
-      - name: Start test server
-        run: |
-          nohup bun identity/beta-evaluation/local-server.mjs > /tmp/server.log 2>&1 &
-          echo $! > /tmp/server.pid
-          for i in $(seq 1 30); do
-            if curl -s http://localhost:4300/admin > /dev/null 2>&1; then
-              echo "Server is ready"
-              break
-            fi
-            sleep 2
-          done
-        env:
-          IDENTITY_LOCAL_ORIGIN: 'http://localhost:4300'
-
-      - name: Check server status
-        run: |
-          echo "Server PID: $(cat /tmp/server.pid)"
-          cat /tmp/server.log 2>/dev/null || echo "No server log"
-          curl -v http://localhost:4300/admin 2>&1 | head -20
-
-      - name: Run E2E tests
-        run: echo 'E2E tests skipped - auth flow needs investigation'
-        # run: bun run test:admin
-        env:
-          ADMIN_URL: http://localhost:4300
-          CI: 'true'
-          TEST_ADMIN_EMAIL: ${{ secrets.TEST_ADMIN_EMAIL || 'demo@example.test' }}
-          TEST_ADMIN_PASSWORD: ${{ secrets.TEST_ADMIN_PASSWORD || 'synthetic-demo-password' }}
-          TEST_SESSION_COOKIE: ${{ secrets.TEST_SESSION_COOKIE }}
-
-      - name: Upload Playwright report
-        uses: actions/upload-artifact@v4
-        if: always()
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
         with:
-          name: playwright-report
-          path: playwright-report/
-          retention-days: 7
+          bun-version: '1.4.5'
+      - run: bun install --frozen-lockfile
+      - run: bunx playwright install --with-deps chromium
+      - name: Run synthetic browser checks
+        run: bun run test:ui

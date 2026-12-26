@@ -30,6 +30,13 @@ export default [
   {
     ignores: [
       'node_modules/',
+      '**/.preview-upload-account/**',
+      'kilo-sessions/**',
+      'check-*.cjs',
+      'inline-totp.cjs',
+      'reset-mfa.cjs',
+      'test-parse.cjs',
+      '**/.env*',
       'dist/',
       'realm-import/',
       'themes/',

@@ -1,6 +1,7 @@
 name: CI
 
 on:
+  workflow_call:
   push:
     branches: [main]
   pull_request:
@@ -27,8 +28,8 @@ jobs:
       - name: Run linter
         run: bun run lint
 
-      - name: Run tests
-        run: bun run test
+      - name: Run synthetic unit tests
+        run: bun run test:unit
 
       - name: Verify Dockerfile
         uses: hadolint/hadolint-action@v3.1.0
@@ -44,7 +45,6 @@ jobs:
 
   security-scan:
     runs-on: ubuntu-latest
-    continue-on-error: true
     permissions:
       security-events: write
       contents: read

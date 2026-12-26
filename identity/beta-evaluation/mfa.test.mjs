@@ -27,7 +27,7 @@ test('password sign-in requires an enrolled TOTP challenge', { timeout: 120000 }
     const firstCookie = cookies(firstLogin);
     const enable = await post('two-factor/enable', { password: 'synthetic-password-123' }, firstCookie);
     assert.equal(enable.status, 200);
-    const { totpURI } = await enable.json();
+    const { totpURI, backupCodes } = await enable.json();
     const secret = new TextDecoder().decode(base32.decode(new URL(totpURI).searchParams.get('secret')));
     const code = (await service.auth.api.generateTOTP({ body: { secret } })).code;
     const enrollment = await post('two-factor/verify-totp', { code }, firstCookie);
@@ -48,6 +48,16 @@ test('password sign-in requires an enrolled TOTP challenge', { timeout: 120000 }
     assert.equal(complete.status, 200);
     const verified = await service.auth.handler(new Request('http://127.0.0.1:4300/api/auth/get-session', { headers: { cookie: cookies(complete) } }));
     assert.equal((await verified.json()).user.id, user.id);
+    const recoveryLogin = await post('sign-in/email', { email: 'synthetic@example.test', password: 'synthetic-password-123' });
+    assert.equal((await recoveryLogin.json()).twoFactorRedirect, true);
+    const recovery = await post('two-factor/verify-backup-code', { code: backupCodes[0] }, cookies(recoveryLogin));
+    assert.equal(recovery.status, 200);
+    const recoverySession = await service.auth.handler(new Request('http://127.0.0.1:4300/api/auth/get-session', { headers: { cookie: cookies(recovery) } }));
+    assert.equal((await recoverySession.json()).user.id, user.id);
+    const replayLogin = await post('sign-in/email', { email: 'synthetic@example.test', password: 'synthetic-password-123' });
+    const replay = await post('two-factor/verify-backup-code', { code: backupCodes[0] }, cookies(replayLogin));
+    assert.ok(replay.status >= 400);
+
   } finally {
     if (service) await service.close();
     if (started) await server.stop();

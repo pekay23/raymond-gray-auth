@@ -1,3 +1,4 @@
+import { readAdminRecords } from './admin-read-model.mjs';
 import { randomUUID } from 'node:crypto';
 import { APIError, createAuthEndpoint, sensitiveSessionMiddleware } from 'better-auth/api';
 import { z } from 'zod';
@@ -42,13 +43,17 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
     return { sent: true };
   }
 
+  async function isAdministrator(user) {
+    if (!user?.emailVerified || !user.id || !user.email) return false;
+    if (user.email.toLowerCase() === owner) return true;
+    const result = await pool.query('select 1 from "managedIdentityAdmin" where "userId"=$1', [user.id]);
+    return result.rowCount > 0;
+  }
+
   async function administrator(request) {
     const current = await auth.api.getSession({ headers: request.headers });
-    const user = current?.user;
-    if (!user?.emailVerified || !hasFreshMfa(current?.session, user)) return null;
-    if (user.email.toLowerCase() === owner) return current;
-    const result = await pool.query('select 1 from "managedIdentityAdmin" where "userId"=$1', [user.id]);
-    return result.rowCount ? current : null;
+    if (!hasFreshMfa(current?.session, current?.user) || !await isAdministrator(current?.user)) return null;
+    return current;
   }
 
   async function transaction(work) {
@@ -66,10 +71,18 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
     if (!url.pathname.startsWith('/api/auth/managed/admin/')) return null;
     if (url.pathname === '/api/auth/managed/admin/revoke-user-sessions') return null;
     if (request.method !== 'GET' && request.headers.get('origin') !== origin) return json({ error: 'forbidden' }, 403);
+    // Navigation eligibility discloses only the signed-in user's own status.
+    // Every administration operation still requires fresh MFA.
+    if (url.pathname === '/api/auth/managed/admin/eligibility' && request.method === 'GET') {
+      const current = await auth.api.getSession({ headers: request.headers });
+      return json({ eligible: await isAdministrator(current?.user) });
+    }
     const actor = await administrator(request);
     if (!actor) return json({ error: 'administrator MFA required' }, 403);
     const path = url.pathname.slice('/api/auth/managed/admin'.length);
     try {
+      const readResponse = await readAdminRecords({ request, path, url, pool, parseLimit });
+      if (readResponse) return readResponse;
       if (request.method === 'GET' && path === '/overview') {
         const [realms, users, clients] = await Promise.all([
           pool.query('select count(*)::int as count from "managedRealm" where status=$1', ['active']),
@@ -84,7 +97,7 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         let query = 'select r.id,r.slug,r.name,r.status,r."createdAt", count(distinct rc."clientId")::int as "clientCount",count(distinct m."userId") filter (where m.status=$1)::int as "memberCount" from "managedRealm" r left join "managedRealmClient" rc on rc."realmId"=r.id left join "managedRealmMembership" m on m."realmId"=r.id group by r.id order by r.id';
         const params = ['active'];
         if (cursor) {
-          query += ' and r.id > $2';
+          query = query.replace(' group by r.id', ' where r.id > $2 group by r.id');
           params.push(cursor);
         }
         query += ` limit ${limit + 1}`;
@@ -97,10 +110,10 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
       if (request.method === 'GET' && path === '/clients') {
         const limit = parseLimit(url.searchParams.get('limit'));
         const cursor = parseCursor(url.searchParams.get('cursor'));
-        let query = 'select c."clientId",c.name,c."applicationType",c."redirectUris",c."postLogoutRedirectUris",c."backchannelLogoutUri",coalesce(c.disabled,false) as disabled,r.id as "realmId",r.name as "realmName" from "managedRealmClient" m join "managedRealm" r on r.id=m."realmId" join "oauthClient" c on c."clientId"=m."clientId" order by c."clientId"';
+        let query = 'select c."clientId",c.name,c."applicationType",(c."clientSecret" is not null) as "hasSecret",c."redirectUris",c."postLogoutRedirectUris",c."backchannelLogoutUri",coalesce(c.disabled,false) as disabled,r.id as "realmId",r.name as "realmName" from "managedRealmClient" m join "managedRealm" r on r.id=m."realmId" join "oauthClient" c on c."clientId"=m."clientId" order by c."clientId"';
         const params = [];
         if (cursor) {
-          query += ' and c."clientId" > $1';
+          query = query.replace(' order by c."clientId"', ' where c."clientId" > $1 order by c."clientId"');
           params.push(cursor);
         }
         query += ` limit ${limit + 1}`;
@@ -117,7 +130,7 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         let query = 'select u.id,u.name,u.email,u."emailVerified",u."twoFactorEnabled",u."createdAt",coalesce(json_agg(json_build_object(\'realmId\',r.id,\'slug\',r.slug,\'name\',r.name,\'status\',m.status)) filter (where r.id is not null),\'[]\') as memberships from "user" u left join "managedRealmMembership" m on m."userId"=u.id left join "managedRealm" r on r.id=m."realmId" where ($1=\'\' or lower(u.email) like lower($1) or lower(u.name) like lower($1)) group by u.id order by u.id desc';
         const params = [q ? `%${q}%` : ''];
         if (cursor) {
-          query += ' and u.id < $2';
+          query = query.replace(' group by u.id', ' and u.id < $2 group by u.id');
           params.push(cursor);
         }
         query += ` limit ${limit + 1}`;
@@ -146,7 +159,7 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         let query = 'select i.id,i.email,i.name,case when i.status=$1 and i."expiresAt"<=now() then $2 else i.status end as status,i."expiresAt",i."createdAt",coalesce(json_agg(json_build_object(\'realmId\',r.id,\'slug\',r.slug,\'name\',r.name)) filter (where r.id is not null),\'[]\') as realms from "managedIdentityInvitation" i left join "managedInvitationRealm" ir on ir."invitationId"=i.id left join "managedRealm" r on r.id=ir."realmId" group by i.id order by i.id desc';
         const params = ['pending', 'expired'];
         if (cursor) {
-          query += ' and i.id < $3';
+          query = query.replace(' group by i.id', ' group by i.id having i.id < $3');
           params.push(cursor);
         }
         query += ` limit ${limit + 1}`;
@@ -281,6 +294,41 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         });
         if (!result) return json({ error: 'Active realm and OIDC client required.' }, 404);
         return json({ ok: true });
+      }
+      if (path === '/clients/update' || path === '/clients/rotate') {
+        const clientId = String(body.clientId || '');
+        const assigned = await pool.query('select c."postLogoutRedirectUris" from "managedRealmClient" m join "oauthClient" c on c."clientId"=m."clientId" where m."clientId"=$1', [clientId]);
+        if (!assigned.rowCount) return json({ error: 'Assigned client not found.' }, 404);
+        if (path === '/clients/rotate') {
+          try {
+            const result = await auth.api.rotateClientSecret({ headers: request.headers, body: { client_id: clientId } });
+            await transaction(db => log(db, actor.user.id, 'client.secret_rotated', 'client', clientId));
+            if (!result.client_secret) return json({ error: 'Secret rotated but the provider did not return the new value.' }, 502);
+            return json({ clientSecret: result.client_secret });
+          } catch { return json({ error: 'This client cannot be rotated by this administrator.' }, 403); }
+        }
+        const validUrl = value => {
+          if (typeof value !== 'string' || value.includes('*')) return false;
+          try {
+            const url = new URL(value);
+            return (url.protocol === 'https:' || (new URL(origin).protocol === 'http:' && url.protocol === 'http:' && ['localhost','127.0.0.1','[::1]'].includes(url.hostname))) && !url.username && !url.password && !url.hash;
+          } catch { return false; }
+        };
+        const name = String(body.name || '').trim();
+        const redirects = body.redirectUris;
+        const logout = body.logoutUris;
+        const backchannel = body.backchannel || null;
+        if (!name || name.length > 100 || !Array.isArray(redirects) || !redirects.length || !redirects.every(validUrl) ||
+          !Array.isArray(logout) || !logout.every(validUrl) || (backchannel && !validUrl(backchannel))) return json({ error: 'Enter a name and exact valid redirect URLs.' }, 400);
+        if (!logout.length && assigned.rows[0].postLogoutRedirectUris?.length) return json({ error: 'The provider cannot clear existing logout URLs through this editor. Enter at least one URL.' }, 400);
+        try {
+          await auth.api.adminUpdateOAuthClient({ headers: request.headers, body: { client_id: clientId, update: {
+            client_name: name, redirect_uris: redirects, ...(logout.length ? { post_logout_redirect_uris: logout } : {}),
+            backchannel_logout_uri: backchannel, backchannel_logout_session_required: Boolean(backchannel)
+          } } });
+          await transaction(db => log(db, actor.user.id, 'client.updated', 'client', clientId));
+          return json({ ok: true });
+        } catch { return json({ error: 'The provider rejected this update. Check client ownership and URL configuration. Existing logout URLs cannot be cleared here.' }, 400); }
       }
       if (path === '/clients/status') {
         const clientId = String(body.clientId || '');

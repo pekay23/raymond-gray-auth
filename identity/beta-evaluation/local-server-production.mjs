@@ -1,3 +1,5 @@
+import { sharedAssets } from './asset-manifest.mjs';
+import './scripts/build-ui.mjs';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createProductionAuth } from './auth.mjs';
@@ -43,14 +45,7 @@ const handler = createManagedHandler({
   availablePasskeys: service.availablePasskeys,
 });
 
-const assets = new Map([
-  ['/assets/sign-in.css', ['public/assets/sign-in.css', 'text/css; charset=utf-8']],
-  ['/assets/sign-in.js', ['public/assets/sign-in.js', 'text/javascript; charset=utf-8']],
-  ['/assets/admin.js', ['public/assets/admin.js', 'text/javascript; charset=utf-8']],
-  ['/assets/passkey-client.mjs', ['public/assets/passkey-client.mjs', 'text/javascript; charset=utf-8']],
-  ['/assets/logo.webp', ['public/assets/logo.webp', 'image/webp']],
-  ['/assets/workshop.webp', ['public/assets/workshop.webp', 'image/webp']],
-]);
+const assets = sharedAssets;
 
 const send = (response, status, body, type) => {
   response.writeHead(status, {

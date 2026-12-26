@@ -1,3 +1,4 @@
+import './build-ui.mjs';
 import { build } from 'esbuild';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
