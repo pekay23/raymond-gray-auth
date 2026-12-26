@@ -1,4 +1,5 @@
 import { readAdminRecords } from './admin-read-model.mjs';
+import { sortedAdminPage } from './admin-list-sorting.mjs';
 import { randomUUID } from 'node:crypto';
 import { APIError, createAuthEndpoint, sensitiveSessionMiddleware } from 'better-auth/api';
 import { z } from 'zod';
@@ -112,6 +113,8 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         const cursor = parseCursor(url.searchParams.get('cursor'));
         let query = 'select c."clientId",c.name,c."applicationType",(c."clientSecret" is not null) as "hasSecret",c."redirectUris",c."postLogoutRedirectUris",c."backchannelLogoutUri",coalesce(c.disabled,false) as disabled,r.id as "realmId",r.name as "realmName" from "managedRealmClient" m join "managedRealm" r on r.id=m."realmId" join "oauthClient" c on c."clientId"=m."clientId" order by c."clientId"';
         const params = [];
+        const sorted = await sortedAdminPage({ pool, url, key: 'clients', query, params, limit });
+        if (sorted) return sorted;
         if (cursor) {
           query = query.replace(' order by c."clientId"', ' where c."clientId" > $1 order by c."clientId"');
           params.push(cursor);
@@ -129,6 +132,8 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         const cursor = parseCursor(url.searchParams.get('cursor'));
         let query = 'select u.id,u.name,u.email,u."emailVerified",u."twoFactorEnabled",u."createdAt",coalesce(json_agg(json_build_object(\'realmId\',r.id,\'slug\',r.slug,\'name\',r.name,\'status\',m.status)) filter (where r.id is not null),\'[]\') as memberships from "user" u left join "managedRealmMembership" m on m."userId"=u.id left join "managedRealm" r on r.id=m."realmId" where ($1=\'\' or lower(u.email) like lower($1) or lower(u.name) like lower($1)) group by u.id order by u.id desc';
         const params = [q ? `%${q}%` : ''];
+        const sorted = await sortedAdminPage({ pool, url, key: 'users', query, params, limit });
+        if (sorted) return sorted;
         if (cursor) {
           query = query.replace(' group by u.id', ' and u.id < $2 group by u.id');
           params.push(cursor);
@@ -158,6 +163,8 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         const cursor = parseCursor(url.searchParams.get('cursor'));
         let query = 'select i.id,i.email,i.name,case when i.status=$1 and i."expiresAt"<=now() then $2 else i.status end as status,i."expiresAt",i."createdAt",coalesce(json_agg(json_build_object(\'realmId\',r.id,\'slug\',r.slug,\'name\',r.name)) filter (where r.id is not null),\'[]\') as realms from "managedIdentityInvitation" i left join "managedInvitationRealm" ir on ir."invitationId"=i.id left join "managedRealm" r on r.id=ir."realmId" group by i.id order by i.id desc';
         const params = ['pending', 'expired'];
+        const sorted = await sortedAdminPage({ pool, url, key: 'invitations', query, params, limit });
+        if (sorted) return sorted;
         if (cursor) {
           query = query.replace(' group by i.id', ' group by i.id having i.id < $3');
           params.push(cursor);

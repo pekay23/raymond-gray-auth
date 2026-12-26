@@ -1,3 +1,5 @@
+import { auditOrder } from './admin-list-sorting.mjs';
+
 const json = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } });
 
 export async function readAdminRecords({ request, path, url, pool, parseLimit }) {
@@ -19,7 +21,9 @@ export async function readAdminRecords({ request, path, url, pool, parseLimit })
     const offset = Number(url.searchParams.get('offset') || 0);
     if (!Number.isSafeInteger(offset) || offset < 0 || offset > 1000000) return json({ error: 'Invalid audit offset.' }, 400);
     const limit = parseLimit(url.searchParams.get('limit'));
-    const result = await pool.query('select a.id,a.action,a."targetType",a."targetId",a.outcome,a."createdAt",u.email as "actorEmail" from "managedIdentityAudit" a join "user" u on u.id=a."actorId" order by a."createdAt" desc,a.id desc limit $1 offset $2', [limit + 1, offset]);
+    const order = auditOrder(url);
+    if (!order) return json({ error: 'Invalid audit sorting.' }, 400);
+    const result = await pool.query(`select a.id,a.action,a."targetType",a."targetId",a.outcome,a.purpose,a."createdAt",u.email as "actorEmail" from "managedIdentityAudit" a join "user" u on u.id=a."actorId" order by ${order} limit $1 offset $2`, [limit + 1, offset]);
     return json({ events: result.rows.slice(0, limit), nextOffset: result.rows.length > limit ? offset + limit : null });
   }
   return null;

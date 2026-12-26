@@ -127,6 +127,9 @@ summary::after { content: ''; width: 6px; height: 6px; border: solid currentColo
 .data-table { width: 100%; border-collapse: collapse; font-size: .91rem; text-align: left }
 th,td { padding: 15px; border-bottom: 1px solid var(--line); min-width: 90px }
 th { background: #e9f0f3; font-size: .8rem; color: #365365 }
+.table-sort { background: transparent; color: inherit; padding: 0; min-height: 36px; text-align: left; white-space: nowrap }
+.table-sort:hover { background: transparent; color: var(--teal); text-decoration: underline }
+.mobile-table-sort { display: none }
 td:first-child { font-weight: 600 }
 tr:last-child td { border: 0 }
 .membership { min-width: 155px; margin: 4px 0 }
@@ -155,6 +158,9 @@ tr:last-child td { border: 0 }
   .portal .panel { margin: 0 }
 }
 @media (max-width: 767px) {
+  .mobile-table-sort { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 12px }
+  .mobile-table-sort label { margin: 0; flex: 1 }
+  .mobile-table-sort select { margin: 0 }
   body:not(.portal) { padding: 0; align-items: start; background: white }
   body:not(.portal) .panel { border: 0; box-shadow: none; padding: 26px 22px }
   h1 { font-size: 1.65rem }

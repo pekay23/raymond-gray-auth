@@ -151,11 +151,30 @@ function getStatusBadge(status) {
   return badges[status] || `<span class="badge">${esc(status)}</span>`;
 }
 
-function createTable(headers, rows, emptyMessage = 'No data.') {
+const tableColumns = {
+  users: ['name', 'email', 'status'], realms: ['name', 'slug', 'status', 'members', 'apps'],
+  invitations: ['email', 'name', 'status', '', 'created'],
+  clients: ['name', 'realm', 'type', 'status', 'clientId'],
+  audit: ['time', 'action', 'actor', 'target', 'purpose', 'outcome']
+};
+const tableSorts = new Map([['audit', { column: 'time', direction: 'desc' }]]);
+function tableSort(key) {
+  if (!tableSorts.has(key)) tableSorts.set(key, { column: tableColumns[key][0], direction: 'asc' });
+  return tableSorts.get(key);
+}
+function createTable(headers, rows, emptyMessage = 'No data.', key = '') {
   if (!rows.length) return `<p class="empty-state">${esc(emptyMessage)}</p>`;
-  const thead = `<thead><tr>${headers.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead>`;
+  const sort = key ? tableSort(key) : null;
+  const columns = tableColumns[key] || [];
+  const thead = `<thead><tr>${headers.map((h, i) => {
+    const column = columns[i];
+    if (!column) return `<th scope="col">${esc(h)}</th>`;
+    const active = sort.column === column;
+    return `<th scope="col" aria-sort="${active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}"><button type="button" class="table-sort" data-sort-table="${key}" data-sort-column="${column}">${esc(h)} <span aria-hidden="true">${active ? (sort.direction === 'asc' ? '↑' : '↓') : '↕'}</span></button></th>`;
+  }).join('')}</tr></thead>`;
+  const mobileSort = key ? `<div class="mobile-table-sort"><label>Sort by <select data-sort-select="${key}">${columns.map((column, i) => column ? `<option value="${column}" ${sort.column === column ? 'selected' : ''}>${esc(headers[i])}</option>` : '').join('')}</select></label><button type="button" class="secondary" data-sort-direction="${key}">${sort.direction === 'asc' ? 'Ascending' : 'Descending'}</button></div>` : '';
   const tbody = `<tbody>${rows.map(r => `<tr>${r.map((c, i) => `<td data-label="${esc(headers[i])}">${c}</td>`).join('')}</tr>`).join('')}</tbody>`;
-  return `<table class="data-table">${thead}${tbody}</table>`;
+  return `${mobileSort}<table class="data-table">${thead}${tbody}</table>`;
 }
 
 function setButtonLoading(button, loading) {
@@ -179,6 +198,10 @@ async function listPage(path, key, query = '') {
   }
   const request = ++state.request;
   const params = new URLSearchParams(query);
+  const sort = tableSort(key);
+  params.set('sort', sort.column);
+  params.set('direction', sort.direction);
+  params.set('limit', '20');
   if (state.cursors[state.index]) params.set('cursor', state.cursors[state.index]);
   const data = await api(path + (params.size ? `?${  params}` : ''));
   if (request !== state.request || pageStates.get(key) !== state) return null;
@@ -189,14 +212,14 @@ async function listPage(path, key, query = '') {
     $(key).after(controls);
   }
   controls.replaceChildren();
-  if (state.index || state.next) {
+  {
     const prev = document.createElement('button'); prev.type = 'button'; prev.className = 'secondary'; prev.textContent = 'Previous';
     prev.disabled = state.index === 0;
     prev.onclick = () => { state.index--; reloadList(key); };
     const next = document.createElement('button'); next.type = 'button'; next.className = 'secondary'; next.textContent = 'Next';
     next.disabled = !state.next;
     next.onclick = () => { state.cursors = state.cursors.slice(0, state.index + 1); state.cursors.push(state.next); state.index++; reloadList(key); };
-    controls.append(prev, document.createTextNode(`Page ${  state.index + 1}`), next);
+    controls.append(prev, document.createTextNode(`Page ${state.index + 1}`), next);
   }
   return data;
 }
@@ -243,7 +266,16 @@ function updateInviteRealms() {
 }
 
 function renderRealms() {
-  const rows = realms.map(r => [
+  const sort = tableSort('realms');
+  const field = { name: 'name', slug: 'slug', status: 'status', members: 'memberCount', apps: 'clientCount' }[sort.column];
+  const sorted = [...realms].sort((a, b) => {
+    const x = a[field], y = b[field];
+    const comparison = typeof x === 'number' ? x - y : String(x).localeCompare(String(y));
+    return (sort.direction === 'asc' ? comparison : -comparison) || String(a.id).localeCompare(String(b.id));
+  });
+  const pages = Math.max(1, Math.ceil(sorted.length / 20));
+  realmPage = Math.min(realmPage, pages - 1);
+  const rows = sorted.slice(realmPage * 20, (realmPage + 1) * 20).map(r => [
     `<a href="#detail/realms/${encodeURIComponent(r.id)}">${esc(r.name)}</a>`,
     esc(r.slug),
     getStatusBadge(r.status),
@@ -254,8 +286,25 @@ function renderRealms() {
   $('realms').innerHTML = createTable(
     ['Name', 'Slug', 'Status', 'Members', 'Apps', 'Action'],
     rows,
-    'No realms yet. Create your first realm above.'
+    'No realms yet. Create your first realm above.', 'realms'
   );
+  renderLocalPages('realms', realmPage, pages, page => { realmPage = page; renderRealms(); });
+}
+
+let realmPage = 0;
+function renderLocalPages(key, page, pages, change) {
+  let controls = $(`${key}-pages`);
+  if (!controls) {
+    controls = document.createElement('div'); controls.id = `${key}-pages`; controls.className = 'actions';
+    $(key).after(controls);
+  }
+  controls.replaceChildren();
+  for (const [label, index] of [['Previous', page - 1], ['Next', page + 1]]) {
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'secondary';
+    button.textContent = label; button.disabled = index < 0 || index >= pages; button.onclick = () => change(index);
+    controls.append(button);
+    if (label === 'Previous') controls.append(document.createTextNode(`Page ${page + 1} of ${pages}`));
+  }
 }
 
 async function renderAccounts() {
@@ -286,7 +335,7 @@ async function renderAccounts() {
     });
 
     const headers = ['Name', 'Email', 'Status', realms.length ? 'Realm actions' : '', 'OIDC subject'];
-    $('users').innerHTML = createTable(headers, rows, 'No accounts match.');
+    $('users').innerHTML = createTable(headers, rows, 'No accounts match.', 'users');
   } catch (error) {
     $('users').innerHTML = `<p class="empty-state" data-error>Failed to load accounts: ${esc(error.message)}</p>`;
     throw error;
@@ -311,7 +360,7 @@ async function renderInvitations() {
     $('invitations').innerHTML = createTable(
       ['Email', 'Name', 'Status', 'Realms', 'Created', 'Actions'],
       rows,
-      'No invitations yet.'
+      'No invitations yet.', 'invitations'
     );
   } catch (error) {
     $('invitations').innerHTML = `<p class="empty-state" data-error>Failed to load invitations: ${esc(error.message)}</p>`;
@@ -357,7 +406,7 @@ async function renderClients() {
     $('clients').innerHTML = createTable(
       ['Name', 'Realm', 'Type', 'Status', 'Client ID', 'Redirect URIs', 'Back-channel Logout', 'Action'],
       rows,
-      'No applications connected.'
+      'No applications connected.', 'clients'
     );
   } catch (error) {
     $('clients').innerHTML = `<p class="empty-state" data-error>Failed to load clients: ${esc(error.message)}</p>`;
@@ -761,17 +810,44 @@ async function renderCurrentDetail() {
     }
   }
 }
+let auditRequest = 0;
 async function loadAudit(offset = 0) {
+  const request = ++auditRequest;
+  const sort = tableSort('audit');
   try {
-    const data = await api(`/audit?offset=${  offset}`);
-    $('audit-events').innerHTML = createTable(['Time','Action','Actor','Target','Outcome'], data.events.map(e =>
-      [esc(formatDate(e.createdAt)), esc(e.action), esc(e.actorEmail), esc(`${e.targetType  } · ${  e.targetId}`), esc(e.outcome)]), 'No recorded events.');
-    $('audit-next').hidden = data.nextOffset === null;
+    const data = await api(`/audit?${new URLSearchParams({ offset, limit: 20, sort: sort.column, direction: sort.direction })}`);
+    if (request !== auditRequest) return;
+    $('audit-events').innerHTML = createTable(['Time','Action','Actor','Target','Purpose','Outcome'], data.events.map(e =>
+      [esc(formatDate(e.createdAt)), esc(e.action), esc(e.actorEmail), esc(`${e.targetType} · ${e.targetId}`), esc(e.purpose), esc(e.outcome)]), 'No recorded events.', 'audit');
+    $('audit-page').textContent = `Page ${Math.floor(offset / 20) + 1}`;
+    $('audit-next').disabled = data.nextOffset === null;
     $('audit-next').onclick = () => loadAudit(data.nextOffset);
-    $('audit-first').hidden = offset === 0;
-    $('audit-first').onclick = () => loadAudit(0);
-  } catch (error) { $('audit-events').textContent = error.message; }
+    $('audit-first').disabled = offset === 0;
+    $('audit-first').onclick = () => loadAudit(Math.max(0, offset - 20));
+  } catch (error) { if (request === auditRequest) $('audit-events').textContent = `Unable to load audit events. ${error.message}`; }
 }
+
+function changeTableSort(key, column, toggle = false) {
+  if (!tableColumns[key]?.includes(column)) return;
+  const current = tableSort(key);
+  tableSorts.set(key, { column, direction: current.column === column && toggle ? (current.direction === 'asc' ? 'desc' : 'asc') : current.column === column ? current.direction : 'asc' });
+  if (key === 'audit') loadAudit(0);
+  else if (key === 'realms') { realmPage = 0; renderRealms(); }
+  else { pageStates.delete(key); reloadList(key); }
+}
+document.addEventListener('click', event => {
+  const header = event.target.closest('[data-sort-table]');
+  if (header) changeTableSort(header.dataset.sortTable, header.dataset.sortColumn, true);
+  const direction = event.target.closest('[data-sort-direction]');
+  if (direction) {
+    const key = direction.dataset.sortDirection;
+    changeTableSort(key, tableSort(key).column, true);
+  }
+});
+document.addEventListener('change', event => {
+  const select = event.target.closest('[data-sort-select]');
+  if (select) changeTableSort(select.dataset.sortSelect, select.value);
+});
 async function loadSettings() {
   const target = $('service-settings'); target.replaceChildren();
   try {

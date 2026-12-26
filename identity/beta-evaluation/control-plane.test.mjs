@@ -125,6 +125,24 @@ test('realm admin, invitation enrollment, and cross-realm isolation', { timeout:
     const subjectAudit = await db.query('select action,"targetType","targetId",purpose,"outcome" from "managedIdentityAudit" where action=$1', ['user.subject.read']);
     assert.deepEqual(subjectAudit.rows, [{ action: 'user.subject.read', targetType: 'user', targetId: 'tech-user', purpose: 'VMMS identity verification', outcome: 'success' }]);
     assert.equal((await get('/users/not-a-user/subject?purpose=VMMS%20identity%20verification')).status, 404);
+    const sortedFirst = await (await get('/users?sort=name&direction=asc&limit=1')).json();
+    assert.equal(sortedFirst.users[0].name, 'Owner');
+    assert.ok(sortedFirst.nextCursor);
+    const sortedSecond = await (await get(`/users?sort=name&direction=asc&limit=1&cursor=${encodeURIComponent(sortedFirst.nextCursor)}`)).json();
+    assert.equal(sortedSecond.users[0].name, 'Tech');
+    const reversed = await (await get('/users?sort=name&direction=desc&limit=1')).json();
+    assert.equal(reversed.users[0].name, 'Tech');
+    assert.equal((await get('/users?sort=bad&direction=asc')).status, 400);
+    const sortedClients = await (await get('/clients?sort=clientId&direction=desc&limit=1')).json();
+    assert.equal(sortedClients.clients[0].clientId, 'vmms-web-prod');
+    assert.ok(sortedClients.nextCursor);
+    const sortedInvitations = await (await get('/invitations?sort=email&direction=asc&limit=1')).json();
+    assert.equal(sortedInvitations.invitations[0].email, 'expired@example.test');
+    const auditPage = await (await get('/audit?sort=action&direction=asc&limit=1')).json();
+    assert.equal(auditPage.events.length, 1);
+    assert.ok(auditPage.events[0].purpose);
+    assert.notEqual(auditPage.nextOffset, null);
+    assert.equal((await get('/audit?sort=bad')).status, 400);
 
     // An existing employee/customer identity can gain a realm without a new user.
     assert.equal((await post('/memberships', { userId: 'tech-user', realmId: portal.id, action: 'grant' })).status, 200);

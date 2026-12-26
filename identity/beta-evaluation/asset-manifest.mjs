@@ -1,4 +1,6 @@
 export const sharedAssets = new Map([
+  ['/assets/rg-platform-icon.png', ['public/assets/rg-platform-icon.png', 'image/png']],
+  ['/assets/rg-platform-touch-icon.png', ['public/assets/rg-platform-touch-icon.png', 'image/png']],
   ['/assets/rg-logo-dark.png', ['public/assets/rg-logo-dark.png', 'image/png']],
   ['/assets/portal.js', ['public/assets/portal.js', 'text/javascript; charset=utf-8']],
   ['/assets/auth-shell.css', ['public/assets/auth-shell.css', 'text/css; charset=utf-8']],

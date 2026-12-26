@@ -4,8 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Identity administration | Raymond Gray</title>
-  <link rel="icon" href="/favicon-32x32.png" sizes="32x32" type="image/png">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="icon" href="/assets/rg-platform-icon.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/rg-platform-touch-icon.png">
   <link rel="stylesheet" href="/assets/auth-shell.css?v=2">
   <script defer src="/assets/portal.js?v=2"></script>
   <script defer src="/assets/admin.js?v=2"></script>
@@ -46,8 +46,11 @@
       <div data-page="audit" hidden>
         <h1>Audit log</h1><p>Recorded identity administration events.</p>
         <div id="audit-events" class="table-container" aria-live="polite"></div>
-        <button id="audit-next" class="secondary" hidden>Next events</button>
-        <button id="audit-first" class="secondary" hidden>Latest events</button>
+        <div class="actions" aria-label="Audit pagination">
+          <button id="audit-first" class="secondary" disabled>Previous</button>
+          <span id="audit-page" role="status">Page 1</span>
+          <button id="audit-next" class="secondary" disabled>Next</button>
+        </div>
       </div>
       <div data-page="settings" hidden>
         <h1>Service settings</h1><p>Read-only identity service configuration.</p>

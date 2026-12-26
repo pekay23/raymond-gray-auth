@@ -23,15 +23,17 @@ test('responsive identity shell and admin navigation', { timeout: 90000 }, async
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
     await page.route('**/api/auth/**', async route => {
-      const path = new URL(route.request().url()).pathname;
+      const url = new URL(route.request().url());
+      const path = url.pathname;
       const data = path.endsWith('/get-session') ? { user: { email: 'owner@example.test', twoFactorEnabled: true }, session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date().toISOString() } }
         : path.endsWith('/list-accounts') ? [{ providerId: 'google', id: 'synthetic' }]
           : path.endsWith('/capabilities') ? { providers: ['google'], passkeys: false }
             : path.endsWith('/clients') ? { clients: [{ clientId: 'synthetic-client', name: 'Synthetic app', applicationType: 'web', hasSecret: true, realmName: 'Synthetic', redirectUris: ['https://example.test/callback'], postLogoutRedirectUris: [] }] }
               : path.endsWith('/users/synthetic/subject') ? { subject: 'synthetic-subject', issuer: 'https://issuer.example.test' }
-                : path.endsWith('/users') ? { users: [{ id: 'synthetic', name: 'Synthetic user', email: 'user@example.test', emailVerified: true, memberships: [] }] }
-                  : path.endsWith('/clients/rotate') ? { clientSecret: 'synthetic-new-secret' }
-                    : { realms: [], users: [], invitations: [], clients: [] };
+                : path.endsWith('/users') ? { users: [{ id: 'synthetic', name: url.searchParams.has('cursor') ? 'Second user' : 'Synthetic user', email: 'user@example.test', emailVerified: true, memberships: [] }], nextCursor: url.searchParams.has('cursor') ? null : 's:20' }
+                  : path.endsWith('/audit') ? { events: [{ createdAt: '2026-01-01T00:00:00Z', action: 'user.subject.read', actorEmail: 'owner@example.test', targetType: 'user', targetId: 'synthetic', purpose: 'Verification', outcome: 'success' }], nextOffset: url.searchParams.get('offset') === '0' ? 20 : null }
+                    : path.endsWith('/clients/rotate') ? { clientSecret: 'synthetic-new-secret' }
+                      : { realms: [], users: [], invitations: [], clients: [] };
       await route.fulfill({ json: data });
     });
     await page.goto(`${origin  }/sign-in`);
@@ -48,6 +50,11 @@ test('responsive identity shell and admin navigation', { timeout: 90000 }, async
     await page.getByRole('button', { name: 'Menu' }).click();
     await page.locator('#rail').getByRole('link', { name: 'Accounts', exact: true }).click();
     await page.getByRole('heading', { name: 'Accounts', exact: true }).waitFor();
+    await page.locator('#users').getByLabel('Sort by').selectOption('email');
+    await page.locator('#users-pages').getByRole('button', { name: 'Next' }).click();
+    await page.getByText('Second user').waitFor();
+    await page.locator('#users-pages').getByRole('button', { name: 'Previous' }).click();
+    await page.getByRole('button', { name: 'Copy OIDC subject for Synthetic user' }).waitFor();
     await page.getByRole('button', { name: 'Copy OIDC subject for Synthetic user' }).click();
     await page.getByLabel('Purpose of lookup').fill('Verify application identity');
     await page.getByRole('button', { name: 'Look up subject' }).click();
@@ -57,6 +64,14 @@ test('responsive identity shell and admin navigation', { timeout: 90000 }, async
     await page.getByRole('link', { name: 'Invite account' }).click();
     await page.getByRole('heading', { name: 'Invite new account' }).waitFor();
     await page.setViewportSize({ width: 1440, height: 900 });
+    await page.getByRole('link', { name: 'Audit log', exact: true }).click();
+    await page.getByText('Verification', { exact: true }).waitFor();
+    await page.locator('#audit-next').click();
+    await page.getByText('Page 2', { exact: true }).waitFor();
+    await page.locator('#audit-events').getByRole('button', { name: /Action/ }).click();
+    await page.locator('#audit-events th[aria-sort="ascending"]').waitFor();
+    await page.getByRole('columnheader', { name: /Action/ }).waitFor();
+    assert.equal(await page.getByRole('columnheader', { name: /Action/ }).getAttribute('aria-sort'), 'ascending');
     await page.getByRole('link', { name: 'Applications', exact: true }).click();
     await page.getByRole('heading', { name: 'Applications', exact: true }).waitFor();
     await page.getByRole('link', { name: 'Synthetic app' }).click();
