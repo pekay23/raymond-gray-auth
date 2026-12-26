@@ -208,5 +208,21 @@
         </div>
     </section>
   </main>
+  <dialog id="subject-dialog" aria-labelledby="subject-title">
+    <form id="subject-form">
+      <h2 id="subject-title">Copy identity subject</h2>
+      <p id="subject-account"></p>
+      <label for="subject-purpose">Purpose of lookup</label>
+      <input id="subject-purpose" required minlength="3" maxlength="200" placeholder="Enter the reason for this lookup">
+      <button id="subject-lookup" type="submit">Look up subject</button>
+    </form>
+    <div id="subject-result" hidden>
+      <label for="subject-value">Subject and issuer</label>
+      <textarea id="subject-value" readonly rows="3"></textarea>
+      <button id="subject-copy" type="button">Copy</button>
+    </div>
+    <p id="subject-message" role="status"></p>
+    <button id="subject-close" class="secondary" type="button">Close</button>
+  </dialog>
 </body>
 </html>

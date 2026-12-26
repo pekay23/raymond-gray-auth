@@ -28,8 +28,10 @@ test('responsive identity shell and admin navigation', { timeout: 90000 }, async
         : path.endsWith('/list-accounts') ? [{ providerId: 'google', id: 'synthetic' }]
           : path.endsWith('/capabilities') ? { providers: ['google'], passkeys: false }
             : path.endsWith('/clients') ? { clients: [{ clientId: 'synthetic-client', name: 'Synthetic app', applicationType: 'web', hasSecret: true, realmName: 'Synthetic', redirectUris: ['https://example.test/callback'], postLogoutRedirectUris: [] }] }
-              : path.endsWith('/clients/rotate') ? { clientSecret: 'synthetic-new-secret' }
-                : { realms: [], users: [], invitations: [], clients: [] };
+              : path.endsWith('/users/synthetic/subject') ? { subject: 'synthetic-subject', issuer: 'https://issuer.example.test' }
+                : path.endsWith('/users') ? { users: [{ id: 'synthetic', name: 'Synthetic user', email: 'user@example.test', emailVerified: true, memberships: [] }] }
+                  : path.endsWith('/clients/rotate') ? { clientSecret: 'synthetic-new-secret' }
+                    : { realms: [], users: [], invitations: [], clients: [] };
       await route.fulfill({ json: data });
     });
     await page.goto(`${origin  }/sign-in`);
@@ -46,6 +48,12 @@ test('responsive identity shell and admin navigation', { timeout: 90000 }, async
     await page.getByRole('button', { name: 'Menu' }).click();
     await page.locator('#rail').getByRole('link', { name: 'Accounts', exact: true }).click();
     await page.getByRole('heading', { name: 'Accounts', exact: true }).waitFor();
+    await page.getByRole('button', { name: 'Copy OIDC subject for Synthetic user' }).click();
+    await page.getByLabel('Purpose of lookup').fill('Verify application identity');
+    await page.getByRole('button', { name: 'Look up subject' }).click();
+    await page.getByLabel('Subject and issuer').waitFor();
+    assert.equal(await page.getByLabel('Subject and issuer').inputValue(), 'synthetic-subject\nhttps://issuer.example.test');
+    await page.getByRole('button', { name: 'Close', exact: true }).click();
     await page.getByRole('link', { name: 'Invite account' }).click();
     await page.getByRole('heading', { name: 'Invite new account' }).waitFor();
     await page.setViewportSize({ width: 1440, height: 900 });

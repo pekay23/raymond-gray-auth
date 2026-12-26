@@ -427,15 +427,7 @@ $('users').addEventListener('click', async event => {
   const button = event.target.closest('button[data-user]');
   if (!button) return;
   if (button.dataset.action === 'subject') {
-    setButtonLoading(button, true);
-    try {
-      const purpose = window.prompt('Purpose for this audited identity lookup:');
-      if (!purpose || purpose.trim().length < 3) return;
-      const result = await api(`/users/${encodeURIComponent(button.dataset.user)}/subject?purpose=${encodeURIComponent(purpose.trim())}`);
-      await navigator.clipboard.writeText(`${result.subject}\n${result.issuer}`);
-      toastSuccess('Identity details copied', 'Subject and issuer copied. This does not grant VMMS access.');
-    } catch (error) { toastError('Could not copy subject', error.message); }
-    finally { setButtonLoading(button, false); }
+    openSubjectLookup(button);
     return;
   }
   if (button.dataset.action === 'revoke' && !confirm(`${button.getAttribute('aria-label')}? This revokes identity sessions and may require signing in to other realms again.`)) return;
@@ -629,6 +621,77 @@ $('signout').addEventListener('click', async () => {
     setTimeout(() => location.assign('/sign-in'), 1000);
   } catch (error) { toastError('Sign out failed', error.message); }
   finally { setButtonLoading(btn, false); }
+});
+
+let subjectUserId = null;
+let subjectTrigger = null;
+const subjectDialog = $('subject-dialog');
+
+function resetSubjectLookup() {
+  subjectUserId = null;
+  $('subject-form').reset();
+  $('subject-form').hidden = false;
+  $('subject-result').hidden = true;
+  $('subject-value').value = '';
+  $('subject-message').textContent = '';
+  $('subject-lookup').disabled = false;
+}
+
+function openSubjectLookup(button) {
+  resetSubjectLookup();
+  subjectUserId = button.dataset.user;
+  subjectTrigger = button;
+  $('subject-account').textContent = button.getAttribute('aria-label') || 'Account identity lookup';
+  if (typeof subjectDialog.showModal === 'function') subjectDialog.showModal();
+  else subjectDialog.setAttribute('open', '');
+  $('subject-purpose').focus();
+}
+
+function closeSubjectLookup() {
+  if (typeof subjectDialog.close === 'function') subjectDialog.close();
+  else {
+    subjectDialog.removeAttribute('open');
+    resetSubjectLookup();
+    subjectTrigger?.focus();
+    subjectTrigger = null;
+  }
+}
+subjectDialog.addEventListener('close', () => {
+  resetSubjectLookup();
+  subjectTrigger?.focus();
+  subjectTrigger = null;
+});
+$('subject-close').addEventListener('click', closeSubjectLookup);
+$('subject-form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const purpose = $('subject-purpose').value.trim();
+  if (!subjectUserId || purpose.length < 3) {
+    $('subject-message').textContent = 'Enter a purpose of at least three characters.';
+    return;
+  }
+  const userId = subjectUserId;
+  $('subject-lookup').disabled = true;
+  try {
+    const result = await api(`/users/${encodeURIComponent(userId)}/subject?purpose=${encodeURIComponent(purpose)}`);
+    if (subjectUserId !== userId) return;
+    $('subject-value').value = `${result.subject}\n${result.issuer}`;
+    $('subject-form').hidden = true;
+    $('subject-result').hidden = false;
+    $('subject-message').textContent = 'Lookup recorded. Copy the details below.';
+    $('subject-copy').focus();
+  } catch (error) { $('subject-message').textContent = error.message; }
+  finally { $('subject-lookup').disabled = false; }
+});
+$('subject-copy').addEventListener('click', async () => {
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+    await navigator.clipboard.writeText($('subject-value').value);
+    $('subject-message').textContent = 'Subject and issuer copied.';
+  } catch {
+    $('subject-value').focus();
+    $('subject-value').select();
+    $('subject-message').textContent = 'Clipboard access is unavailable. Copy the selected details manually.';
+  }
 });
 
 function showSecret(container, value) {
