@@ -1,0 +1,149 @@
+name: Auth staging review (no deployment)
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [codex/auth-stage-preflight-review]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: "1.4.5"
+  WRANGLER_CONFIG: wrangler.auth-staging.json
+  WRANGLER_VERSION: "4.176.2"
+  STAGING_ORIGIN: https://raymond-gray-auth-staging.mazisiparkes.workers.dev
+
+jobs:
+  verify:
+    name: Verify isolated Auth staging artifact
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Run full repository linter
+        run: bun install --frozen-lockfile --ignore-scripts && bun run lint
+      - name: Isolate exact nested lockfile from parent workspaces
+        run: |
+          root="$RUNNER_TEMP/auth-review"
+          mkdir -p "$root"
+          git archive "$GITHUB_SHA" \
+            wrangler.auth-staging.json \
+            identity/beta-evaluation/package.json \
+            identity/beta-evaluation/bun.lock \
+            identity/beta-evaluation/auth.mjs \
+            identity/beta-evaluation/handler.mjs \
+            identity/beta-evaluation/control-plane.mjs \
+            identity/beta-evaluation/evaluation-config.mjs \
+            identity/beta-evaluation/step-up.mjs \
+            identity/beta-evaluation/mfa-assurance.mjs \
+            identity/beta-evaluation/mfa-assurance.test.mjs \
+            identity/beta-evaluation/account.test.mjs \
+            identity/beta-evaluation/mfa.test.mjs \
+            identity/beta-evaluation/mfa-oidc-assurance.test.mjs \
+            identity/beta-evaluation/control-plane.test.mjs \
+            identity/beta-evaluation/postgres.test.mjs \
+            identity/beta-evaluation/migrations/000_better_auth_schema.sql \
+            identity/beta-evaluation/migrations/002_identity_control_plane.sql \
+            identity/beta-evaluation/cloudflare-worker.mjs \
+            identity/beta-evaluation/cloudflare-worker.test.mjs \
+            identity/beta-evaluation/cloudflare-loopback-fixture.test.mjs \
+            identity/beta-evaluation/public/assets \
+            identity/beta-evaluation/web \
+            identity/beta-evaluation/scripts/build-passkey-client.mjs \
+            identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs | tar -xf - -C "$root"
+          echo "AUTH_REVIEW_ROOT=$root" >> "$GITHUB_ENV"
+      - name: Install dependencies
+        run: cd "$AUTH_REVIEW_ROOT/identity/beta-evaluation" && bun install --frozen-lockfile --ignore-scripts
+      - name: Verify staging config is preview-only
+        run: |
+          cd "$AUTH_REVIEW_ROOT"
+          test -f "$WRANGLER_CONFIG"
+          test "$(jq -r .name "$WRANGLER_CONFIG")" = "raymond-gray-auth-staging"
+          test "$(jq -r .vars.RG_AUTH_MODE "$WRANGLER_CONFIG")" = "preview"
+          test "$(jq -r .vars.AUTH_CLOUDFLARE_PREVIEW_ORIGIN "$WRANGLER_CONFIG")" = "$STAGING_ORIGIN"
+          test "$(jq -r .vars.AUTH_CLOUDFLARE_FIXTURE_SCHEMA "$WRANGLER_CONFIG")" = "cloudflare_migration_fixture"
+          test "$(jq -r .workers_dev "$WRANGLER_CONFIG")" = "true"
+          test "$(jq -r .preview_urls "$WRANGLER_CONFIG")" = "false"
+          ! grep -Eq 'AUTH_(DATABASE|SECRET|GOOGLE_CLIENT_SECRET)|DATABASE_URL|OIDC_CLIENT_SECRET' "$WRANGLER_CONFIG"
+      - name: Verify exact locked auth versions
+        run: |
+          cd "$AUTH_REVIEW_ROOT/identity/beta-evaluation"
+          node -e 'const fs=require("fs"); for (const n of ["better-auth","@better-auth/oauth-provider","@better-auth/passkey"]) if(JSON.parse(fs.readFileSync("node_modules/"+n+"/package.json")).version!=="1.8.0-beta.10") process.exit(1)'
+      - name: Run isolated synthetic Auth, account and realm tests
+        run: |
+          cd "$AUTH_REVIEW_ROOT/identity/beta-evaluation"
+          env -u RESEND_API_KEY -u EMAIL_FROM node --test --test-concurrency=1 mfa-assurance.test.mjs account.test.mjs cloudflare-worker.test.mjs mfa.test.mjs cloudflare-loopback-fixture.test.mjs control-plane.test.mjs postgres.test.mjs mfa-oidc-assurance.test.mjs
+      - name: Rebuild locked browser clients
+        run: cd "$AUTH_REVIEW_ROOT" && node identity/beta-evaluation/scripts/build-passkey-client.mjs
+      - name: Build staging assets
+        run: cd "$AUTH_REVIEW_ROOT" && node identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
+      - name: Require built brand assets
+        run: |
+          cd "$AUTH_REVIEW_ROOT"
+          for asset in favicon-32x32.png apple-touch-icon.png raymond-gray-logo.webp; do
+            test -s "identity/beta-evaluation/.cloudflare-stage-assets/assets/$asset"
+          done
+      - name: Wrangler staging dry run
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: cd "$AUTH_REVIEW_ROOT" && bunx "wrangler@$WRANGLER_VERSION" deploy --config "$WRANGLER_CONFIG" --dry-run
+
+  security-scan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      security-events: write
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run Trivy vulnerability scanner
+        uses: aquasecurity/trivy-action@master
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          format: 'sarif'
+          output: 'trivy-results.sarif'
+
+      - name: Preserve Trivy SARIF report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: trivy-sarif
+          path: trivy-results.sarif
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Check repository SARIF upload availability
+        id: sarif_support
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SAME_REPO: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if [ "$SAME_REPO" != "true" ]; then
+            echo "Code scanning upload is not available to fork PR tokens; SARIF retained as artifact."
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          elif gh api --silent "repos/$GITHUB_REPOSITORY/code-scanning/alerts?per_page=1" 2> "$RUNNER_TEMP/sarif-access-error"; then
+            echo 'enabled=true' >> "$GITHUB_OUTPUT"
+          elif grep -qi 'Code scanning is not enabled for this repository' "$RUNNER_TEMP/sarif-access-error"; then
+            echo "Code scanning is disabled on this private repository; SARIF retained as artifact."
+            echo 'enabled=false' >> "$GITHUB_OUTPUT"
+          else
+            cat "$RUNNER_TEMP/sarif-access-error" >&2
+            exit 1
+          fi
+
+      - name: Upload Trivy results to GitHub Security
+        if: steps.sarif_support.outputs.enabled == 'true'
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: 'trivy-results.sarif'

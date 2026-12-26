@@ -30,8 +30,8 @@ async function continueAuthorization() {
 }
 function bind(form, action) {
   form.addEventListener('submit', async event => {
-    event.preventDefault(); clearError(); const button = form.querySelector('button'); button.disabled = true;
-    try { await action(); } catch (error) { showError(error.message || 'Please try again.'); } finally { button.disabled = false; }
+    event.preventDefault(); clearError(); const button = form.querySelector('button[type="submit"]'); const label = button?.textContent; if (button) { button.disabled = true; button.classList.add('is-loading'); button.setAttribute('aria-busy', 'true'); button.textContent = 'Processing…'; }
+    try { await action(); } catch (error) { showError(error.message || 'Please try again.'); } finally { if (button) { button.disabled = false; button.classList.remove('is-loading'); button.removeAttribute('aria-busy'); button.textContent = label; } }
   });
 }
 const loadPasskeyClient = async () => (await import('/assets/passkey-client.mjs')).default;
@@ -45,7 +45,7 @@ if (path === '/sign-in') {
     $('passkey-sign-in').hidden = !capabilities.passkeys || !browserSupportsPasskeys();
   }).catch(() => {});
   $('google-sign-in').addEventListener('click', async () => {
-    clearError(); $('google-sign-in').disabled = true;
+    clearError(); $('google-sign-in').disabled = true; $('google-sign-in').classList.add('is-loading'); $('google-sign-in').setAttribute('aria-busy', 'true'); $('google-sign-in').textContent = 'Connecting…';
     try {
       const callback = new URL('/mfa', location.origin);
       if (query) callback.search = query;
@@ -55,16 +55,16 @@ if (path === '/sign-in') {
       });
       if (!result.url) throw new Error('Google sign-in could not be started.');
       location.assign(result.url);
-    } catch (error) { showError(error.message || 'Google sign-in could not be started.'); $('google-sign-in').disabled = false; }
+    } catch (error) { showError(error.message || 'Google sign-in could not be started.'); $('google-sign-in').disabled = false; $('google-sign-in').classList.remove('is-loading'); $('google-sign-in').removeAttribute('aria-busy'); $('google-sign-in').textContent = 'Continue with Google'; }
   });
   $('passkey-sign-in').addEventListener('click', async () => {
-    clearError(); $('passkey-sign-in').disabled = true;
+    clearError(); $('passkey-sign-in').disabled = true; $('passkey-sign-in').classList.add('is-loading'); $('passkey-sign-in').setAttribute('aria-busy', 'true'); $('passkey-sign-in').textContent = 'Waiting for passkey…';
     try {
       const authClient = await loadPasskeyClient();
       const result = await authClient.signIn.passkey({ autoFill: false });
       if (result.error) throw new Error('Passkey sign-in could not be completed. Try another sign-in method.');
       go('/mfa');
-    } catch (error) { showError(error.message || 'Passkey sign-in could not be completed.'); $('passkey-sign-in').disabled = false; }
+    } catch (error) { showError(error.message || 'Passkey sign-in could not be completed.'); $('passkey-sign-in').disabled = false; $('passkey-sign-in').classList.remove('is-loading'); $('passkey-sign-in').removeAttribute('aria-busy'); $('passkey-sign-in').textContent = 'Sign in with a passkey'; }
   });
   if (new URLSearchParams(location.search).has('google_error')) showError('Google sign-in failed. Use an already linked account or contact your administrator.');
   bind($('login'), async () => {
@@ -177,7 +177,7 @@ if (path === '/sign-in') {
       const signIn = document.createElement('a'); signIn.href = '/sign-in'; signIn.textContent = 'Sign in'; $('account-list').append(signIn);
       return;
     }
-    if (!new URLSearchParams(location.search).has('returnTo')) {
+    if (!returnToAccount) {
       const adminAccess = await fetch('/api/auth/managed/admin/overview', { credentials: 'same-origin', cache: 'no-store' });
       if (adminAccess.ok) { location.replace('/admin'); return; }
     }
