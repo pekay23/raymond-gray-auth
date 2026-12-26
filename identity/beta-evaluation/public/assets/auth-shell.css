@@ -216,6 +216,8 @@ body.auth-shell {
 }
 .auth-shell button:not(:disabled):hover { background: var(--auth-teal-hover); }
 .auth-shell button:disabled { opacity: .55; cursor: wait; }
+.auth-shell button.is-loading::before { content: ""; width: .9rem; height: .9rem; border: 2px solid #ffffff66; border-top-color: #fff; border-radius: 50%; animation: auth-spin .7s linear infinite; }
+@keyframes auth-spin { to { transform: rotate(360deg); } }
 .auth-shell #login button { margin-top: .85rem; width: 100%; }
 .auth-shell button.secondary {
   color: var(--auth-ink);
