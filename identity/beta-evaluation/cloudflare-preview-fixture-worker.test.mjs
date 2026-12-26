@@ -7,6 +7,7 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { createEvaluationAuth } from './auth.mjs';
 import { createManagedHandler } from './handler.mjs';
 import { createPreviewFixtureWorker } from './cloudflare-preview-fixture-worker.mjs';
+import { syntheticStepUpSchema } from './step-up.mjs';
 
 const preview = 'https://raymond-gray-auth-staging.mazisiparkes.workers.dev';
 const local = 'http://127.0.0.1:4300';
@@ -66,6 +67,7 @@ test('actual synthetic preview fixture is finite, idempotent, locally authentica
     await db.exec('create schema cloudflare_migration_fixture; set search_path=cloudflare_migration_fixture;');
     await db.exec(await readFile(new URL('./migrations/000_better_auth_schema.sql', import.meta.url), 'utf8'));
     await db.exec(await readFile(new URL('./migrations/002_identity_control_plane.sql', import.meta.url), 'utf8'));
+    await db.exec(syntheticStepUpSchema);
     await wire.start();
     const makeService = () => {
       const current = createEvaluationAuth({ IDENTITY_EVALUATION_ORIGIN: local, IDENTITY_EVALUATION_DATABASE_URL: url }, { requireMfa: true });
