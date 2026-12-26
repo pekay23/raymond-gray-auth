@@ -1,4 +1,4 @@
-name: Auth approved finite staging hosted test
+name: Auth approved finite staging readiness review
 on:
   workflow_dispatch:
 permissions:
@@ -8,7 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   hosted-test:
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'pekay23/raymond-gray-auth' && github.ref == 'refs/heads/codex/auth-finite-stage-hosted-test'
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'pekay23/raymond-gray-auth' && github.ref == 'refs/heads/codex/auth-finite-stage-readiness-review'
     runs-on: ubuntu-latest
     timeout-minutes: 32
     env:
@@ -33,7 +33,7 @@ jobs:
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           git merge-base --is-ancestor "$EXPECTED_SOURCE" "$GITHUB_SHA"
-          test "$(git diff --name-only "$EXPECTED_SOURCE" "$GITHUB_SHA" | LC_ALL=C sort | paste -sd ',' -)" = ".github/workflows/auth-staging.yml,identity/beta-evaluation/hosted-finite-fixture-browser.mjs,identity/beta-evaluation/hosted-finite-fixture-runner.mjs"
+          test "$(git diff --name-only "$EXPECTED_SOURCE" "$GITHUB_SHA" | LC_ALL=C sort | paste -sd ',' -)" = ".github/workflows/auth-staging.yml,identity/beta-evaluation/hosted-finite-fixture-browser.mjs,identity/beta-evaluation/hosted-finite-fixture-readiness.mjs,identity/beta-evaluation/hosted-finite-fixture-readiness.test.mjs,identity/beta-evaluation/hosted-finite-fixture-runner.mjs"
           git show d367f38c53ba8aebb26fe1096230573f151a9bdd:wrangler.auth-staging.json > "$RUNNER_TEMP/wrangler.auth-staging-core.json"
           bun install --frozen-lockfile --ignore-scripts
           node node_modules/playwright/cli.js install --with-deps chromium
@@ -48,7 +48,7 @@ jobs:
             identity/beta-evaluation/public/assets identity/beta-evaluation/web \
             identity/beta-evaluation/scripts/build-passkey-client.mjs \
             identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs | tar -xf - -C "$root"
-          cp identity/beta-evaluation/hosted-finite-fixture-{browser,runner}.mjs "$root/identity/beta-evaluation/"
+          cp identity/beta-evaluation/hosted-finite-fixture-{browser,readiness,readiness.test,runner}.mjs "$root/identity/beta-evaluation/"
           cp "$RUNNER_TEMP/wrangler.auth-staging-core.json" "$root/wrangler.auth-staging-core.json"
           cd "$root"
           test "$(sha256sum wrangler.auth-staging.json | cut -d' ' -f1)" = 089f44ae1dac96189061f9291677e071d8c2a7ce51d0f832504aa9f3bd36d2ea
@@ -71,6 +71,7 @@ jobs:
           ln -s "$GITHUB_WORKSPACE/node_modules/playwright" "$root/identity/beta-evaluation/node_modules/playwright"
           node --check identity/beta-evaluation/hosted-finite-fixture-browser.mjs
           node --check identity/beta-evaluation/hosted-finite-fixture-runner.mjs
+          node --test identity/beta-evaluation/hosted-finite-fixture-readiness.test.mjs
       - name: Finite hosted acceptance, retirement and protected core or rollback
         shell: bash
         env:
