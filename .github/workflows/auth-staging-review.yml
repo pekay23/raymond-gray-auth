@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [codex/auth-stage-preflight-review]
+    branches: [codex/auth-stage-audit-review]
   workflow_dispatch:
 
 permissions:

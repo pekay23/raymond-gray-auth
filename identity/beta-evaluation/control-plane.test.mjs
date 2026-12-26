@@ -92,6 +92,12 @@ test('realm admin, invitation enrollment, and cross-realm isolation', { timeout:
     assert.deepEqual(audit.rows, [{ action: 'invitation.accepted', actorId: 'tech-user' }]);
     assert.equal((await (await get('/users?q=tech')).json()).users.length, 1);
     assert.equal((await get('/users/tech-user/subject')).status, 400);
+    assert.equal((await get('/users/tech-user/subject?purpose=ab')).status, 400);
+    currentSession = { ...session, user: { id: 'tech-user', email: 'tech@example.test', emailVerified: true, twoFactorEnabled: true } };
+    assert.equal((await get('/users/tech-user/subject?purpose=VMMS%20identity%20verification')).status, 403);
+    currentSession = { ...session, session: { ...session.session, twoFactorVerified: false } };
+    assert.equal((await get('/users/tech-user/subject?purpose=VMMS%20identity%20verification')).status, 403);
+    currentSession = session;
     const subject = await get('/users/tech-user/subject?purpose=VMMS%20identity%20verification');
     assert.equal(subject.status, 200);
     assert.deepEqual(await subject.json(), { subject: 'tech-user', issuer: 'https://auth.example.test/api/auth' });
