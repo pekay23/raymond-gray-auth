@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Identity administration | Raymond Gray</title>
+  <link rel="icon" href="/favicon-32x32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <style>:root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   color: #171b1f;
@@ -207,17 +209,23 @@ a {
 
 /* Admin page layout */
 body.admin-page {
-  grid-template-columns: minmax(14rem, 22vw) minmax(0, 1fr);
+  grid-template-columns: minmax(15rem, 18rem) minmax(0, 1fr);
+  background: #f3f6f7;
 }
 
 .admin-page .brand {
   flex-direction: column;
   gap: .75rem;
-  background: #17634c;
+  background: #122b3d;
+  min-height: 100svh;
+  position: sticky;
+  top: 0;
+  align-self: start;
 }
 
 .admin-page .brand img {
   width: min(100%, 12.5rem);
+  height: auto !important;
 }
 
 .admin-page .brand span {
@@ -225,7 +233,52 @@ body.admin-page {
 }
 
 .admin-page .content {
-  width: min(100%, 70rem);
+  width: min(100%, 76rem);
+  padding: clamp(1.25rem, 3vw, 3rem);
+  border: 1px solid #dce5e9;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 16px 42px #182d3b0b;
+}
+
+.admin-page .content { max-width: none; }
+.portal-layout { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 2rem; align-items: start; }
+.portal-sidebar { min-height: 42rem; display: flex; flex-direction: column; gap: .35rem; padding: 1.15rem; border: 1px solid #d7e2e7; border-radius: .85rem; background: #122b3d; color: #d9e6ed; }
+.sidebar-brand { display: flex; align-items: center; gap: .7rem; padding: .35rem .35rem 1.25rem; border-bottom: 1px solid #ffffff24; font-weight: 700; color: #fff; }
+.sidebar-brand img { width: 8.5rem; height: auto !important; object-fit: contain; }
+.sidebar-label { margin: 1rem .45rem .2rem; color: #8dd6ce; font-size: .67rem; font-weight: 750; letter-spacing: .1em; text-transform: uppercase; }
+.sidebar-link { margin: 0; padding: .68rem .75rem; border: 1px solid transparent; border-radius: .42rem; background: transparent; color: #d9e6ed; text-align: left; font-size: .875rem; font-weight: 600; cursor: pointer; }
+.sidebar-link:hover, .sidebar-link.active { border-color: #75c8c14d; background: #75c8c11f; color: #fff; }
+.sidebar-footer { display: grid; gap: .55rem; margin-top: auto; padding-top: 1rem; border-top: 1px solid #ffffff24; }
+.sidebar-footer a, .sidebar-signout { color: #c8d9e4; font-size: .82rem; text-align: left; }
+.sidebar-signout { margin: 0; padding: .55rem .7rem; border: 1px solid #ffffff38; border-radius: .4rem; background: transparent; cursor: pointer; }
+.portal-main { min-width: 0; }
+.admin-nav h1 { margin: .2rem 0 0; font-size: clamp(1.6rem, 3vw, 2.25rem); color: #182d3b; }
+.eyebrow { color: #025575; font-size: .7rem; font-weight: 750; letter-spacing: .12em; text-transform: uppercase; }
+.admin-scope { align-self: end; color: #526572; font-size: .8rem; }
+.portal-sidebar + .portal-main > .tabs { display: none; }
+
+.admin-page .tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .5rem;
+  padding: .65rem;
+  border: 1px solid #dce5e9;
+  border-radius: .75rem;
+  background: #f3f6f7;
+  overflow: visible;
+}
+
+.admin-page .tabs button[role="tab"] {
+  border: 1px solid transparent;
+  border-radius: .45rem;
+  text-align: left;
+}
+
+.admin-page .tabs button[role="tab"][aria-selected="true"] {
+  border-color: #b9d9dc;
+  background: #e8f5f4;
+  color: #025575;
 }
 
 @media (max-width: 39.999rem) {
@@ -233,6 +286,31 @@ body.admin-page {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(9rem, 30svh) 1fr;
   }
+  .admin-page .brand { min-height: auto; position: static; }
+  .admin-page .content { border-radius: .75rem; padding: 1rem; }
+  .admin-page .tabs { grid-template-columns: 1fr 1fr; }
+  .portal-layout { grid-template-columns: 1fr; gap: 1rem; }
+  .portal-sidebar { min-height: auto; }
+  .sidebar-brand { justify-content: space-between; }
+  .sidebar-link { display: inline-block; width: calc(50% - .3rem); margin-right: .3rem; }
+  .sidebar-footer { margin-top: .75rem; }
+}
+
+/* Keep the administration workspace readable on tablets and narrow desktops. */
+@media (max-width: 64rem) {
+  body.admin-page { grid-template-columns: 1fr; grid-template-rows: auto 1fr; }
+}
+
+/* The portal navigation is the administration sidebar; avoid a second branding
+   column competing with it on the admin surface. */
+.admin-page > .brand { display: none; }
+.admin-page { display: block; min-height: 100svh; background: #eef3f7; }
+.admin-page > .panel { display: block; min-height: 100svh; padding: clamp(1rem, 3vw, 3rem); }
+.admin-page > .panel > .content { width: min(100%, 1180px); margin: 0 auto; }
+.admin-page .portal-layout { grid-template-columns: 15rem minmax(0, 1fr); }
+@media (max-width: 48rem) {
+  .admin-page .portal-layout { grid-template-columns: 1fr; }
+  .admin-page .portal-sidebar { min-height: auto; }
 }
 
 /* Admin navigation */
@@ -1130,6 +1208,7 @@ async function renderClients() {
 function switchTab(tabId) {
   const tabs = document.querySelectorAll('[role="tab"]');
   const panels = document.querySelectorAll('[role="tabpanel"]');
+  document.querySelectorAll('[data-tab-target]').forEach(button => button.classList.toggle('active', button.dataset.tabTarget === tabId));
 
   tabs.forEach(tab => {
     const isActive = tab.id === `tab-${tabId}`;
@@ -1193,6 +1272,9 @@ function setupTabs() {
       }
       tabArray[targetIndex].focus();
     });
+  });
+  document.querySelectorAll('[data-tab-target]').forEach(button => {
+    button.addEventListener('click', () => switchTab(button.dataset.tabTarget));
   });
 }
 
@@ -1446,7 +1528,7 @@ init();</script>
 </head>
 <body class="admin-page">
   <header class="brand">
-    <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect fill='%23fff' width='100' height='100'/%3E%3Ctext x='50' y='55' font-size='40' text-anchor='middle' fill='%2317634c'%3ERG%3C/text%3E%3C/svg%3E" alt="Raymond Gray" style="width: 60px; height: 60px;">
+    <img src="/assets/logo.webp" alt="Raymond Gray">
     <span>Identity administration</span>
   </header>
   <main class="panel">
@@ -1456,10 +1538,22 @@ init();</script>
       <p id="status" role="status">Checking administrator access…</p>
 
       <section id="console" hidden>
-        <nav class="admin-nav">
-          <a href="/account">Your account</a>
-          <button id="signout" class="secondary" type="button">Sign out</button>
-        </nav>
+        <div class="portal-layout">
+          <aside class="portal-sidebar" aria-label="Identity administration navigation">
+            <div class="sidebar-brand"><img src="/assets/raymond-gray-logo.webp" alt="Raymond Gray"></div>
+            <p class="sidebar-label">Accounts &amp; invitations</p>
+            <button type="button" class="sidebar-link active" data-tab-target="accounts">Accounts</button>
+            <button type="button" class="sidebar-link" data-tab-target="invite">Invite account</button>
+            <button type="button" class="sidebar-link" data-tab-target="invitations">Invitation history</button>
+            <p class="sidebar-label">Applications</p>
+            <button type="button" class="sidebar-link" data-tab-target="realms">Realms</button>
+            <button type="button" class="sidebar-link" data-tab-target="clients">Registered apps</button>
+            <button type="button" class="sidebar-link" data-tab-target="register">Register app</button>
+            <button type="button" class="sidebar-link" data-tab-target="connect">Connect client</button>
+            <div class="sidebar-footer"><a href="/account">Account security</a><button id="signout" class="sidebar-signout" type="button">Sign out</button></div>
+          </aside>
+          <div class="portal-main">
+        <nav class="admin-nav"><div><span class="eyebrow">Raymond Gray</span><h1>Identity administration</h1></div><span class="admin-scope">Access control plane</span></nav>
 
         <div class="tabs" role="tablist" aria-label="Administration sections">
           <button role="tab" id="tab-realms" aria-selected="true" aria-controls="panel-realms" tabindex="0">Realms</button>
@@ -1596,6 +1690,8 @@ init();</script>
             </div>
             <button type="submit">Connect client</button>
           </form>
+        </div>
+          </div>
         </div>
       </section>
     </div>

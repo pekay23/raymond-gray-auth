@@ -76,11 +76,12 @@ if (path === '/sign-in') {
   });
 } else if (path === '/mfa') {
   $('heading').textContent = 'Verify your identity';
-  $('intro').textContent = 'Enter the code from your authenticator app.';
+  $('intro').textContent = 'Enter the current six-digit code from your authenticator app.';
+  $('mfa-restart').hidden = false;
   session().then(async current => {
     if (current && !current.user.twoFactorEnabled) {
       $('heading').textContent = 'Set up your authenticator';
-      $('intro').textContent = 'Your Google sign-in is complete. Start setup below to add an authenticator app.';
+      $('intro').textContent = 'Your initial sign-in is complete. Set up an authenticator to protect your account before continuing.';
       $('verify').hidden = true; $('enroll').hidden = false;
       const accountsResponse = await fetch('/api/auth/list-accounts', { credentials: 'same-origin', cache: 'no-store' });
       if (!accountsResponse.ok) throw new Error('We could not check your sign-in methods. Please try again.');
@@ -88,7 +89,7 @@ if (path === '/sign-in') {
       const hasPassword = accounts.some(account => account.providerId === 'credential');
       $('enroll-password-wrap').hidden = !hasPassword;
       $('enroll-password').required = hasPassword;
-      $('enroll-intro').textContent = hasPassword ? 'Set up an authenticator app to protect your account.' : 'You signed in with Google, so no password is needed to set up an authenticator.';
+      $('enroll-intro').textContent = hasPassword ? 'Confirm your account password, then connect your authenticator app.' : 'No account password is required for this sign-in method. Connect your authenticator app.';
     }
     else { $('verify').hidden = false; $('use-backup-code').hidden = Boolean(current); }
   }).catch(error => showError(error.message));
@@ -98,7 +99,8 @@ if (path === '/sign-in') {
     await call(current ? '/api/auth/managed/step-up' : '/api/auth/two-factor/verify-totp', { code });
     if (returnToAccount) location.assign('/account'); else await continueAuthorization();
   });
-  $('use-backup-code').addEventListener('click', () => { $('verify').hidden = true; $('use-backup-code').hidden = true; $('backup-verify').hidden = false; });
+  $('use-backup-code').addEventListener('click', () => { $('verify').hidden = true; $('use-backup-code').hidden = true; $('backup-verify').hidden = false; $('backup-code').focus(); });
+  $('back-to-authenticator').addEventListener('click', () => { $('backup-code').value = ''; $('backup-verify').hidden = true; $('verify').hidden = false; $('use-backup-code').hidden = false; $('code').focus(); });
   bind($('backup-verify'), async () => {
     const code = $('backup-code').value.trim(); $('backup-code').value = '';
     await call('/api/auth/two-factor/verify-backup-code', { code });
@@ -190,11 +192,11 @@ if (path === '/sign-in') {
     $('account-status').textContent = `Signed in as ${current.user.email}.`;
     $('sign-out').hidden = false;
     const verifiedAt = Date.parse(current.session?.twoFactorVerifiedAt || '');
-    const mfaFresh = current.user.twoFactorEnabled === true && current.session?.twoFactorVerified === true && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() + 30_000 && verifiedAt > Date.now() - 15 * 60_000;
+    const mfaFresh = current.user.twoFactorEnabled === true && current.session?.twoFactorVerified === true && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() + 30_000 && verifiedAt > Date.now() - 10 * 60_000;
     if (!mfaFresh) $('verify-mfa').hidden = false;
     $('password-sign-in').hidden = false;
     if (hasPassword) $('password-status').textContent = 'Email and password sign-in is enabled for this account.';
-    else if (!mfaFresh) $('password-status').textContent = 'Verify your identity with MFA before adding email and password sign-in.';
+    else if (!mfaFresh) $('password-status').textContent = 'Verify your identity again before adding email and password sign-in. Security verification is valid for 10 minutes.';
     else {
       $('password-status').textContent = 'Choose a password you will use with this email address. Your password is sent only to Raymond Gray Auth.';
       $('password-form').hidden = false;
@@ -216,7 +218,7 @@ if (path === '/sign-in') {
     }
     if (capabilities.passkeys) {
       $('passkeys').hidden = false;
-      if (!mfaFresh) $('passkey-status').textContent = 'Verify your identity to view or change passkeys.';
+      if (!mfaFresh) $('passkey-status').textContent = 'Verify your identity again to view or change passkeys. Security verification is valid for 10 minutes.';
       else if (!browserSupportsPasskeys()) $('passkey-status').textContent = 'This browser does not support passkeys. Use a supported browser to manage them.';
       else {
         try {

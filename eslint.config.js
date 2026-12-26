@@ -39,6 +39,7 @@ export default [
       'bun.lock',
       'bun.lockb',
       'identity/beta-evaluation/public/assets/',
+      'identity/beta-evaluation/.cloudflare-stage-assets/',
       'identity/beta-evaluation/.preview-upload-account/public/assets/',
     ],
   },

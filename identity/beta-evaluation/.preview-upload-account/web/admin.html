@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Identity administration | Raymond Gray</title>
+  <link rel="icon" href="/assets/logo.webp" type="image/webp">
   <style>:root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   color: #171b1f;
@@ -28,7 +29,7 @@ body {
   gap: .9rem;
   align-items: flex-start;
   color: white;
-  background: linear-gradient(#0008, #0008), url('/assets/workshop.webp') center/cover no-repeat;
+  background: #17634c;
 }
 
 .brand img {
@@ -207,16 +208,23 @@ a {
 
 /* Admin page layout */
 body.admin-page {
-  grid-template-columns: minmax(14rem, 22vw) minmax(0, 1fr);
+  grid-template-columns: minmax(15rem, 18rem) minmax(0, 1fr);
+  background: #f3f6f7;
 }
 
 .admin-page .brand {
   flex-direction: column;
   gap: .75rem;
+  background: #122b3d;
+  min-height: 100svh;
+  position: sticky;
+  top: 0;
+  align-self: start;
 }
 
 .admin-page .brand img {
   width: min(100%, 12.5rem);
+  height: auto !important;
 }
 
 .admin-page .brand span {
@@ -224,7 +232,35 @@ body.admin-page {
 }
 
 .admin-page .content {
-  width: min(100%, 70rem);
+  width: min(100%, 76rem);
+  padding: clamp(1.25rem, 3vw, 3rem);
+  border: 1px solid #dce5e9;
+  border-radius: 1rem;
+  background: #fff;
+  box-shadow: 0 16px 42px #182d3b0b;
+}
+
+.admin-page .tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .5rem;
+  padding: .65rem;
+  border: 1px solid #dce5e9;
+  border-radius: .75rem;
+  background: #f3f6f7;
+  overflow: visible;
+}
+
+.admin-page .tabs button[role="tab"] {
+  border: 1px solid transparent;
+  border-radius: .45rem;
+  text-align: left;
+}
+
+.admin-page .tabs button[role="tab"][aria-selected="true"] {
+  border-color: #b9d9dc;
+  background: #e8f5f4;
+  color: #025575;
 }
 
 @media (max-width: 39.999rem) {
@@ -232,6 +268,9 @@ body.admin-page {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(9rem, 30svh) 1fr;
   }
+  .admin-page .brand { min-height: auto; position: static; }
+  .admin-page .content { border-radius: .75rem; padding: 1rem; }
+  .admin-page .tabs { grid-template-columns: 1fr 1fr; }
 }
 
 /* Admin navigation */

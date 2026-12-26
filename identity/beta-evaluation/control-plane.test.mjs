@@ -92,6 +92,12 @@ test('realm admin, invitation enrollment, and cross-realm isolation', { timeout:
     assert.deepEqual(audit.rows, [{ action: 'invitation.accepted', actorId: 'tech-user' }]);
     assert.equal((await (await get('/users?q=tech')).json()).users.length, 1);
 
+    // An existing employee/customer identity can gain a realm without a new user.
+    assert.equal((await post('/memberships', { userId: 'tech-user', realmId: portal.id, action: 'grant' })).status, 200);
+    assert.equal(await realmAccessAllowed({ pool, clientId: 'portal-web-prod', userId: 'tech-user' }), true);
+    assert.equal(await realmAccessAllowed({ pool, clientId: 'vmms-web-prod', userId: 'tech-user' }), true);
+    assert.equal((await db.query('select id from "user" where id=$1', ['tech-user'])).rows.length, 1);
+
     await db.query('insert into "oauthRefreshToken" (id,token,"clientId","userId","expiresAt","createdAt",scopes) values ($1,$2,$3,$4,now()+interval \'1 hour\',now(),$5)', ['refresh-vmms', 'refresh-token-vmms', 'vmms-web-prod', 'tech-user', JSON.stringify(['openid'])]);
     await db.query('insert into "oauthAccessToken" (id,token,"clientId","userId","expiresAt","createdAt",scopes) values ($1,$2,$3,$4,now()+interval \'1 hour\',now(),$5)', ['access-vmms', 'access-token-vmms', 'vmms-web-prod', 'tech-user', JSON.stringify(['openid'])]);
     assert.equal((await post('/memberships', { userId: 'tech-user', realmId: vmms.id, action: 'revoke' })).status, 200);

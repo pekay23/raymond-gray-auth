@@ -74,9 +74,9 @@ function getActorId(request) {
   return 'anonymous';
 }
 
-export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail, availableProviders = [], availablePasskeys = false, includeEvaluationRoutes = false }) {
+export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail, availableProviders = [], availablePasskeys = false, includeEvaluationRoutes = false, resendApiKey, emailFrom }) {
   const normalizedOrigin = new URL(origin).origin;
-  const controlPlane = createControlPlane({ auth, pool, origin: normalizedOrigin, ownerEmail, revokeUserSessions: async (userId, request) => {
+  const controlPlane = createControlPlane({ auth, pool, origin: normalizedOrigin, ownerEmail, resendApiKey, emailFrom, revokeUserSessions: async (userId, request) => {
     const headers = new Headers(request.headers);
     headers.set('origin', normalizedOrigin);
     headers.set('content-type', 'application/json');

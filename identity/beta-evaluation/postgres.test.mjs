@@ -119,6 +119,10 @@ test('PGlite-backed auth performs synthetic PKCE login and rejects public regist
       body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'synthetic-client', redirect_uri: 'http://127.0.0.1:4400/callback', code: secondCode, code_verifier: randomBytes(32).toString('base64url') }),
     }));
     assert.equal(wrongVerifier.status, 400);
+    // Expired provider sessions cannot authenticate, even with the original cookie.
+    await service.pool.query('update "session" set "expiresAt"=now()-interval \'1 minute\' where "userId"=$1', [user.id]);
+    const expired = await service.auth.handler(new Request('http://127.0.0.1:4300/api/auth/get-session', { headers: { cookie } }));
+    assert.equal(await expired.json(), null);
   } finally {
     if (service) await service.close();
     if (started) await postgres.stop();

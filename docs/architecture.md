@@ -71,3 +71,7 @@ The disposable local identity realm's restart persistence and project-scoped cle
 - [Keycloak production deployment](https://www.keycloak.org/server/configuration-production)
 - [Keycloak hostname/proxy settings](https://www.keycloak.org/server/hostname)
 - [Keycloak download/release](https://www.keycloak.org/downloads)
+
+## Vehicle operations
+
+See the [vehicle operations identity handoff](vehicle-operations-identity.md) for the account lifecycle, limitations and VMMS ownership boundary.

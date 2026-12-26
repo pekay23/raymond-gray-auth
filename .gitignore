@@ -50,3 +50,8 @@ __pycache__/
 /docs/verification/**/persistence-results.json
 
 # Vercel\n.vercel/\n
+identity/beta-evaluation/.cloudflare-stage-assets/
+identity/beta-evaluation/.local-data/
+.dev.vars
+.dev.vars.*
+.DS_Store

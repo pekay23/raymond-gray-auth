@@ -1,0 +1,107 @@
+name: Auth staging gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [auth-staging-candidate]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  BUN_VERSION: "1.4.5"
+  WRANGLER_CONFIG: wrangler.auth-staging.json
+  WRANGLER_VERSION: "4.176.2"
+  STAGING_ORIGIN: https://raymond-gray-auth-staging.mazisiparkes.workers.dev
+
+jobs:
+  verify:
+    name: Verify isolated Auth staging artifact
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile
+          (cd identity/beta-evaluation && bun install --frozen-lockfile)
+      - name: Verify staging config is preview-only
+        run: |
+          test -f "$WRANGLER_CONFIG"
+          test "$(jq -r .name "$WRANGLER_CONFIG")" = "raymond-gray-auth-staging"
+          test "$(jq -r .vars.RG_AUTH_MODE "$WRANGLER_CONFIG")" = "preview"
+          test "$(jq -r .vars.AUTH_CLOUDFLARE_PREVIEW_ORIGIN "$WRANGLER_CONFIG")" = "$STAGING_ORIGIN"
+          test "$(jq -r .vars.AUTH_CLOUDFLARE_FIXTURE_SCHEMA "$WRANGLER_CONFIG")" = "cloudflare_migration_fixture"
+          test "$(jq -r .workers_dev "$WRANGLER_CONFIG")" = "true"
+          test "$(jq -r .preview_urls "$WRANGLER_CONFIG")" = "false"
+          ! grep -Eq 'AUTH_(DATABASE|SECRET|GOOGLE_CLIENT_SECRET)|DATABASE_URL|OIDC_CLIENT_SECRET' "$WRANGLER_CONFIG"
+      - name: Run Cloudflare worker synthetic tests
+        run: bun test identity/beta-evaluation/cloudflare-worker.test.mjs
+      - name: Run core tests
+        run: bun run test
+      - name: Build staging assets
+        run: bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
+      - name: Wrangler staging dry run
+        run: bunx "wrangler@$WRANGLER_VERSION" deploy --config "$WRANGLER_CONFIG" --dry-run
+
+  deploy-staging:
+    name: Deploy verified artifact to Auth staging
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/auth-staging-candidate' && github.repository == 'pekay23/raymond-gray-auth'
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: auth-staging
+    concurrency: auth-staging-deployment
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Require deployment configuration
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          STAGING_GATE: ${{ secrets.AUTH_STAGING_ACCESS_TOKEN }}
+        run: |
+          test -n "$CF_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN" >&2; exit 1; }
+          test -n "$CF_ACCOUNT" || { echo "Missing CLOUDFLARE_ACCOUNT_ID" >&2; exit 1; }
+          test -n "$STAGING_GATE" || { echo "Missing AUTH_STAGING_ACCESS_TOKEN" >&2; exit 1; }
+          test "$(jq -r .account_id "$WRANGLER_CONFIG")" = "$CF_ACCOUNT"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(curl -sS -o /dev/null --max-time 30 -w '%{http_code}' "$STAGING_ORIGIN/sign-in")" = 404
+          test "$(curl -sS -o /dev/null --max-time 30 -w '%{http_code}' -H "x-rg-staging-token: $STAGING_GATE" "$STAGING_ORIGIN/sign-in")" = 200
+      - name: Install dependencies
+        run: |
+          bun install --frozen-lockfile
+          (cd identity/beta-evaluation && bun install --frozen-lockfile)
+      - name: Build staging assets
+        run: bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
+      - name: Deploy staging Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx "wrangler@$WRANGLER_VERSION" deploy --config "$WRANGLER_CONFIG" --keep-vars
+      - name: Safe deployment readback
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx "wrangler@$WRANGLER_VERSION" deployments list --config "$WRANGLER_CONFIG"
+      - name: Protected staging smoke
+        env:
+          STAGING_GATE: ${{ secrets.AUTH_STAGING_ACCESS_TOKEN }}
+        run: |
+          test "$(curl -sS -o /dev/null --max-time 30 -w '%{http_code}' "$STAGING_ORIGIN/sign-in")" = 404
+          test "$(curl --silent --show-error --max-time 30 -w '%{http_code}' -o /tmp/auth-staging.html \
+            -H "x-rg-staging-token: $STAGING_GATE" \
+            "$STAGING_ORIGIN/sign-in")" = 200
+          grep -q '<html' /tmp/auth-staging.html
+          grep -q 'Raymond Gray' /tmp/auth-staging.html

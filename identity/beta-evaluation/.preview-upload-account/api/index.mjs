@@ -3,7 +3,7 @@ import { createProductionAuth, createProtectedPreviewAuth } from '../auth.mjs';
 import { createManagedHandler } from '../handler.mjs';
 
 let service;
-const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': 'default-src \'self\'; base-uri \'none\'; frame-ancestors \'none\'; form-action \'self\'' };
+const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'content-security-policy': 'default-src \'self\'; base-uri \'none\'; frame-ancestors \'none\'; form-action \'self\'; img-src \'self\' data: https://api.qrserver.com; connect-src \'self\'' };
 
 export default {
   async fetch(request) {
@@ -42,7 +42,18 @@ export default {
           return new Response(null, { status: 404, headers });
         }
       }
-      if (request.method === 'GET' && url.pathname === '/') return new Response(null, { status: 302, headers: { ...headers, location: `${service.origin}/sign-in${url.search}` } });
+      // Serve QR code for TOTP enrollment
+      if (request.method === 'GET' && url.pathname === '/api/auth/managed/qr-code') {
+        const uri = url.searchParams.get('uri');
+        if (!uri) return new Response(null, { status: 400, headers });
+        try {
+          const QRCode = await import('qrcode');
+          const dataUrl = await QRCode.default.toDataURL(uri, { width: 256, margin: 2, color: { dark: '#111827', light: '#ffffff' } });
+          return new Response(JSON.stringify({ dataUrl }), { headers: { ...headers, 'content-type': 'application/json' } });
+        } catch (e) {
+          return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { ...headers, 'content-type': 'application/json' } });
+        }
+      }
       if (request.method === 'GET' && ['/sign-in', '/mfa', '/consent', '/account', '/admin'].includes(url.pathname)) {
         if (url.pathname === '/admin') return new Response(await readFile(new URL('../web/admin.html', import.meta.url)), { headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } });
         return new Response(await readFile(new URL('../web/index.html', import.meta.url)), { headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } });

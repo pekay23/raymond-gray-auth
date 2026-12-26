@@ -42,3 +42,7 @@ Each product and environment gets its own client. Do not use wildcard redirect U
 ## Required denial tests
 
 Reject wrong issuer, wrong audience, bad signature, expired/not-yet-valid token, missing/wrong nonce, missing/mismatched state, authorization code replay, PKCE verifier mismatch, redirect mismatch, unapproved/unmapped product account, disabled central identity, suspended product identity, revoked product grant, stale local session and invalid post-logout redirect. Ensure none of these failures is converted into public registration or silent account linking.
+
+## Vehicle operations
+
+The [vehicle operations identity handoff](vehicle-operations-identity.md) defines lifecycle and VMMS capacity checks. No additional identity claims are required.
