@@ -79,6 +79,7 @@ try {
     }catch{if(!response.headersSent)response.writeHead(503);response.end();}
   });
   await new Promise(resolve=>server.listen(4385,'127.0.0.1',resolve));
+  phase='locked browser launch';
   browser=await chromium.launch(process.env.CI === 'true' ? {headless:true} : {channel:'chrome',headless:true});
   const context=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
   let externalRequests=0;const errors=[];
@@ -146,5 +147,5 @@ try {
   const counts=await service.pool.query('select (select count(*)::int from "user" where "emailVerified"=true) active_users,(select count(*)::int from "user" where id=$1 and "emailVerified"=false) retired_tombstone,(select count(*)::int from "account" where "userId"=$1) credentials,(select count(*)::int from "session" where "userId"=$1) sessions,(select count(*)::int from "passkey" where "userId"=$1) passkeys,(select count(*)::int from "twoFactor" where "userId"=$1) factors,(select count(*)::int from "managedIdentityAdmin" where "userId"=$1) admins,(select count(*)::int from "managedRealm" where id=$2) realms,(select count(*)::int from "oauthClient" where "clientId"=$3) clients,(select count(*)::int from evaluation_step_up_attempts where user_id=$1) step_up_attempts,(select count(*)::int from "managedIdentityAudit" where "actorId"=$1) retained_audit',[userId,realmId,clientId]);
   assert.equal(counts.rows[0].active_users,4);assert.equal(counts.rows[0].retired_tombstone,1);for(const key of ['credentials','sessions','passkeys','factors','step_up_attempts','admins','realms','clients'])assert.equal(counts.rows[0][key],0);assert.equal(counts.rows[0].retained_audit,1);
   console.log(JSON.stringify({retired:true,counts:counts.rows[0],externalRequests,errors}));
-}catch(error){console.log(JSON.stringify({failedPhase:phase,error:error.name,location:error.stack?.split('\n').find(l=>l.includes('verify-disposable-preview-hook-browser.mjs')),statusActual:typeof error.actual==='number'?error.actual:undefined,statusExpected:typeof error.expected==='number'?error.expected:undefined}));process.exitCode=1;}
+}catch(error){console.log(JSON.stringify({failedPhase:phase,error:error.name,location:error.stack?.split('\n').find(l=>l.includes('preview-fixture-browser-harness.mjs')),statusActual:typeof error.actual==='number'?error.actual:undefined,statusExpected:typeof error.expected==='number'?error.expected:undefined}));process.exitCode=1;}
 finally {if(browser)await browser.close();if(server)await new Promise(resolve=>server.close(resolve));if(service)await service.close();await wire.stop();await db.close();}

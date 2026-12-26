@@ -96,7 +96,7 @@ jobs:
             test -s "identity/beta-evaluation/.cloudflare-stage-assets/assets/$asset"
           done
       - name: Install locked Playwright Chromium for disposable browser fixture
-        run: ./node_modules/.bin/playwright install --with-deps chromium
+        run: node node_modules/playwright/cli.js install --with-deps chromium
       - name: Exercise finite synthetic fixture in actual isolated Chromium
         run: |
           ln -s "$GITHUB_WORKSPACE/node_modules/playwright" "$AUTH_REVIEW_ROOT/identity/beta-evaluation/node_modules/playwright"
