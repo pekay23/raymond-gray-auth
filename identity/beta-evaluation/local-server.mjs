@@ -95,7 +95,7 @@ const server = createServer(async (request, response) => {
     }
     if (request.method === 'GET' && url.pathname === '/api/auth/managed/qr-code') {
       const uri = url.searchParams.get('uri');
-      if (!uri) return send(response, 400, JSON.stringify({ error: 'Missing URI' }), 'application/json');
+      if (!isTotpUri(uri) || (request.headers.origin && request.headers.origin !== url.origin)) return send(response, 400, JSON.stringify({ error: 'Invalid QR request' }), 'application/json');
       return send(response, 200, JSON.stringify({ dataUrl: await QRCode.toDataURL(uri, { width: 256, margin: 2 }) }), 'application/json');
     }
     if (!url.pathname.startsWith('/api/auth/') && !['/evaluation/step-up', '/evaluation/capabilities'].includes(url.pathname)) return send(response, 404, 'Not found', 'text/plain');
@@ -113,5 +113,11 @@ const server = createServer(async (request, response) => {
     response.end(Buffer.from(await result.arrayBuffer()));
   } catch { if (!response.headersSent) send(response, 500, 'Request failed', 'text/plain'); else response.end(); }
 });
+
+function isTotpUri(value) {
+  if (typeof value !== 'string' || value.length < 16 || value.length > 2048 || !value.startsWith('otpauth://totp/')) return false;
+  try { const parsed = new URL(value); return !parsed.username && !parsed.password && !parsed.hash && parsed.hostname === 'totp' && parsed.searchParams.has('secret'); } catch { return false; }
+}
+
 server.listen(4300, '::', () => console.log('Synthetic identity evaluation listening on http://localhost:4300/sign-in'));
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => server.close(async () => { await service.close(); await postgres.stop(); await db.close(); }));

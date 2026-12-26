@@ -45,13 +45,13 @@ export default {
       // Serve QR code for TOTP enrollment
       if (request.method === 'GET' && url.pathname === '/api/auth/managed/qr-code') {
         const uri = url.searchParams.get('uri');
-        if (!uri) return new Response(null, { status: 400, headers });
+        if (!isTotpUri(uri) || !sameOriginFetch(request, url.origin)) return new Response(null, { status: 400, headers });
         try {
           const QRCode = await import('qrcode');
           const dataUrl = await QRCode.default.toDataURL(uri, { width: 256, margin: 2, color: { dark: '#111827', light: '#ffffff' } });
           return new Response(JSON.stringify({ dataUrl }), { headers: { ...headers, 'content-type': 'application/json' } });
-        } catch (e) {
-          return new Response(JSON.stringify({ error: e.message }), { status: 500, headers: { ...headers, 'content-type': 'application/json' } });
+        } catch {
+          return new Response(JSON.stringify({ error: 'QR code unavailable.' }), { status: 503, headers: { ...headers, 'content-type': 'application/json' } });
         }
       }
       if (request.method === 'GET' && ['/sign-in', '/mfa', '/consent', '/account', '/admin'].includes(url.pathname)) {
@@ -74,3 +74,17 @@ export default {
     }
   },
 };
+
+function isTotpUri(value) {
+  if (typeof value !== 'string' || value.length < 16 || value.length > 2048 || !value.startsWith('otpauth://totp/')) return false;
+  try {
+    const parsed = new URL(value);
+    return !parsed.username && !parsed.password && !parsed.hash && parsed.hostname === 'totp' && parsed.searchParams.has('secret');
+  } catch { return false; }
+}
+
+function sameOriginFetch(request, origin) {
+  const fetchSite = request.headers.get('sec-fetch-site');
+  const requestOrigin = request.headers.get('origin');
+  return (!requestOrigin || requestOrigin === origin) && (!fetchSite || fetchSite === 'same-origin' || fetchSite === 'same-site');
+}
