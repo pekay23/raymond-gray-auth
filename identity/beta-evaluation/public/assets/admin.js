@@ -236,11 +236,12 @@ async function renderAccounts() {
         esc(u.name),
         esc(u.email),
         u.emailVerified ? '<span class="badge badge-verified">Verified</span>' : '<span class="badge badge-unverified">Unverified</span>',
-        realms.length ? membershipCells : '<span class="muted">No realms</span>'
+        realms.length ? membershipCells : '<span class="muted">No realms</span>',
+        `<button type="button" class="action-btn" data-user="${esc(u.id)}" data-action="subject" aria-label="Copy OIDC subject for ${esc(u.name)}">Copy subject</button>`
       ];
     });
 
-    const headers = ['Name', 'Email', 'Status', realms.length ? 'Realm actions' : ''];
+    const headers = ['Name', 'Email', 'Status', realms.length ? 'Realm actions' : '', 'OIDC subject'];
     $('users').innerHTML = createTable(headers, rows, 'No accounts match.');
   } catch (error) {
     $('users').innerHTML = `<p class="empty-state" style="color: #b54634;">Failed to load accounts: ${esc(error.message)}</p>`;
@@ -443,6 +444,18 @@ $('realm-form').addEventListener('submit', async event => {
 $('users').addEventListener('click', async event => {
   const button = event.target.closest('button[data-user]');
   if (!button) return;
+  if (button.dataset.action === 'subject') {
+    setButtonLoading(button, true);
+    try {
+      const purpose = window.prompt('Purpose for this audited identity lookup:');
+      if (!purpose || purpose.trim().length < 3) return;
+      const result = await api(`/users/${encodeURIComponent(button.dataset.user)}/subject?purpose=${encodeURIComponent(purpose.trim())}`);
+      await navigator.clipboard.writeText(`${result.subject}\n${result.issuer}`);
+      toastSuccess('Identity details copied', 'Subject and issuer copied. This does not grant VMMS access.');
+    } catch (error) { toastError('Could not copy subject', error.message); }
+    finally { setButtonLoading(button, false); }
+    return;
+  }
   if (button.dataset.action === 'revoke' && !confirm('Remove this user from the realm, revoke its identity-provider tokens, and sign them out of connected apps? They may need to sign in again to other realms.')) return;
   setButtonLoading(button, true);
   try {

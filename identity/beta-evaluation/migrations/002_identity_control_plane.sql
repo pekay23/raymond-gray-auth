@@ -59,9 +59,11 @@ create table if not exists "managedIdentityAudit" (
   action text not null,
   "targetType" text not null,
   "targetId" text not null,
+  purpose text not null default 'administration',
   outcome text not null check (outcome in ('success','denied')),
   "createdAt" timestamptz not null default now()
 );
+alter table "managedIdentityAudit" add column if not exists purpose text not null default 'administration';
 create index if not exists "managedRealmMembership_user_idx" on "managedRealmMembership"("userId", status);
 create index if not exists "managedIdentityAudit_created_idx" on "managedIdentityAudit"("createdAt" desc);
 

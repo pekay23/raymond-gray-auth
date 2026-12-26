@@ -57,8 +57,8 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
     catch (error) { await client.query('rollback'); throw error; }
     finally { client.release(); }
   }
-  async function log(db, actorId, action, targetType, targetId) {
-    await db.query('insert into "managedIdentityAudit" (id,"actorId",action,"targetType","targetId",outcome) values ($1,$2,$3,$4,$5,$6)', [randomUUID(), actorId, action, targetType, targetId, 'success']);
+  async function log(db, actorId, action, targetType, targetId, purpose = 'administration') {
+    await db.query('insert into "managedIdentityAudit" (id,"actorId",action,"targetType","targetId",purpose,outcome) values ($1,$2,$3,$4,$5,$6,$7)', [randomUUID(), actorId, action, targetType, targetId, purpose, 'success']);
   }
 
   return async request => {
@@ -126,6 +126,19 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         const items = hasMore ? result.rows.slice(0, -1) : result.rows;
         const nextCursor = hasMore ? items[items.length - 1].id : null;
         return json({ users: items, nextCursor, hasMore });
+      }
+      if (request.method === 'GET' && path.startsWith('/users/') && path.endsWith('/subject')) {
+        const userId = decodeURIComponent(path.slice('/users/'.length, -'/subject'.length));
+        if (!/^[A-Za-z0-9_-]{1,128}$/.test(userId)) return json({ error: 'Invalid account identifier.' }, 400);
+        const purpose = (url.searchParams.get('purpose') || '').trim().slice(0, 200);
+        if (purpose.length < 3) return json({ error: 'A purpose is required.' }, 400);
+        const result = await transaction(async db => {
+          const user = await db.query('select id from "user" where id=$1', [userId]);
+          if (!user.rowCount) return null;
+          await log(db, actor.user.id, 'user.subject.read', 'user', userId, purpose);
+          return { subject: user.rows[0].id, issuer: `${origin}/api/auth` };
+        });
+        return result ? json(result) : json({ error: 'Account not found.' }, 404);
       }
       if (request.method === 'GET' && path === '/invitations') {
         const limit = parseLimit(url.searchParams.get('limit'));

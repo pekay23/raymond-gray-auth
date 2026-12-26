@@ -91,6 +91,13 @@ test('realm admin, invitation enrollment, and cross-realm isolation', { timeout:
     const audit = await db.query('select action,"actorId" from "managedIdentityAudit" where action=$1', ['invitation.accepted']);
     assert.deepEqual(audit.rows, [{ action: 'invitation.accepted', actorId: 'tech-user' }]);
     assert.equal((await (await get('/users?q=tech')).json()).users.length, 1);
+    assert.equal((await get('/users/tech-user/subject')).status, 400);
+    const subject = await get('/users/tech-user/subject?purpose=VMMS%20identity%20verification');
+    assert.equal(subject.status, 200);
+    assert.deepEqual(await subject.json(), { subject: 'tech-user', issuer: 'https://auth.example.test/api/auth' });
+    const subjectAudit = await db.query('select action,"targetType","targetId",purpose,"outcome" from "managedIdentityAudit" where action=$1', ['user.subject.read']);
+    assert.deepEqual(subjectAudit.rows, [{ action: 'user.subject.read', targetType: 'user', targetId: 'tech-user', purpose: 'VMMS identity verification', outcome: 'success' }]);
+    assert.equal((await get('/users/not-a-user/subject?purpose=VMMS%20identity%20verification')).status, 404);
 
     // An existing employee/customer identity can gain a realm without a new user.
     assert.equal((await post('/memberships', { userId: 'tech-user', realmId: portal.id, action: 'grant' })).status, 200);
