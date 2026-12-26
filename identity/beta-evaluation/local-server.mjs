@@ -52,7 +52,7 @@ const assets = new Map([
 ]);
 // The synthetic page intentionally uses inline bootstrap code; keep this exception
 // loopback-only and separate from the production CSP, which uses external assets.
-const send = (response, status, body, type) => { response.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; base-uri 'none'; frame-ancestors 'none'; form-action 'self'", 'referrer-policy': 'no-referrer' }); response.end(body); };
+const send = (response, status, body, type) => { response.writeHead(status, { 'content-type': type, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'content-security-policy': 'default-src \'self\'; script-src \'self\' \'unsafe-inline\'; style-src \'self\' \'unsafe-inline\'; img-src \'self\' data:; base-uri \'none\'; frame-ancestors \'none\'; form-action \'self\'', 'referrer-policy': 'no-referrer' }); response.end(body); };
 const server = createServer(async (request, response) => {
   try {
     if (request.headers.host !== 'localhost:4300' && request.headers.host !== '127.0.0.1:4300') return send(response, 400, 'Bad request', 'text/plain');

@@ -5,8 +5,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in | Raymond Gray</title>
-  <link rel="icon" href="/favicon-32x32.png" sizes="32x32" type="image/png">
-  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="icon" href="/assets/favicon-32x32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
   <style>:root {
   font-family: Inter, "Segoe UI", Arial, sans-serif;
   color: #171b1f;
@@ -1004,7 +1004,7 @@ if (path === '/sign-in') {
       const signIn = document.createElement('a'); signIn.href = '/sign-in'; signIn.textContent = 'Sign in'; $('account-list').append(signIn);
       return;
     }
-    if (!new URLSearchParams(location.search).has('returnTo')) {
+    if (!returnToAccount) {
       const adminAccess = await fetch('/api/auth/managed/admin/overview', { credentials: 'same-origin', cache: 'no-store' });
       if (adminAccess.ok) { location.replace('/admin'); return; }
     }
