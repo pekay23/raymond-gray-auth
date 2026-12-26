@@ -112,6 +112,13 @@ test('realm admin, invitation enrollment, and cross-realm isolation', { timeout:
     assert.deepEqual(audit.rows, [{ action: 'invitation.accepted', actorId: 'tech-user' }]);
     assert.equal((await (await get('/users?q=tech')).json()).users.length, 1);
     assert.equal((await get('/users/tech-user/subject')).status, 400);
+    // Simulate an installation that applied the original version of migration 002.
+    await db.exec('alter table "managedIdentityAudit" drop column purpose');
+    assert.equal((await get('/users/tech-user/subject?purpose=VMMS%20identity%20verification')).status, 503);
+    const auditMigration = await readFile(new URL('./migrations/003_audit_lookup_purpose.sql', import.meta.url), 'utf8');
+    await db.exec(auditMigration);
+    await db.exec(auditMigration);
+    assert.equal((await db.query('select version from "managedIdentitySchemaMigration" where version=3')).rows.length, 1);
     const subject = await get('/users/tech-user/subject?purpose=VMMS%20identity%20verification');
     assert.equal(subject.status, 200);
     assert.deepEqual(await subject.json(), { subject: 'tech-user', issuer: 'https://auth.example.test/api/auth' });

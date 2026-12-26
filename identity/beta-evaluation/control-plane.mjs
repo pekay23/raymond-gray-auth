@@ -352,6 +352,7 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
       console.error('Control plane error', { correlationId, path, actor: actor?.user?.id, error: error.message, stack: error.stack });
       if (error?.code === '23505') return json({ error: 'That slug, membership, or client assignment already exists.' }, 409);
       if (error?.code === '42P01') return json({ error: 'Control plane migration is not installed.' }, 503);
+      if (error?.code === '42703' && /column "purpose" of relation "managedIdentityAudit" does not exist/.test(error.message)) return json({ error: 'Audit lookup requires a database migration. Contact your administrator.', correlationId }, 503);
       return json({ error: 'Request could not be completed.', correlationId }, 500);
     }
   };
