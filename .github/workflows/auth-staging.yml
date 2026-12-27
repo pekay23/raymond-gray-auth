@@ -1,107 +1,83 @@
-name: Auth staging gate
-
+name: Auth approved final finite hosted acceptance
 on:
-  pull_request:
-    branches: [main]
-  push:
-    branches: [auth-staging-candidate]
   workflow_dispatch:
-
 permissions:
   contents: read
-
-env:
-  BUN_VERSION: "1.4.5"
-  WRANGLER_CONFIG: wrangler.auth-staging.json
-  WRANGLER_VERSION: "4.176.2"
-  STAGING_ORIGIN: https://raymond-gray-auth-staging.mazisiparkes.workers.dev
-
+concurrency:
+  group: auth-staging-deployment
+  cancel-in-progress: false
 jobs:
-  verify:
-    name: Verify isolated Auth staging artifact
+  hosted-test:
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'pekay23/raymond-gray-auth' && github.ref == 'refs/heads/codex/auth-final-stage-hosted-review'
     runs-on: ubuntu-latest
+    timeout-minutes: 32
+    env:
+      EXPECTED_SOURCE: b7fd6b93669f67b9b3a1874f35b1905a10c473cd
+      WRANGLER_SEND_METRICS: 'false'
+      EXPECTED_ACCOUNT: b92155512e8604bae644ef0e55f94749
+      EXPECTED_STAGE: raymond-gray-auth-staging
+      EXPECTED_ACTIVE: 6dcd16f2-ff14-4ff1-bd40-207305dea856
+      EXPECTED_ORIGIN: https://raymond-gray-auth-staging.mazisiparkes.workers.dev
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 10
           persist-credentials: false
       - uses: oven-sh/setup-bun@v2
         with:
-          bun-version: ${{ env.BUN_VERSION }}
-      - name: Install dependencies
+          bun-version: '1.4.5'
+      - name: Build pinned stage candidate without deployment credentials
+        shell: bash
         run: |
-          bun install --frozen-lockfile --linker isolated
-          node scripts/verify-cloudflare-auth-dependencies.mjs
-      - name: Verify staging config is preview-only
-        run: |
-          test -f "$WRANGLER_CONFIG"
-          test "$(jq -r .name "$WRANGLER_CONFIG")" = "raymond-gray-auth-staging"
-          test "$(jq -r .vars.RG_AUTH_MODE "$WRANGLER_CONFIG")" = "preview"
-          test "$(jq -r .vars.AUTH_CLOUDFLARE_PREVIEW_ORIGIN "$WRANGLER_CONFIG")" = "$STAGING_ORIGIN"
-          test "$(jq -r .vars.AUTH_CLOUDFLARE_FIXTURE_SCHEMA "$WRANGLER_CONFIG")" = "cloudflare_migration_fixture"
-          test "$(jq -r .workers_dev "$WRANGLER_CONFIG")" = "true"
-          test "$(jq -r .preview_urls "$WRANGLER_CONFIG")" = "false"
-          ! grep -Eq 'AUTH_(DATABASE|SECRET|GOOGLE_CLIENT_SECRET)|DATABASE_URL|OIDC_CLIENT_SECRET' "$WRANGLER_CONFIG"
-      - name: Run Cloudflare worker synthetic tests
-        run: bun test identity/beta-evaluation/cloudflare-worker.test.mjs
-      - name: Run core tests
-        run: bun run test
-      - name: Build staging assets
-        run: bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
-      - name: Wrangler staging dry run
-        run: bunx "wrangler@$WRANGLER_VERSION" deploy --config "$WRANGLER_CONFIG" --dry-run
-
-  deploy-staging:
-    name: Deploy verified artifact to Auth staging
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/auth-staging-candidate' && github.repository == 'pekay23/raymond-gray-auth'
-    needs: verify
-    runs-on: ubuntu-latest
-    environment: auth-staging
-    concurrency: auth-staging-deployment
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: ${{ env.BUN_VERSION }}
-      - name: Require deployment configuration
-        env:
-          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CF_ACCOUNT: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-          STAGING_GATE: ${{ secrets.AUTH_STAGING_ACCESS_TOKEN }}
-        run: |
-          test -n "$CF_TOKEN" || { echo "Missing CLOUDFLARE_API_TOKEN" >&2; exit 1; }
-          test -n "$CF_ACCOUNT" || { echo "Missing CLOUDFLARE_ACCOUNT_ID" >&2; exit 1; }
-          test -n "$STAGING_GATE" || { echo "Missing AUTH_STAGING_ACCESS_TOKEN" >&2; exit 1; }
-          test "$(jq -r .account_id "$WRANGLER_CONFIG")" = "$CF_ACCOUNT"
+          set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          test "$(curl -sS -o /dev/null --max-time 30 -w '%{http_code}' "$STAGING_ORIGIN/sign-in")" = 404
-          test "$(curl -sS -o /dev/null --max-time 30 -w '%{http_code}' -H "x-rg-staging-token: $STAGING_GATE" "$STAGING_ORIGIN/sign-in")" = 200
-      - name: Install dependencies
-        run: |
-          bun install --frozen-lockfile --linker isolated
-          node scripts/verify-cloudflare-auth-dependencies.mjs
-      - name: Build staging assets
-        run: bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
-      - name: Deploy staging Worker
+          git merge-base --is-ancestor "$EXPECTED_SOURCE" "$GITHUB_SHA"
+          test "$(git diff --name-only "$EXPECTED_SOURCE" "$GITHUB_SHA" | LC_ALL=C sort | paste -sd ',' -)" = ".github/workflows/auth-staging.yml,identity/beta-evaluation/hosted-finite-fixture-browser.mjs,identity/beta-evaluation/hosted-finite-fixture-readiness.mjs,identity/beta-evaluation/hosted-finite-fixture-readiness.test.mjs,identity/beta-evaluation/hosted-finite-fixture-runner.mjs"
+          git show d367f38c53ba8aebb26fe1096230573f151a9bdd:wrangler.auth-staging.json > "$RUNNER_TEMP/wrangler.auth-staging-core.json"
+          bun install --frozen-lockfile --ignore-scripts
+          node node_modules/playwright/cli.js install --with-deps chromium
+          root="$RUNNER_TEMP/auth-stage-pinned"
+          mkdir -p "$root"
+          git archive "$EXPECTED_SOURCE" wrangler.auth-staging.json \
+            identity/beta-evaluation/package.json identity/beta-evaluation/bun.lock \
+            identity/beta-evaluation/auth.mjs identity/beta-evaluation/handler.mjs \
+            identity/beta-evaluation/control-plane.mjs identity/beta-evaluation/evaluation-config.mjs \
+            identity/beta-evaluation/step-up.mjs identity/beta-evaluation/mfa-assurance.mjs \
+            identity/beta-evaluation/cloudflare-worker.mjs identity/beta-evaluation/cloudflare-preview-fixture-worker.mjs \
+            identity/beta-evaluation/public/assets identity/beta-evaluation/web \
+            identity/beta-evaluation/scripts/build-passkey-client.mjs \
+            identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs | tar -xf - -C "$root"
+          cp identity/beta-evaluation/hosted-finite-fixture-{browser,readiness,readiness.test,runner}.mjs "$root/identity/beta-evaluation/"
+          cp "$RUNNER_TEMP/wrangler.auth-staging-core.json" "$root/wrangler.auth-staging-core.json"
+          cd "$root"
+          test "$(sha256sum wrangler.auth-staging.json | cut -d' ' -f1)" = 089f44ae1dac96189061f9291677e071d8c2a7ce51d0f832504aa9f3bd36d2ea
+          jq -e --arg account "$EXPECTED_ACCOUNT" --arg worker "$EXPECTED_STAGE" --arg origin "$EXPECTED_ORIGIN" '.account_id==$account and .name==$worker and .main=="identity/beta-evaluation/cloudflare-preview-fixture-worker.mjs" and .vars.RG_AUTH_MODE=="preview" and .vars.AUTH_CLOUDFLARE_PREVIEW_ORIGIN==$origin and .vars.AUTH_CLOUDFLARE_FIXTURE_SCHEMA=="cloudflare_migration_fixture" and .workers_dev==true and .preview_urls==false and (.routes|not)' wrangler.auth-staging.json >/dev/null
+          cd identity/beta-evaluation
+          bun install --frozen-lockfile --ignore-scripts
+          node -e 'const fs=require("fs"); for (const n of ["better-auth","@better-auth/oauth-provider","@better-auth/passkey"]) if(JSON.parse(fs.readFileSync("node_modules/"+n+"/package.json")).version!=="1.8.0-beta.10") process.exit(1)'
+          cd "$root"
+          node identity/beta-evaluation/scripts/build-passkey-client.mjs
+          node identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
+          (cd identity/beta-evaluation/.cloudflare-stage-assets && find . -type f -print0 | sort -z | xargs -0 sha256sum | sed 's#  \./#  #' > "$root/stage-assets.sha256")
+          test "$(sha256sum stage-assets.sha256|cut -d' ' -f1)" = f01434fb1379f64bb96db39aa708a73dd5cc9bc0a96837cb8b6e8177809c8f11
+          bunx wrangler@4.176.2 deploy --config wrangler.auth-staging.json --dry-run --outdir "$root/bundle"
+          test "$(sha256sum bundle/cloudflare-preview-fixture-worker.js|cut -d' ' -f1)" = e3e8d01b01eab304a66c9e57e839b9255af34077653960784dc94656d5a43c9e
+          echo 'Pinned config, assets and Worker bundle matched.'
+
+          test "$(sha256sum wrangler.auth-staging-core.json|cut -d' ' -f1)" = 6d2ebfbff8fe439ea8477601ae4a767931ce4f454e60ecb7a8567f52e25d2387
+          bunx wrangler@4.176.2 deploy --config wrangler.auth-staging-core.json --dry-run --outdir "$root/core-bundle"
+          test "$(sha256sum core-bundle/cloudflare-worker.js|cut -d' ' -f1)" = cda157c715e7c590b59ae78831685f76c3e461808f0a9e93323df671c632ac8a
+          ln -s "$GITHUB_WORKSPACE/node_modules/playwright" "$root/identity/beta-evaluation/node_modules/playwright"
+          node --check identity/beta-evaluation/hosted-finite-fixture-browser.mjs
+          node --check identity/beta-evaluation/hosted-finite-fixture-runner.mjs
+          node --test identity/beta-evaluation/hosted-finite-fixture-readiness.test.mjs
+      - name: Finite hosted acceptance, retirement and protected core or rollback
+        shell: bash
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx "wrangler@$WRANGLER_VERSION" deploy --config "$WRANGLER_CONFIG" --keep-vars
-      - name: Safe deployment readback
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx "wrangler@$WRANGLER_VERSION" deployments list --config "$WRANGLER_CONFIG"
-      - name: Protected staging smoke
-        env:
-          STAGING_GATE: ${{ secrets.AUTH_STAGING_ACCESS_TOKEN }}
         run: |
-          test "$(curl -sS -o /dev/null --max-time 30 -w '%{http_code}' "$STAGING_ORIGIN/sign-in")" = 404
-          test "$(curl --silent --show-error --max-time 30 -w '%{http_code}' -o /tmp/auth-staging.html \
-            -H "x-rg-staging-token: $STAGING_GATE" \
-            "$STAGING_ORIGIN/sign-in")" = 200
-          grep -q '<html' /tmp/auth-staging.html
-          grep -q 'Raymond Gray' /tmp/auth-staging.html
+          set -euo pipefail
+          cd "$RUNNER_TEMP/auth-stage-pinned"
+          node identity/beta-evaluation/hosted-finite-fixture-runner.mjs
