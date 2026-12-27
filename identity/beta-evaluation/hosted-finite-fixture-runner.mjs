@@ -12,8 +12,8 @@ const stage='raymond-gray-auth-staging';
 const old='6dcd16f2-ff14-4ff1-bd40-207305dea856';
 const priorTemporary='732ff564-98bf-4601-87bf-662df0aea019';
 const priorClean='21272575-09c4-4b11-97b4-65827c8a9d2d';
-// Literal receipt must be filled only after independent inactive upload verification.
-const candidate='UNSET_FINAL_INACTIVE_ID';
+// Independently read back from successful approved inactive upload run 52032572809.
+const candidate='bea553ed-904f-456f-a921-02100591d91b';
 const candidateEtag='0ec67ecc49c49d17e030c7ac187295499f11a4b204808e4b735d0f09f0d006b8';
 const sha=x=>createHash('sha256').update(x).digest('hex');
 const config='wrangler.auth-staging.json';
