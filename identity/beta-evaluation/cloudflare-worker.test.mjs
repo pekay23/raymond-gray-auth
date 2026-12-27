@@ -59,7 +59,7 @@ test('production VMMS logout confirmation allows only the registered return orig
     createService:()=>({origin:prod,close:async()=>{}}),
     createHandler:()=>async()=>new Response('<form>Confirm logout</form>',{headers:{'content-type':'text/html'}})
   });
-  const path='/api/auth/oauth2/end-session?client_id=synthetic&post_logout_redirect_uri='+encodeURIComponent('https://vmms.raymond-gray.org/api/v1/auth/oidc/logout/callback');
+  const path=`/api/auth/oauth2/end-session?client_id=synthetic&post_logout_redirect_uri=${encodeURIComponent('https://vmms.raymond-gray.org/api/v1/auth/oidc/logout/callback')}`;
   const live=await worker.fetch(req(path,{origin:prod,auth:false}),prodEnv);
   assert.match(live.headers.get('content-security-policy'),/form-action 'self' https:\/\/vmms\.raymond-gray\.org;/);
   const other=await worker.fetch(req(path.replace('vmms.raymond-gray.org','other.example'),{origin:prod,auth:false}),prodEnv);

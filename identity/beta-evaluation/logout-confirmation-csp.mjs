@@ -14,8 +14,8 @@ export function allowVmmsLogoutConfirmationRedirect(request, response) {
       params.get('post_logout_redirect_uri') !== vmmsCallback ||
       response.status !== 200 || !response.headers.get('content-type')?.toLowerCase().includes('text/html')) return response;
   const policy = response.headers.get('content-security-policy');
-  if (!policy?.includes("form-action 'self';")) return response;
+  if (!policy?.includes('form-action \'self\';')) return response;
   const headers = new Headers(response.headers);
-  headers.set('content-security-policy', policy.replace("form-action 'self';", "form-action 'self' https://vmms.raymond-gray.org;"));
+  headers.set('content-security-policy', policy.replace('form-action \'self\';', 'form-action \'self\' https://vmms.raymond-gray.org;'));
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
