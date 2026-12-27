@@ -53,3 +53,17 @@ test('canonical root redirects only GET/HEAD to existing sign-in, discards arbit
   assert.equal((await worker.fetch(req('/',{auth:false}),previewEnv)).status,404);
   const gated=await worker.fetch(req('/?next=https://example.invalid'),previewEnv);assert.equal(gated.status,302);assert.equal(gated.headers.get('location'),`${preview}/sign-in`);assert.equal(gated.headers.get('x-robots-tag'),'noindex, nofollow');
 });
+
+test('production VMMS logout confirmation allows only the registered return origin', async () => {
+  const worker=createCloudflareWorker({
+    createService:()=>({origin:prod,close:async()=>{}}),
+    createHandler:()=>async()=>new Response('<form>Confirm logout</form>',{headers:{'content-type':'text/html'}})
+  });
+  const path='/api/auth/oauth2/end-session?client_id=synthetic&post_logout_redirect_uri='+encodeURIComponent('https://vmms.raymond-gray.org/api/v1/auth/oidc/logout/callback');
+  const live=await worker.fetch(req(path,{origin:prod,auth:false}),prodEnv);
+  assert.match(live.headers.get('content-security-policy'),/form-action 'self' https:\/\/vmms\.raymond-gray\.org;/);
+  const other=await worker.fetch(req(path.replace('vmms.raymond-gray.org','other.example'),{origin:prod,auth:false}),prodEnv);
+  assert.match(other.headers.get('content-security-policy'),/form-action 'self';/);
+  const stage=await worker.fetch(req(path),previewEnv);
+  assert.match(stage.headers.get('content-security-policy'),/form-action 'self';/);
+});
