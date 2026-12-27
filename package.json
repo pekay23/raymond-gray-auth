@@ -24,7 +24,7 @@
     "lint": "eslint .",
     "test": "bun test",
     "audit:repository": "node scripts/audit-repository-size.mjs",
-    "test:unit": "node --test identity/src/evaluation-config.test.mjs identity/beta-evaluation/auth.test.mjs identity/beta-evaluation/control-plane.test.mjs identity/beta-evaluation/mfa-assurance.test.mjs identity/beta-evaluation/mfa.test.mjs identity/beta-evaluation/tests/client-editor.test.mjs provisioning/test/app.test.mjs provisioning/test/domain.test.mjs provisioning/test/service-auth.test.mjs provisioning/test/worker.test.mjs",
+    "test:unit": "node --test identity/beta-evaluation/logout-confirmation-csp.test.mjs identity/src/evaluation-config.test.mjs identity/beta-evaluation/auth.test.mjs identity/beta-evaluation/control-plane.test.mjs identity/beta-evaluation/mfa-assurance.test.mjs identity/beta-evaluation/mfa.test.mjs identity/beta-evaluation/tests/client-editor.test.mjs provisioning/test/app.test.mjs provisioning/test/domain.test.mjs provisioning/test/service-auth.test.mjs provisioning/test/worker.test.mjs",
     "test:ui": "node identity/beta-evaluation/scripts/build-ui.mjs && node --test identity/beta-evaluation/tests/redesign-shell.test.mjs"
   },
   "devDependencies": {
