@@ -58,7 +58,7 @@ async function continueAuthorization() {
     return;
   }
   const result = await call('/api/auth/oauth2/continue', { postLogin: true, oauth_query: query });
-  if (result.url) location.assign(result.url);
+  if (result.url) await followProviderRedirect(result.url);
   else throw new Error('We could not continue. Return to the application and try again.');
 }
 function bind(form, action) {
@@ -67,10 +67,77 @@ function bind(form, action) {
     try { await action(); } catch (error) { showError(error.message || 'Please try again.'); } finally { button.disabled = false; }
   });
 }
+// The provider signs the OAuth query. Its prelogin endpoint verifies that
+// signature and the client ID before we display the app or callback host.
+const handoffTools = () => import('/assets/redirect-handoff.mjs');
+const verifiedRequest = oauthQuery && ['/sign-in', '/mfa', '/consent'].includes(path)
+  ? (async () => {
+    const { requestCallback } = await handoffTools();
+    const callback = requestCallback(oauthQuery, location.origin);
+    if (!callback) return null;
+    const response = await fetch('/api/auth/oauth2/public-client-prelogin', {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ client_id: searchParams.get('client_id'), oauth_query: oauthQuery }),
+    });
+    if (!response.ok) return null;
+    const client = await response.json();
+    const name = String(client.client_name || client.name || 'Application').trim().slice(0, 120) || 'Application';
+    return { name, callback };
+  })().catch(() => null) : Promise.resolve(null);
+
+if (oauthQuery && ['/sign-in', '/mfa', '/consent'].includes(path)) {
+  verifiedRequest.then(request => {
+    if (!request) {
+      $('request-context').hidden = false;
+      $('request-context').textContent = 'This application request could not be verified. Return to the application and start sign-in again.';
+      return;
+    }
+    $('request-app').textContent = request.name;
+    $('request-host').textContent = request.callback.host;
+    $('request-context').hidden = false;
+  });
+}
+
+function showRequestAccount() {
+  session().then(current => {
+    if (!current?.user?.email) return;
+    $('request-email').textContent = current.user.email;
+    $('request-account').hidden = false;
+  }).catch(() => {});
+}
+
+async function followProviderRedirect(value, accepted = true) {
+  const request = await verifiedRequest;
+  if (!request) throw new Error('This application request could not be verified. Start sign-in from the application again.');
+  const { providerDestination } = await handoffTools();
+  const destination = providerDestination(value, request.callback, location.origin);
+  if (!destination) throw new Error('The application return address could not be verified. Start sign-in again.');
+  if (destination.kind === 'provider') { location.assign(destination.url.href); return; }
+  $('heading').textContent = accepted ? 'Returning to your application' : 'Request declined';
+  $('intro').textContent = accepted ? 'Your sign-in request is approved.' : 'You declined this sign-in request.';
+  for (const element of document.querySelectorAll('.alternate-methods, #login, #verify, #backup-verify, #use-backup-code, #enroll, #setup, #backup-codes, #mfa-restart, #consent, #help')) element.hidden = true;
+  $('request-context').hidden = false;
+  $('request-app').textContent = request.name;
+  $('request-host').textContent = request.callback.host;
+  $('handoff-status').textContent = `You will be redirected to ${request.name} automatically. You can also continue now.`;
+  $('handoff-link').textContent = `Continue to ${request.name}`;
+  $('handoff-link').href = destination.url.href;
+  $('handoff').hidden = false;
+  showRequestAccount();
+  const timer = window.setTimeout(() => location.replace(destination.url.href), 5000);
+  $('handoff-link').addEventListener('click', () => window.clearTimeout(timer), { once: true });
+  $('heading').focus();
+}
+
 const loadPasskeyClient = async () => (await import('/assets/passkey-client.mjs')).default;
 const browserSupportsPasskeys = () => window.isSecureContext && 'PublicKeyCredential' in window && Boolean(navigator.credentials?.create && navigator.credentials?.get);
 if (path === '/sign-in') {
   $('login').hidden = false;
+  if (oauthQuery) {
+    $('login').hidden = true;
+    verifiedRequest.then(request => { $('login').hidden = !request; });
+  }
 
   $('reveal').addEventListener('click', () => {
     const reveal = $('password').type === 'password';
@@ -80,6 +147,7 @@ if (path === '/sign-in') {
   fetch('/api/auth/managed/capabilities', { credentials: 'same-origin', cache: 'no-store' }).then(async response => {
     if (!response.ok) return;
     const capabilities = await response.json();
+    if (oauthQuery && !await verifiedRequest) return;
     $('forgot-link').hidden = capabilities.passwordResetAvailable !== true;
     $('google-sign-in').hidden = !capabilities.providers.includes('google');
     if (!$('google-sign-in').hidden) $('help').textContent = 'New invitation? Continue with Google using the invited email address.';
@@ -112,7 +180,10 @@ if (path === '/sign-in') {
     const result = await call('/api/auth/sign-in/email', { email: $('email').value.trim(), password: $('password').value, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) });
     $('password').value = '';
     if (result.twoFactorRedirect) { go('/mfa'); return; }
-    if (result.url && result.redirect) { location.assign(result.url); return; }
+    if (result.url && result.redirect) {
+      if (oauthQuery) await followProviderRedirect(result.url); else location.assign(result.url);
+      return;
+    }
     go('/mfa');
   });
 } else if (path === '/forgot-password') {
@@ -227,28 +298,28 @@ if (path === '/sign-in') {
 } else if (path === '/consent') {
   $('heading').textContent = 'Allow sign in'; $('intro').textContent = 'Review this request before continuing.'; $('consent').hidden = false;
   const consentRequest = new URLSearchParams(location.search);
-  fetch('/api/auth/oauth2/public-client-prelogin', {
-    method: 'POST', credentials: 'same-origin', cache: 'no-store',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ client_id: consentRequest.get('client_id'), oauth_query: query }),
-  }).then(async response => {
-    if (!response.ok) throw new Error('We cannot verify this application. Cancel and return to the application.');
-    const client = await response.json();
-    const redirectUri = new URL(consentRequest.get('redirect_uri'));
-    if (!['https:', 'http:'].includes(redirectUri.protocol) || redirectUri.username || redirectUri.password) throw new Error('We cannot verify this application. Cancel and return to the application.');
+  showRequestAccount();
+  verifiedRequest.then(request => {
+    if (!request) {
+      $('consent-description').textContent = 'We cannot verify this application. Return to the application and sign in again.';
+      return;
+    }
+    $('consent-description').textContent = `${request.name} (${request.callback.host}) wants to use your identity to sign you in.`;
+    const scopes = (consentRequest.get('scope') || '').split(/\s+/).filter(Boolean);
     let claims = [];
     try {
       const userinfo = JSON.parse(consentRequest.get('claims') || '{}').userinfo;
       if (userinfo && typeof userinfo === 'object' && !Array.isArray(userinfo)) claims = Object.keys(userinfo).slice(0, 32);
-    } catch { throw new Error('We cannot verify this application. Cancel and return to the application.'); }
-    const scopes = (consentRequest.get('scope') || '').split(/\s+/).filter(Boolean);
-    $('consent-description').textContent = `${client.client_name || client.name || 'Application'} (${redirectUri.host}) wants to use your identity to sign you in.`;
+    } catch {
+      $('consent-description').textContent = 'We cannot verify this request. Return to the application and sign in again.';
+      return;
+    }
     $('consent-scopes').textContent = `Requested information: ${[...scopes, ...claims].join(', ') || 'identity'}.`;
     $('accept').disabled = false;
-  }).catch(() => { $('consent-description').textContent = 'We cannot verify this application. Return to the application and sign in again.'; });
+  });
   for (const [id, accept] of [['accept', true], ['decline', false]]) $(id).addEventListener('click', async () => {
     clearError(); $('accept').disabled = $('decline').disabled = true;
-    try { const result = await call('/api/auth/oauth2/consent', { accept, oauth_query: query }); if (!result.url) throw new Error('Return to the application and try again.'); location.assign(result.url); }
+    try { const result = await call('/api/auth/oauth2/consent', { accept, oauth_query: query }); if (!result.url) throw new Error('Return to the application and try again.'); await followProviderRedirect(result.url, accept); }
     catch (error) { showError(error.message); $('decline').disabled = false; }
   });
 } else if (path === '/account') {
