@@ -65,8 +65,10 @@ No DNS, provider credential or mail configuration changes are proposed.
 
 ## Owner decisions
 
-Confirm the identity-proofing authority, second-reviewer coverage, emergency
-administrator access, maximum acceptable token lifetime and relying-party
-revocation responsibilities. The database owner must approve any isolated
+The requested authorization model is the identity owner plus a second
+authorized reviewer after independent identity proofing. Confirm the specific
+proofing authority, reviewer coverage, emergency administrator access, maximum
+acceptable token lifetime and relying-party revocation responsibilities before
+enabling recovery. The database owner must approve any isolated
 production restore and its retention and cleanup. Record approvals and
 rehearsal evidence in the restricted operations record.
