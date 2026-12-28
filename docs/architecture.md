@@ -12,18 +12,18 @@ Operate a standards-based identity provider for Raymond Gray products at `https:
 
 The owner confirmed on 19 November 2026 that app realms are explicit access namespaces under one shared issuer and central identity store. A user receives access only to realms where they have explicit membership. VMMS membership does not grant access to the Raymond Gray platform portal/services; those require a separate account invitation or realm membership. VMMS owns its local account mapping, role placements (including client, sales, technician/engineer, service advisor, Head of Aftersales, administrator and finance), site access and every business permission. Roles listed here are examples, not an exhaustive or centrally assigned catalogue. The identity provider neither creates VMMS staff records nor grants technical, safety, financial or governance authority.
 
-The control-plane dashboard, schema and membership checks are deployed to the existing Production service. No VMMS realm/client, test realm/client, or new user invitation has been created. Production VMMS login and the hosted cross-realm denial case remain unverified. See the [identity control-plane plan](identity-control-plane-plan-2026-11-18.md) and [Production rollout review](verification/production-rollout-review-2026-11-19.md).
+The control-plane dashboard, schema and membership checks are implemented in the Cloudflare Worker. Registration and membership are managed explicitly. Verify current registrations and product callback behavior through the authorized release process. The [identity control-plane plan](identity-control-plane-plan-2026-11-18.md) and [dated rollout review](verification/production-rollout-review-2026-11-19.md) record the original decisions.
 
 ## Service boundary
 
-The replacement service uses Better Auth on Vercel with Neon PostgreSQL for authentication credentials, Google federation, WebAuthn passkeys, central sessions and OIDC protocol endpoints. The requested realm registry groups OIDC clients and explicit central-user memberships. One issuer is shared; membership is separate per realm. Product APIs validate OIDC at their own backend and resolve immutable `(issuer, subject)` into a product-local user. This service does not store or decide product staff roles, vehicle ownership, customer access, site membership, competency authority, work-order permissions or financial permissions.
+The service uses Better Auth on Cloudflare Workers with a dedicated Neon PostgreSQL identity database for authentication credentials, Google federation, WebAuthn passkeys, central sessions and OIDC protocol endpoints. The requested realm registry groups OIDC clients and explicit central-user memberships. One issuer is shared; membership is separate per realm. Product APIs validate OIDC at their own backend and resolve immutable `(issuer, subject)` into a product-local user. This service does not store or decide product staff roles, vehicle ownership, customer access, site membership, competency authority, work-order permissions or financial permissions.
 
 ## Authentication methods
 
 - Email/password sign-in is enabled while public signup stays disabled. A verified account that already authenticated through Google can add a credential password in its account settings after a fresh MFA check. This keeps invitation-only identity creation and explicit linking; new invitees still need Google for initial verified enrollment until an email-verification sender and password enrollment flow are configured.
-- Google OIDC broker as the primary federated option after a Google OAuth project and exact callback are configured.
-- Passkeys using Keycloak WebAuthn passwordless flow, configured with user verification required and the exact environment RP ID/origin.
-- Public registration and same-email implicit linking are disabled. New central accounts can be created only when their exact Google-verified email has an active administrator-created invitation; invited users receive only selected realm memberships. The initial verified Google owner account has been created. The one-time owner bootstrap setting was removed from Production; this invite-only flow is local code and not active in Production. Email is not a stable subject identifier.
+- Google federation uses the configured Google OAuth client and exact callback. Availability is exposed by the provider capabilities endpoint.
+- Better Auth WebAuthn passkeys require user verification and the exact environment RP ID and origin. The Keycloak flow is historical.
+- Public registration and same-email implicit linking are disabled. The managed invitation flow grants only selected realm memberships after verified enrollment. Email is not a stable subject identifier. Password reset is available when the mail sender is configured, and revokes existing sessions on reset.
 - The product-facing VMMS provisioning flow is approved for isolated staging implementation only and is documented in [user provisioning plan](user-provisioning-plan.md). A local Node API, separate PostgreSQL ledger/outbox, Keycloak adapter and staging harness now exist in `provisioning/`. Component and isolated PostgreSQL tests pass. The updated FGAP v2 rehearsal has proven the expected unrelated-user and unrelated-admin denials, runtime database privilege boundaries, and synthetic invitation delivery, but a corrected group-only test assertion and a complete successful rerun are still required. The code rejects non-local issuer/database endpoints and all non-`.test` recipients. No production provisioning or invitation delivery is enabled. See the [staging verification record](verification/provisioning-staging-2026-11-15.md).
 
 ## Login theme
@@ -44,17 +44,31 @@ Product endpoints deny access if identity cannot be validated or the product acc
 
 ## Operations
 
-The existing local auth compose is loopback-only and uses Keycloak `start-dev` with synthetic data. The provisioning rehearsal in `provisioning/compose.staging.yaml` is a separate loopback-only stack with synthetic data, an isolated ledger database, a separate Keycloak database and a local Mailpit capture. The updated FGAP v2 configuration scopes the service account to a dedicated VMMS identity group; explicit denials for unrelated users, password resets, and clients pass. The complete rehearsal still needs a successful rerun after correcting one test query and extending the slow-start bound. The service-account client uses the `kc-admin-api` scope required by Keycloak 26.8.2 and has no assigned realm-management roles in the updated fixture. The FGAP group grant can manage members of that dedicated group; production must remove enrolled or expired users from the group and prove role/group assignment boundaries. Action-link enrollment, VMMS integration, production hosting, backups and recovery remain unverified. Production issuer discovery and the sign-in page respond at the selected HTTPS origin, but that does not prove an approved user can authenticate. Exact infrastructure values belong in the provider control plane and secret store. See [staging verification](verification/provisioning-staging-2026-11-15.md) and [DEPLOYMENT.md](../DEPLOYMENT.md).
+The historical Keycloak compose and provisioning rehearsal are loopback-only
+and use synthetic data. They do not represent the current production runtime.
+Use the isolated synthetic Better Auth tests and protected staging workflow
+for current release verification. Never connect local development to a product
+database or live identity provider.
 
-Production needs encrypted backups/restore drills, persistent application runtime, fixed hostname, strict proxy-header handling, restricted administration plane, monitoring, rate/abuse controls, upgrades rehearsed on staging, and incident response ownership. Keep the admin console/API off the public login surface where feasible. Store secrets in an external secret manager, never in this repository or a product `.env`.
+The protected release workflow checks CI, browser tests, exact-commit staging
+and schema attestation before deploying. It verifies internal readiness,
+anonymous session and OIDC discovery through the restricted probe. See the
+[protected monitoring plan](auth-protected-monitor.md) and
+[production readiness checklist](production-release-readiness.md).
+Keep secrets in the provider's secret store and retain a reviewed rollback
+and database recovery plan.
 
 ## Deployment
 
-The managed replacement runs on Vercel and Neon without Railway or user-managed containers. Production hostname and issuer are documented above. The realm administration schema and dashboard are being implemented locally; do not treat them as live until the additive migration and reviewed deployment are complete. Historical Keycloak deployment and local realm files are reference material only.
+The production service runs on Cloudflare Workers with Neon PostgreSQL.
+The canonical hostname is `auth.raymond-gray.org`. The protected GitHub
+production workflow is the release path. The production gate is disabled
+between approved releases. Historical Vercel, Railway and Keycloak material
+is retained for reference.
 
 ## Supported client inventory
 
-See [OIDC client contract](oidc-client-contract.md). VMMS has a production web client whose exact sign-in redirect passed a public authorization-start check. The other product clients remain separate registrations, to be created only after each app provides exact callback and logout routes. Windows, macOS, iOS/iPadOS, Android, HarmonyOS and Linux use browsers first; native registrations are deferred to device-specific delivery decisions.
+See [OIDC client contract](oidc-client-contract.md) for the recorded client inventory and its verification limits. Register each product and environment separately after the app provides exact callback and logout routes. Native registrations require device-specific delivery decisions.
 
 ## Verification gate
 
