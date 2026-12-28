@@ -16,6 +16,7 @@ create unique index if not exists "managedClientOperation_pending_client"
 do $$ begin
   if exists (select 1 from pg_roles where rolname='raymond_auth_managed_runtime') then
     grant select, insert, update on "managedClientOperation" to raymond_auth_managed_runtime;
+    grant select on "managedIdentitySchemaMigration" to raymond_auth_managed_runtime;
   elsif current_user = 'neondb_owner' then
     raise exception 'Required runtime role raymond_auth_managed_runtime does not exist';
   end if;
