@@ -1,3 +1,4 @@
+import { schemaReady } from './schema-readiness.mjs';
 import { createCloudflareAuth } from './auth.mjs';
 import { createManagedHandler } from './handler.mjs';
 import { allowVmmsLogoutConfirmationRedirect } from './logout-confirmation-csp.mjs';
@@ -69,6 +70,9 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
       // Request-local PostgreSQL pool and Better Auth instance: no cross-request I/O handles.
       service=createService(env,origin);
       if(service.verifyDatabaseScope) await service.verifyDatabaseScope();
+      if (production && path === '/api/auth/managed/readiness' && request.method === 'GET') {
+        return response(await schemaReady(service.pool) ? 200 : 503);
+      }
       const handler=createHandler({auth:service.auth,pool:service.pool,origin:service.origin,digestKey:service.digestKey,ownerEmail:env.AUTH_OAUTH_CLIENT_ADMIN_EMAIL,availableProviders:service.availableProviders,availablePasskeys:service.availablePasskeys,passwordResetAvailable:service.passwordResetAvailable,includeEvaluationRoutes:preview,resendApiKey:production?env.RESEND_API_KEY:'',emailFrom:production?env.EMAIL_FROM:''});
       const result=boundedHeaders(await handler(safeRequest),preview);
       return production ? allowVmmsLogoutConfirmationRedirect(safeRequest,result) : result;
