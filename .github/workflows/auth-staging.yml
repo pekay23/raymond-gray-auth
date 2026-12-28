@@ -52,7 +52,9 @@ jobs:
       - name: Wrangler staging dry run
         run: bunx "wrangler@$WRANGLER_VERSION" deploy --config "$WRANGLER_CONFIG" --dry-run
       - name: Validate release probe bundle
-        run: bunx "wrangler@$WRANGLER_VERSION" deploy --config wrangler.auth-release-probe.json --dry-run
+        run: |
+          bunx "wrangler@$WRANGLER_VERSION" deploy --config wrangler.auth-release-probe.json --dry-run
+          bunx "wrangler@$WRANGLER_VERSION" deploy --config wrangler.auth-watchdog.json --dry-run
 
   deploy-staging:
     name: Deploy verified artifact to Auth staging
