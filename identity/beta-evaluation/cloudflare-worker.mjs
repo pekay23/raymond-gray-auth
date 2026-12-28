@@ -65,48 +65,18 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
     // TOTP QR is rendered in the browser; never accept a TOTP secret in an HTTP query.
     if(path==='/api/auth/managed/qr-code') return response(404);
     let service;
-    let phase = 'request';
     try {
       const safeRequest=await boundedRequest(request);if(!safeRequest)return response(413);
       // Request-local PostgreSQL pool and Better Auth instance: no cross-request I/O handles.
-      phase='service';
       service=createService(env,origin);
-      phase='database-scope';
       if(service.verifyDatabaseScope) await service.verifyDatabaseScope();
-      phase='handler';
       if (production && path === '/api/auth/managed/readiness' && request.method === 'GET') {
         return response(await schemaReady(service.pool) ? 200 : 503);
       }
       const handler=createHandler({auth:service.auth,pool:service.pool,origin:service.origin,digestKey:service.digestKey,ownerEmail:env.AUTH_OAUTH_CLIENT_ADMIN_EMAIL,availableProviders:service.availableProviders,availablePasskeys:service.availablePasskeys,passwordResetAvailable:service.passwordResetAvailable,includeEvaluationRoutes:preview,resendApiKey:production?env.RESEND_API_KEY:'',emailFrom:production?env.EMAIL_FROM:''});
       const result=boundedHeaders(await handler(safeRequest),preview);
       return production ? allowVmmsLogoutConfirmationRedirect(safeRequest,result) : result;
-    } catch (error) {
-      if (preview) {
-        // The preview token is already verified. Expose only fixed diagnostic categories.
-        const message = String(error?.message || '').toLowerCase();
-        const categories = [
-          ['failed to initialize database adapter', 'adapter-initialization'],
-          ['database schema', 'schema-definition'], ['database index', 'index-definition'],
-          ['database field-level', 'index-definition'], ['permission denied', 'permission'],
-          ['does not exist', 'missing-object'], ['database is not provided', 'database-configuration'],
-          ['different request', 'cross-request-io'], ['certificate', 'tls'], ['tls', 'tls'],
-          ['connect', 'connection'], ['socket', 'connection'], ['scope', 'scope'],
-          ['cannot read propert', 'property-access'], ['not implemented', 'not-implemented'],
-          ['unsupported', 'unsupported'], ['cookie', 'cookie'], ['crypto', 'crypto'],
-          ['timeout', 'timeout'], ['header', 'headers'], ['origin', 'origin'],
-          ['adapter', 'adapter'], ['database', 'database'], ['fetch', 'fetch'],
-        ];
-        const category = categories.find(([match]) => message.includes(match))?.[1]
-          || (error?.name === 'TypeError' ? 'type-error' : 'other');
-        const locations = String(error?.stack || '').match(/[a-zA-Z0-9_-]+\.(?:mjs|js|cjs):[0-9]+:[0-9]+/g)?.slice(0, 4).join(',') || 'unavailable';
-        return new Response('Service unavailable', { status: 503, headers: {
-          ...commonHeaders, 'x-rg-preview-failure': `${phase}:${category}`,
-          'x-rg-preview-location': locations,
-          'x-rg-preview-code': typeof error?.code === 'string' && /^[0-9A-Z]{5}$/.test(error.code) ? error.code : 'unavailable',
-        } });
-      }
-      return response(503,'Service unavailable');
-    }
+    } catch {return response(503,'Service unavailable');}
     finally {if(service) await service.close().catch(()=>{});}
   }};
 }
