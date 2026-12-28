@@ -41,7 +41,13 @@ async function session() {
 }
 async function continueAuthorization() {
   if (returnToAdmin) { location.assign('/admin'); return; }
-  if (returnToAccount || !query) { location.assign('/account'); return; }
+  if (returnToAccount) { location.assign('/account'); return; }
+  if (!oauthQuery) {
+    $('heading').textContent = 'Sign-in complete';
+    $('intro').textContent = 'Return to the portal that invited you and use its sign-in button to continue.';
+    for (const id of ['verify', 'backup-verify', 'use-backup-code', 'enroll', 'setup', 'backup-codes', 'mfa-restart']) $(id).hidden = true;
+    return;
+  }
   const result = await call('/api/auth/oauth2/continue', { postLogin: true, oauth_query: query });
   if (result.url) location.assign(result.url);
   else throw new Error('We could not continue. Return to the application and try again.');

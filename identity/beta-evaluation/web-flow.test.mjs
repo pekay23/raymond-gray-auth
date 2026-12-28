@@ -34,7 +34,7 @@ test('synthetic browser sign-in, authenticator enrollment and account view', { t
     await page.getByRole('heading', { name: 'Your account' }).waitFor({ timeout: 10000 });
     await page.getByRole('link', { name: 'Verify your identity to manage linked accounts' }).waitFor({ timeout: 10000 });
     assert.equal(await page.locator('#link-google').isVisible(), false);
-    await page.goto(`${origin}/mfa`);
+    await page.goto(`${origin}/mfa?returnTo=%2Faccount`);
     await page.getByRole('button', { name: 'Start setup' }).waitFor({ timeout: 10000 });
     await page.locator('#enroll-password').fill('synthetic-demo-password');
     await page.getByRole('button', { name: 'Start setup' }).click();
@@ -47,7 +47,6 @@ test('synthetic browser sign-in, authenticator enrollment and account view', { t
     await page.getByRole('button', { name: 'Finish setup' }).click();
     await page.locator('#backup-codes').waitFor({ state: 'visible', timeout: 15000 });
     assert.ok(await page.locator('#backup-code-list li').count() >= 5);
-    const recoveryCode = await page.locator('#backup-code-list li').first().textContent();
     assert.equal(await page.locator('#finish-enrollment').isEnabled(), false);
     await page.locator('#backup-codes-saved').check();
     await page.getByRole('button', { name: 'Continue' }).click();
