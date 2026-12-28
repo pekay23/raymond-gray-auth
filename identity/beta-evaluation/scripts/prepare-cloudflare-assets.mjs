@@ -8,6 +8,8 @@ const out = new URL('.cloudflare-stage-assets/',base);
 await rm(out,{recursive:true,force:true});
 await mkdir(new URL('assets/',out),{recursive:true});
 await cp(new URL('public/assets/',base),new URL('assets/',out),{recursive:true});
+// Bundle the passkey client from the locked provider version for this release.
+await build({entryPoints:[fileURLToPath(new URL('web/passkey-client.entry.mjs',base))],outfile:fileURLToPath(new URL('assets/passkey-client.mjs',out)),bundle:true,format:'esm',platform:'browser',target:['es2022'],minify:true,legalComments:'none'});
 // Rebuild the QR module: the committed asset is an obsolete global-script bundle.
 await build({entryPoints:[fileURLToPath(new URL('web/totp-qr.entry.mjs',base))],outfile:fileURLToPath(new URL('assets/totp-qr.mjs',out)),bundle:true,format:'esm',platform:'browser',target:['es2022'],minify:true,legalComments:'none'});
 for (const page of ['index','admin']) {
