@@ -57,6 +57,14 @@ test('password sign-in requires an enrolled TOTP challenge', { timeout: 120000 }
     const replayLogin = await post('sign-in/email', { email: 'synthetic@example.test', password: 'synthetic-password-123' });
     const replay = await post('two-factor/verify-backup-code', { code: backupCodes[0] }, cookies(replayLogin));
     assert.ok(replay.status >= 400);
+    const regenerated = await post('two-factor/generate-backup-codes', { password: 'synthetic-password-123' }, cookies(complete));
+    assert.equal(regenerated.status, 200);
+    const replacement = await regenerated.json();
+    assert.ok(replacement.backupCodes.length > 0);
+    const oldLogin = await post('sign-in/email', { email: 'synthetic@example.test', password: 'synthetic-password-123' });
+    assert.ok((await post('two-factor/verify-backup-code', { code: backupCodes[1] }, cookies(oldLogin))).status >= 400);
+    const newLogin = await post('sign-in/email', { email: 'synthetic@example.test', password: 'synthetic-password-123' });
+    assert.equal((await post('two-factor/verify-backup-code', { code: replacement.backupCodes[0] }, cookies(newLogin))).status, 200);
 
   } finally {
     if (service) await service.close();

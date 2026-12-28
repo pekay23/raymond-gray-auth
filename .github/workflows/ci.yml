@@ -28,6 +28,9 @@ jobs:
       - name: Run linter
         run: bun run lint
 
+      - name: Audit dependencies
+        run: bun audit
+
       - name: Typecheck TypeScript
         run: bun run typecheck
 

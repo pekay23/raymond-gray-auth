@@ -284,10 +284,35 @@ if (path === '/sign-in') {
     $('factor-description').textContent = current.user.twoFactorEnabled
       ? 'Your authenticator is connected. Keep your recovery codes somewhere safe.'
       : 'Connect an authenticator to protect your account and manage sign-in methods.';
-    $('setup-link').hidden = Boolean(current.user.twoFactorEnabled);
-    $('help').hidden = true;
     const verifiedAt = Date.parse(current.session?.twoFactorVerifiedAt || '');
     const mfaFresh = current.user.twoFactorEnabled === true && current.session?.twoFactorVerified === true && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() + 30_000 && verifiedAt > Date.now() - 10 * 60_000;
+    $('setup-link').hidden = Boolean(current.user.twoFactorEnabled);
+    $('recovery-verify').hidden = !current.user.twoFactorEnabled || mfaFresh;
+    $('recovery-regenerate').hidden = !current.user.twoFactorEnabled || !mfaFresh;
+    $('recovery-password-wrap').hidden = !hasPassword;
+    $('recovery-password').required = hasPassword;
+    bind($('recovery-regenerate'), async () => {
+      if (!confirm('Replace all existing recovery codes?')) return;
+      const password = $('recovery-password').value;
+      $('recovery-password').value = '';
+      const result = await call('/api/auth/two-factor/generate-backup-codes', hasPassword ? { password } : {});
+      if (!Array.isArray(result.backupCodes) || !result.backupCodes.length) throw new Error('Recovery codes could not be displayed. Verify your identity before trying again.');
+      $('recovery-code-list').replaceChildren(...result.backupCodes.map(code => {
+        const item = document.createElement('li'); item.textContent = code; return item;
+      }));
+      $('recovery-regenerate').hidden = true;
+      $('recovery-result').hidden = false;
+      $('recovery-done').focus();
+    });
+    const clearRecovery = () => {
+      $('recovery-code-list').replaceChildren();
+      $('recovery-result').hidden = true;
+    };
+    $('recovery-done').addEventListener('click', clearRecovery);
+    window.addEventListener('pagehide', clearRecovery, { once: true });
+    window.addEventListener('hashchange', clearRecovery);
+    $('help').hidden = true;
+
     if (!mfaFresh) $('verify-mfa').hidden = false;
     $('password-sign-in').hidden = false;
     if (hasPassword) $('password-status').textContent = 'Email and password sign-in is enabled for this account.';

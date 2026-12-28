@@ -128,6 +128,15 @@ test('responsive identity shell and admin navigation', { timeout: 90000 }, async
     await page.locator('#sign-out').click();
     await page.waitForURL(`${origin  }/sign-in`);
     assert.equal(signOuts, 3);
+    await page.route('**/api/auth/list-accounts', route => route.fulfill({ json: [{ providerId: 'credential' }] }));
+    await page.route('**/api/auth/two-factor/generate-backup-codes', route => route.fulfill({ json: { backupCodes: ['synthetic-code'] } }));
+    await page.goto(`${origin}/account#verification`);
+    await page.getByLabel('Account password', { exact: true }).fill('synthetic-password');
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Generate new recovery codes' }).click();
+    await page.getByText('synthetic-code', { exact: true }).waitFor();
+    await page.getByRole('button', { name: 'I have saved my codes' }).click();
+    assert.equal(await page.getByText('synthetic-code', { exact: true }).count(), 0);
     assert.deepEqual(errors, []);
   } finally { if (browser) await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });
