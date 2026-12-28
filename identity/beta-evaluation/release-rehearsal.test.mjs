@@ -18,12 +18,19 @@ test('production Worker readiness follows additive migration and closes its serv
       create table "managedIdentityAudit" (purpose text not null);
       create table "oauthClient" (id text);
       create table "oauthResource" (id text);
+      create table "user" (id text primary key);
+      create table "session" ("userId" text);
+      create table "passkey" (id text);
+      create table "twoFactor" (id text);
+      create table "oauthRefreshToken" ("userId" text);
+      create table "oauthAccessToken" ("userId" text);
       insert into "managedIdentitySchemaMigration" values (2),(3);`);
     assert.equal((await ready()).status, 503);
     const migration = await readFile(new URL('./migrations/004_client_operations.sql', import.meta.url), 'utf8');
     await db.exec(migration);
     assert.equal((await ready()).status, 503);
     await db.exec(await readFile(new URL('./migrations/005_oauth_provider_fields.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('./migrations/006_central_identity_suspension.sql', import.meta.url), 'utf8'));
     const result = await ready();
     assert.equal(result.status, 200);
     assert.equal(await result.text(), '');
@@ -40,21 +47,24 @@ test('release migrations grant only the runtime access needed for readiness', { 
     await db.exec(await migration('000_better_auth_schema.sql'));
     await db.exec('create role raymond_auth_managed_runtime');
     // Match the existing identity runtime's access to provider tables.
-    await db.exec('grant select, insert, update, delete on "oauthClient", "oauthResource" to raymond_auth_managed_runtime');
+    await db.exec('grant select, insert, update, delete on "oauthClient", "oauthResource", "user", "session", "passkey", "twoFactor", "oauthRefreshToken", "oauthAccessToken" to raymond_auth_managed_runtime');
     // Rehearse upgrading a pre-5 installation as well as fresh bootstrap.
     await db.exec('alter table "oauthClient" drop column "idTokenSignedResponseAlg"; alter table "oauthResource" drop column "accessTokenFormat"');
     await db.exec(await migration('002_identity_control_plane.sql'));
     await db.exec(await migration('003_audit_lookup_purpose.sql'));
     await db.exec(await migration('004_client_operations.sql'));
     await db.exec(await migration('005_oauth_provider_fields.sql'));
+    await db.exec(await migration('006_central_identity_suspension.sql'));
     await db.exec('set role raymond_auth_managed_runtime');
     const { schemaReady } = await import('./schema-readiness.mjs');
     assert.equal(await schemaReady(db), true);
     const { rows: [grants] } = await db.query(`select
       has_table_privilege(current_user, '"managedIdentityAudit"', 'UPDATE') as rewrite_audit,
       has_table_privilege(current_user, '"managedIdentitySchemaMigration"', 'UPDATE') as rewrite_version,
-      has_table_privilege(current_user, '"managedClientOperation"', 'DELETE') as delete_operation`);
-    assert.deepEqual(grants, { rewrite_audit: false, rewrite_version: false, delete_operation: false });
+      has_table_privilege(current_user, '"managedClientOperation"', 'DELETE') as delete_operation,
+      has_table_privilege(current_user, '"managedFactorRecovery"', 'DELETE') as delete_recovery,
+      has_table_privilege(current_user, '"managedIdentityAdmin"', 'UPDATE') as grant_admin`);
+    assert.deepEqual(grants, { rewrite_audit: false, rewrite_version: false, delete_operation: false, delete_recovery: false, grant_admin: false });
   } finally { await db.close(); }
 });
 
@@ -101,6 +111,7 @@ test('synthetic backup restores the pre-upgrade identity schema and registration
     const { rows: [versions] } = await restored.query('select count(*)::int as count from "managedIdentitySchemaMigration" where version=5');
     assert.equal(versions.count, 0);
     await restored.exec(await migration('005_oauth_provider_fields.sql'));
+    await restored.exec(await migration('006_central_identity_suspension.sql'));
     const { schemaReady } = await import('./schema-readiness.mjs');
     assert.equal(await schemaReady(restored), true);
   } finally {

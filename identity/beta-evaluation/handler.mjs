@@ -101,6 +101,16 @@ export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail
     const capabilitiesPaths = ['/api/auth/managed/capabilities', ...(includeEvaluationRoutes ? ['/evaluation/capabilities'] : [])];
     const stepUpPaths = ['/api/auth/managed/step-up', ...(includeEvaluationRoutes ? ['/evaluation/step-up'] : [])];
     if (capabilitiesPaths.includes(url.pathname) && request.method === 'GET') return Response.json({ providers: availableProviders, passkeys: availablePasskeys, passwordResetAvailable, csrfToken }, { headers: responseHeaders });
+    // Existing sessions must not continue through provider or account routes
+    // after central suspension. Sign-out remains available for cookie cleanup.
+    if (/(?:^|;\s*)(?:__Secure-)?better-auth\.session_token=/.test(request.headers.get('cookie') || '') && url.pathname !== '/api/auth/sign-out') {
+      const current = await auth.api.getSession({ headers: request.headers });
+      if (current?.user?.banned === true) return new Response(null, { status: 403, headers: responseHeaders });
+    }
+    // Better Auth's general-purpose admin plugin routes are never public.
+    if (url.pathname.startsWith('/api/auth/admin/') && url.pathname !== '/api/auth/admin/oauth2/create-client') {
+      return new Response(null, { status: 403, headers: responseHeaders });
+    }
     const adminResponse = await controlPlane(request);
     if (adminResponse) {
       // Add CSRF token and rate limit headers to response headers

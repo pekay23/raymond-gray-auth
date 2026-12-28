@@ -2,7 +2,7 @@ export async function schemaReady(pool) {
   try {
     const { rows: [result] } = await pool.query(`
       select
-        (select count(*) = 4 from "managedIdentitySchemaMigration" where version in (2,3,4,5)) as versions,
+        (select count(*) = 5 from "managedIdentitySchemaMigration" where version in (2,3,4,5,6)) as versions,
         has_table_privilege(current_user, '"managedClientOperation"', 'SELECT')
           and has_table_privilege(current_user, '"managedClientOperation"', 'INSERT')
           and has_table_privilege(current_user, '"managedClientOperation"', 'UPDATE') as operations,
@@ -12,8 +12,25 @@ export async function schemaReady(pool) {
         exists(select 1 from information_schema.columns where table_schema=current_schema()
           and table_name='oauthClient' and column_name='idTokenSignedResponseAlg')
           and exists(select 1 from information_schema.columns where table_schema=current_schema()
-          and table_name='oauthResource' and column_name='accessTokenFormat') as provider
+          and table_name='oauthResource' and column_name='accessTokenFormat') as provider,
+        exists(select 1 from information_schema.columns where table_schema=current_schema()
+          and table_name='user' and column_name='banned' and is_nullable='NO')
+          and has_table_privilege(current_user, '"managedFactorRecovery"', 'SELECT')
+          and has_table_privilege(current_user, '"managedFactorRecovery"', 'INSERT')
+          and has_table_privilege(current_user, '"managedFactorRecovery"', 'UPDATE')
+          and has_table_privilege(current_user, '"user"', 'UPDATE')
+          and has_table_privilege(current_user, '"session"', 'DELETE')
+          and has_table_privilege(current_user, '"passkey"', 'DELETE')
+          and has_table_privilege(current_user, '"twoFactor"', 'DELETE')
+          and has_table_privilege(current_user, '"oauthRefreshToken"', 'UPDATE')
+          and has_table_privilege(current_user, '"oauthAccessToken"', 'UPDATE')
+          and (select count(*)=3 from pg_trigger t
+            join pg_class c on c.oid=t.tgrelid join pg_namespace n on n.oid=c.relnamespace
+            where n.nspname=current_schema() and not t.tgisinternal and t.tgenabled in ('O','A')
+            and ((c.relname='session' and t.tgname='managed_identity_session_guard')
+              or (c.relname='oauthRefreshToken' and t.tgname='managed_identity_refresh_guard')
+              or (c.relname='oauthAccessToken' and t.tgname='managed_identity_access_guard'))) as suspension
     `);
-    return result?.versions === true && result.operations === true && result.audit === true && result.provider === true;
+    return result?.versions === true && result.operations === true && result.audit === true && result.provider === true && result.suspension === true;
   } catch { return false; }
 }

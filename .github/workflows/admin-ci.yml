@@ -39,5 +39,8 @@ jobs:
       - name: Verify real WebAuthn with a synthetic virtual authenticator
         run: node --test identity/beta-evaluation/passkey-browser.test.mjs
 
+      - name: Verify central suspension in Chromium
+        run: node --test identity/beta-evaluation/central-suspension-browser.test.mjs
+
       - name: Verify isolated browser OIDC and realm denial
         run: node --test identity/beta-evaluation/web-oidc-flow.test.mjs

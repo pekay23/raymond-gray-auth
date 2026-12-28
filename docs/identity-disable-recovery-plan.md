@@ -1,74 +1,61 @@
-# Identity disablement and lost-factor recovery
+# Central identity suspension and lost-factor recovery
 
-Status: implementation proposal. Production enablement requires identity and
-database owner review. No production accounts, factors or credentials are
-changed by this document.
+## Scope and authorization
 
-## Current boundary
+The identity owner may suspend or reinstate a central identity after fresh
+MFA. Suspension revokes stored OAuth tokens and identity sessions. It does
+not revoke independent application sessions or already-issued offline JWTs.
+Application owners must enforce their own revocation and expiry policies.
 
-Realm suspension denies new authorization for that realm and revokes stored
-OAuth tokens. Session revocation is audited. Neither action durably disables
-the central identity. Existing relying-party sessions and offline JWTs may
-remain valid. An account with no remaining factor cannot use email alone to
-bypass MFA.
+Lost-all-factor recovery requires the identity owner and a different
+authorized identity administrator, each with fresh MFA. Both must independently
+verify the person using approved personnel records and live identity
+verification. Keep evidence in the restricted case system. Enter only an opaque
+CASE reference in Auth. Never upload identity documents, passwords or factors.
 
-## Proposed implementation
+The owner requests recovery in Admin → Accounts. A different reviewer opens
+the pending request and attests to independent verification. Approval removes
+TOTP and passkeys, revokes sessions and stored tokens, and leaves the identity
+suspended. The owner must review the completed case and reinstate separately.
+The person then signs in with an existing trusted login method and enrolls a
+new factor. If the login method is also compromised, retain suspension and
+escalate to the identity owner. Recovery does not reset passwords or unlink
+external providers. Recovery of the owner account itself requires the
+independently reviewed emergency process.
 
-1. Add an additive migration for central account status keyed by immutable user
-   ID, with active/suspended state, reason category, actor and timestamps.
-   Keep existing users active by default. Restrict runtime grants and append
-   changes to the existing immutable audit table. Require schema readiness
-   and update the protected schema attestation before enabling the feature.
-2. Add an owner-authorized, fresh-MFA administrative action with explicit
-   confirmation, reason category and CSRF protection. Lock the target status
-   row, record the change and revoke stored sessions, OAuth refresh tokens and
-   access tokens. Make retries idempotent and expose partial failures to the
-   operator. Prevent self-suspension without an independently approved
-   emergency procedure.
-3. Enforce status at session creation and on authenticated request paths,
-   including social and passkey sign-in, MFA, account mutations, OIDC
-   authorization and token refresh. Fail closed on unavailable status storage.
-   Review concurrent issuance and suspension under the same locking contract.
-   Test direct provider endpoints as well as the managed UI. Existing offline
-   tokens and application sessions require relying-party enforcement and
-   revocation confirmation. Document their maximum remaining lifetime.
-4. Design administrator-assisted factor recovery separately. Require an
-   independently verified identity, a second authorized reviewer and a
-   recorded case reference. Use maintained Better Auth factor APIs where
-   supported. Revoke affected sessions and tokens, invalidate compromised
-   factors, require enrollment of a new factor and audit each outcome.
-   Never accept an email link or a matching email as proof of identity.
-   Keep the operation disabled until the proofing and recovery process is
-   approved and rehearsed. Do not introduce an automatic bypass.
-5. Test with synthetic identities and clients. Cover denied administrators,
-   stale MFA, suspended password/social/passkey paths, existing sessions,
-   refresh and authorization, concurrent issuance, audit failure, reinstatement,
-   independent realm access, and partial revocation. Verify that reinstatement
-   does not restore revoked sessions or tokens. Exercise recovery and factor
-   replacement with a private synthetic fixture.
+## Release procedure
 
-## Release and rollback
+This change requires migration 006. The identity and database owners must
+review the exact commit, SQL, grants, rollback and recovery procedure before
+any hosted change. No credentials, DNS, sender or product settings change.
 
-The database owner reviews the additive migration, grants, lock timeout,
-backup and isolated restore evidence. The identity owner reviews the
-authorization and recovery procedure. Apply migrations only through the
-approved database-owner process. Stage the exact reviewed commit against
-isolated data, run CI and browser checks, and record the previous Worker
-version before protected promotion.
+1. Verify backup and an approved isolated restore, record the current Worker
+   version and confirm the restricted runtime role. Review the five-second
+   migration lock timeout and schedule a maintenance window if needed.
+2. The database owner applies 006 only to the isolated
+   `identity_preview_runtime` / `cloudflare_migration_fixture` schema first,
+   with its search path restricted to that schema. The migration checks scope
+   and grants the selected runtime role only the required privileges. Verify
+   readiness, schema version 6, enabled triggers and restricted grants.
+3. Deploy the exact reviewed staging commit through the protected workflow.
+   Exercise synthetic suspension, token and session revocation, two distinct
+   fresh-MFA reviewers, audit failure rollback, reinstatement, factor
+   reenrollment, OIDC and sign-out. Check that no private case evidence or
+   credentials appear in logs.
+4. After owner approval, the database owner applies the same additive migration
+   to the dedicated `raymond_gray_auth_managed` public schema. Verify schema
+   and grants using restricted metadata. Only then attest schema version 6 in
+   the protected production environment and enable the existing release gate
+   for the exact staged commit.
+5. Verify protected production health and watchdog checks, then disable the
+   release gate. Exercise real account recovery only with separately approved
+   case participants. Retain the restricted review and rollback records.
 
-On failure, disable promotion and restore the recorded compatible Worker.
-Retain additive schema and audit records. Reconcile any suspended accounts
-and pending revocations with the identity owner before rollback, since an old
-Worker may not enforce the new status. If enforcement cannot be maintained,
-keep the affected service unavailable until a compatible version is restored.
-No DNS, provider credential or mail configuration changes are proposed.
+## Rollback
 
-## Owner decisions
-
-The requested authorization model is the identity owner plus a second
-authorized reviewer after independent identity proofing. Confirm the specific
-proofing authority, reviewer coverage, emergency administrator access, maximum
-acceptable token lifetime and relying-party revocation responsibilities before
-enabling recovery. The database owner must approve any isolated
-production restore and its retention and cleanup. Record approvals and
-rehearsal evidence in the restricted operations record.
+Stop promotion on any failed check. Restore the recorded compatible Worker
+through the protected workflow. Retain migration 006, audit records, revoked
+tokens and suspension state. Before rolling back, verify that session and
+token issuance guards remain enabled. If the previous Worker cannot safely
+honor the suspension boundary, keep affected authentication unavailable and
+escalate to the identity owner. Never restore deleted factors automatically.
