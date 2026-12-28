@@ -62,6 +62,7 @@ const loadPasskeyClient = async () => (await import('/assets/passkey-client.mjs'
 const browserSupportsPasskeys = () => window.isSecureContext && 'PublicKeyCredential' in window && Boolean(navigator.credentials?.create && navigator.credentials?.get);
 if (path === '/sign-in') {
   $('login').hidden = false;
+  $('forgot-link').hidden = false;
   $('reveal').addEventListener('click', () => {
     const reveal = $('password').type === 'password';
     $('password').type = reveal ? 'text' : 'password';
@@ -104,6 +105,41 @@ if (path === '/sign-in') {
     if (result.url && result.redirect) { location.assign(result.url); return; }
     go('/mfa');
   });
+} else if (path === '/forgot-password') {
+  $('heading').textContent = 'Reset your password';
+  $('intro').textContent = 'Enter your account email to request a reset link.';
+  document.querySelector('.alternate-methods').hidden = true;
+  $('forgot-form').hidden = false;
+  $('reset-return').hidden = false;
+  bind($('forgot-form'), async () => {
+    await call('/api/auth/request-password-reset', { email: $('reset-email').value.trim(), redirectTo: `${location.origin}/reset-password` });
+    $('forgot-form').hidden = true;
+    $('reset-status').textContent = 'If a verified password account exists and email delivery is configured, you will receive reset instructions shortly.';
+    $('reset-status').hidden = false;
+  });
+} else if (path === '/reset-password') {
+  $('heading').textContent = 'Choose a new password';
+  $('intro').textContent = 'Use at least 12 characters. Resetting your password signs out existing sessions.';
+  document.querySelector('.alternate-methods').hidden = true;
+  $('reset-return').hidden = false;
+  const token = searchParams.get('token');
+  history.replaceState(null, '', '/reset-password');
+  if (!token || searchParams.has('error')) {
+    $('reset-status').textContent = 'This reset link is invalid or expired. Request a new link.';
+    $('reset-status').hidden = false;
+    $('reset-return').innerHTML = '<a href="/forgot-password">Request a new link</a>';
+  } else {
+    $('reset-form').hidden = false;
+    bind($('reset-form'), async () => {
+      const password = $('reset-new-password').value;
+      if (password !== $('reset-confirm').value) throw new Error('The passwords do not match.');
+      await call('/api/auth/reset-password', { token, newPassword: password });
+      $('reset-form').reset();
+      $('reset-form').hidden = true;
+      $('reset-status').textContent = 'Password reset. Sign in again and complete two-step verification.';
+      $('reset-status').hidden = false;
+    });
+  }
 } else if (path === '/mfa') {
   $('heading').textContent = 'Verify your identity';
   $('intro').textContent = 'Enter the current six-digit code from your authenticator app.';

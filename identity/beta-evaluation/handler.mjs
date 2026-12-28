@@ -132,6 +132,13 @@ export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail
     // Client mutations go through the audited administration routes.
     if (['/api/auth/oauth2/client/rotate-secret', '/api/auth/oauth2/update-client'].includes(url.pathname)) return new Response(null, { status: 403 });
     if (stepUpPaths.includes(url.pathname)) return verifySessionTotpStepUp({ auth, pool, request, origin, digestKey, storage: includeEvaluationRoutes ? 'evaluation' : 'auth' });
+    if (url.pathname === '/api/auth/request-password-reset') {
+      if (request.method !== 'POST' || request.headers.get('origin') !== normalizedOrigin) return new Response(null, { status: 403 });
+      let body;
+      try { body = await request.clone().json(); } catch { return new Response(null, { status: 400 }); }
+      if (body?.redirectTo !== `${normalizedOrigin}/reset-password`) return new Response(null, { status: 400 });
+    }
+    if (url.pathname === '/api/auth/reset-password' && (request.method !== 'POST' || request.headers.get('origin') !== normalizedOrigin)) return new Response(null, { status: 403 });
     if (url.pathname === '/api/auth/managed/account/set-password') {
       if (request.method !== 'POST' || request.headers.get('origin') !== normalizedOrigin) return new Response(null, { status: 403 });
       if (request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') return Response.json({ error: 'Send a JSON password request.' }, { status: 415, headers: { 'cache-control': 'no-store' } });
