@@ -6,7 +6,7 @@
     "test": "node --test src/*.test.mjs"
   },
   "dependencies": {
-    "@better-auth/oauth-provider": "1.7.25",
+    "@better-auth/oauth-provider": "1.8.0-beta.13",
     "@better-auth/passkey": "1.7.25",
     "better-auth": "1.7.25",
     "pg": "8.23.1"
