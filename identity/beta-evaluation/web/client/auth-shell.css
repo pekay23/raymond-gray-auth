@@ -193,3 +193,12 @@ tr:last-child td { border: 0 }
 }
 #subject-dialog::backdrop { background: #122b3d80 }
 #subject-close { margin-top: 16px }
+
+.request-context {
+  border: 1px solid var(--line); border-radius: 12px; background: var(--tint);
+  padding: 14px 16px; margin: 0 0 20px; overflow-wrap: anywhere;
+}
+.request-context p { margin: 0 }
+.request-context p + p { color: var(--muted); font-size: .9rem; margin-top: 4px }
+#request-host { font-weight: 600 }
+#handoff-link { display: block; text-align: center; margin-top: 16px }

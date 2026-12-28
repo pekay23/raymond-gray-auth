@@ -15,7 +15,7 @@ import { createEvaluationHandler } from './handler.mjs';
 import { syntheticStepUpSchema } from './step-up.mjs';
 import { sharedAssets } from './asset-manifest.mjs';
 
-test('isolated browser completes MFA and OIDC, rejects replay and denies a missing realm grant', { timeout: 120000 }, async () => {
+for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser completes ${mode} OIDC handoff, rejects replay and denies missing realm grant`, { timeout: 120000 }, async () => {
   const db = await PGlite.create();
   const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55461 });
   let service, handler, browser, origin, socketStarted = false;
@@ -78,7 +78,15 @@ test('isolated browser completes MFA and OIDC, rejects replay and denies a missi
     const params = new URLSearchParams({ response_type: 'code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, scope: 'openid profile', state: 'browser-state', nonce: 'browser-nonce', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', acr_values: 'urn:raymond-gray:auth:mfa' });
     const authorize = `${origin}/api/auth/oauth2/authorize?${params}`;
     await page.route('**/evaluation/callback?*', route => route.fulfill({ status: 200, body: 'Synthetic callback' }));
+    const forged = new URLSearchParams({ client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback` });
+    await page.goto(`${origin}/sign-in?${forged}`);
+    await page.locator('#request-context').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#request-context').innerText(), /could not be verified/);
+    assert.equal(await page.locator('#login').isVisible(), false);
     await page.goto(authorize);
+    await page.locator('#request-context').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#request-app').innerText(), /Synthetic workshop application/);
+    assert.equal(await page.locator('#request-host').innerText(), new URL(origin).host);
     await page.locator('#email').fill('oidc@example.test');
     await page.locator('#password').fill('synthetic-oidc-password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -94,10 +102,19 @@ test('isolated browser completes MFA and OIDC, rejects replay and denies a missi
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
     await page.waitForFunction(() => document.querySelector('#consent-description')?.textContent !== 'Checking application details…');
     assert.match(await page.locator('#consent-description').innerText(), /Synthetic workshop application/);
-    await page.getByRole('button', { name: 'Allow', exact: true }).click();
-    await page.waitForURL('**/evaluation/callback?*');
+    await page.getByRole('button', { name: mode === 'declined' ? 'Decline' : 'Allow', exact: true }).click();
+    await page.locator('#handoff').waitFor({ state: 'visible' });
+    assert.match(await page.locator('#handoff-status').innerText(), /automatically/);
+    assert.match(await page.locator('#handoff-link').getAttribute('href'), /evaluation\/callback\?/);
+    if (mode !== 'automatic') await page.locator('#handoff-link').click();
+    await page.waitForURL('**/evaluation/callback?*', { timeout: 15000 });
     const callback = new URL(page.url());
     assert.equal(callback.searchParams.get('state'), 'browser-state');
+    if (mode === 'declined') {
+      assert.ok(callback.searchParams.get('error'));
+      assert.equal(callback.searchParams.has('code'), false);
+      return;
+    }
     const code = callback.searchParams.get('code');
     assert.ok(code);
     const exchange = (codeVerifier = verifier) => fetch(`${origin}/api/auth/oauth2/token`, {

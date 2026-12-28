@@ -9,6 +9,7 @@ export const sharedAssets = new Map([
   ['/assets/sign-in.css', ['public/assets/sign-in.css', 'text/css; charset=utf-8']],
   ['/assets/sign-in.js', ['public/assets/sign-in.js', 'text/javascript; charset=utf-8']],
   ['/assets/admin.js', ['public/assets/admin.js', 'text/javascript; charset=utf-8']],
+  ['/assets/redirect-handoff.mjs', ['public/assets/redirect-handoff.mjs', 'text/javascript; charset=utf-8']],
   ['/assets/passkey-client.mjs', ['public/assets/passkey-client.mjs', 'text/javascript; charset=utf-8']],
   ['/assets/workshop.webp', ['public/assets/workshop.webp', 'image/webp']],
 ]);

@@ -21,6 +21,7 @@ async function runLanding({ account = false, admin = false, oauth = '' } = {}) {
   await runInNewContext(`${continuation}\ncontinueAuthorization()`, {
     document, $: get, returnToAccount: account, returnToAdmin: admin, oauthQuery: oauth, query: oauth,
     location: { assign: url => destinations.push(url) },
+    followProviderRedirect: async url => destinations.push(url),
     call: async (path, body) => { calls.push({ path, body }); return { url: 'https://portal.example.test/callback' }; },
   });
   return { elements, destinations, calls, title: document.title };
