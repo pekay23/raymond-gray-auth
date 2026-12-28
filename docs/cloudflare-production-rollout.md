@@ -19,3 +19,16 @@ The production job waits for CI, the isolated staging verification and synthetic
 ## Verification and rollback
 
 Review the deployment listing and the authorized service health checks after rollout. If verification fails, use the reviewed Cloudflare rollback procedure to restore the prior Worker deployment. Investigate before retrying. Full interactive OIDC and MFA verification remains part of the service owner's production acceptance process.
+
+## Disabled release gate
+
+The production workflow still runs CI, browser and staging-artifact checks
+on main. The protected `AUTH_PRODUCTION_DEPLOY_ENABLED` value must be exactly
+`true` or `false`. When false, the job records that deployment was skipped
+and does not access Cloudflare deployment credentials. An absent or invalid
+value fails the job.
+
+When true, the existing exact-commit protected staging check, schema
+attestation, bundle validation, rollback capture and post-deployment health
+verification remain mandatory. Enable the gate only for an approved release
+and disable it after verification.
