@@ -114,6 +114,8 @@ const post = (path, data) => api(path, { method: 'POST', headers: { 'x-requested
 
 let realms = [];
 let users = [];
+let canSuspendIdentity = false;
+let currentIdentityId = null;
 let clients = [];
 let invitations = [];
 let sessionInvitations = [];
@@ -320,14 +322,21 @@ async function renderAccounts() {
       return [
         `<a href="#detail/accounts/${encodeURIComponent(u.id)}">${esc(u.name)}</a>`,
         esc(u.email),
-        u.emailVerified ? '<span class="badge badge-verified">Verified</span>' : '<span class="badge badge-unverified">Unverified</span>',
+        u.banned ? '<span class="badge badge-unverified">Suspended</span>' : u.emailVerified ? '<span class="badge badge-verified">Verified</span>' : '<span class="badge badge-unverified">Unverified</span>',
         realms.length ? membershipCells : '<span class="muted">No realms</span>',
-        `<button type="button" class="action-btn" data-user="${esc(u.id)}" data-action="subject" aria-label="Copy OIDC subject for ${esc(u.name)}">Copy subject</button>`
+        `<button type="button" class="action-btn" data-user="${esc(u.id)}" data-action="subject" aria-label="Copy OIDC subject for ${esc(u.name)}">Copy subject</button>`,
+        canSuspendIdentity && u.id !== currentIdentityId
+          ? `<button type="button" class="action-btn ${u.banned ? '' : 'action-btn-danger'}" data-user="${esc(u.id)}" data-action="identity-status">${u.banned ? 'Reinstate identity' : 'Suspend identity'}</button>`
+          : '',
+        canSuspendIdentity && u.id !== currentIdentityId
+          ? `<button type="button" class="action-btn" data-user="${esc(u.id)}" data-action="factor-recovery">Request factor recovery</button>`
+          : ''
       ];
     });
 
-    const headers = ['Name', 'Email', 'Status', realms.length ? 'Realm actions' : '', 'OIDC subject'];
+    const headers = ['Name', 'Email', 'Status', realms.length ? 'Realm actions' : '', 'OIDC subject', 'Identity action', 'Factor recovery'];
     $('users').innerHTML = createTable(headers, rows, 'No accounts match.', 'users');
+    await renderRecoveryRequests();
   } catch (error) {
     $('users').innerHTML = `<p class="empty-state" data-error>Failed to load accounts: ${esc(error.message)}</p>`;
     throw error;
@@ -416,6 +425,9 @@ async function init() {
     const mfaFresh = current.user.twoFactorEnabled === true && current.session?.twoFactorVerified === true
       && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() + 30_000 && verifiedAt > Date.now() - 10 * 60_000;
     if (!mfaFresh) { location.replace('/mfa?returnTo=%2Fadmin'); return; }
+    const eligibility = await api('/eligibility');
+    canSuspendIdentity = eligibility.canSuspend === true;
+    currentIdentityId = current.user.id;
     const overview = await api('/overview');
     $('dashboard-counts').innerHTML = [['Accounts', overview.users, 'accounts'], ['Realms', overview.realms, 'realms'], ['Applications', overview.clients, 'applications']].map(([label, count, link]) => `<a href="#${link}" class="summary-card"><strong>${esc(count)}</strong>${label}</a>`).join('');
     $('console').hidden = false;
@@ -464,9 +476,128 @@ $('realm-form').addEventListener('submit', async event => {
   finally { setButtonLoading(btn, false); }
 });
 
+function confirmFactorRecovery({ user, request }) {
+  const dialog = document.createElement('dialog');
+  dialog.innerHTML = '<form method="dialog"><h2></h2><p></p><label class="case-input">Case reference <input name="caseReference" placeholder="CASE-1234"></label><label><input type="checkbox" name="verified" required> I independently verified this identity using the approved process.</label><div class="btn-group"><button value="cancel" formnovalidate>Cancel</button><button value="confirm">Confirm</button></div></form>';
+  dialog.querySelector('h2').textContent = request ? 'Approve factor recovery' : 'Request factor recovery';
+  dialog.querySelector('p').textContent = request
+    ? `Approve ${request.caseReference} for ${request.email}? This removes enrolled factors and suspends the identity until reinstatement.`
+    : `Request recovery for ${user.name}? A different authorized reviewer must independently approve it.`;
+  const reference = dialog.querySelector('.case-input');
+  reference.hidden = Boolean(request);
+  const input = dialog.querySelector('[name=caseReference]');
+  if (request) input.value = request.caseReference;
+  const form = dialog.querySelector('form');
+  form.addEventListener('submit', event => {
+    if (event.submitter?.value !== 'confirm') return;
+    if (!/^CASE-[A-Z0-9-]{4,64}$/.test(input.value.trim())) {
+      event.preventDefault(); input.setCustomValidity('Enter an opaque reference such as CASE-1234.'); input.reportValidity();
+    }
+  });
+  input.addEventListener('input', () => input.setCustomValidity(''));
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      const result = dialog.returnValue === 'confirm'
+        ? request ? { id: request.id, identityVerified: true }
+          : { userId: user.id, caseReference: input.value.trim(), identityVerified: true }
+        : null;
+      dialog.remove(); resolve(result);
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
+async function renderRecoveryRequests() {
+  let section = $('factor-recovery-requests');
+  if (!section) {
+    section = document.createElement('section');
+    section.id = 'factor-recovery-requests';
+    $('users').before(section);
+  }
+  try {
+    const { requests } = await api('/recovery');
+    section.replaceChildren();
+    if (!requests.length) return;
+    const title = document.createElement('h3'); title.textContent = 'Pending factor recovery'; section.append(title);
+    for (const request of requests) {
+      const row = document.createElement('p');
+      row.textContent = `${request.email} · ${request.caseReference} · ${formatDate(request.expiresAt)} `;
+      if (request.requestedBy !== currentIdentityId && request.userId !== currentIdentityId) {
+        const button = document.createElement('button');
+        button.type = 'button'; button.className = 'action-btn action-btn-danger'; button.textContent = 'Review recovery';
+        button.addEventListener('click', async () => {
+          const approval = await confirmFactorRecovery({ request });
+          if (!approval) return;
+          setButtonLoading(button, true);
+          try {
+            await post('/recovery/approve', approval);
+            toastSuccess('Recovery approved', 'Factors were removed and the identity remains suspended.');
+            await renderAccounts();
+          } catch (error) { toastError('Recovery failed', error.message); }
+          finally { setButtonLoading(button, false); }
+        });
+        row.append(button);
+      }
+      section.append(row);
+    }
+  } catch { section.textContent = 'Unable to load pending recovery requests.'; }
+}
+
+function confirmIdentityStatus(user) {
+  const suspended = !user.banned;
+  const dialog = document.createElement('dialog');
+  dialog.innerHTML = '<form method="dialog"><h2></h2><p></p><label>Reason <select name="reason"></select></label><div class="btn-group"><button value="cancel">Cancel</button><button value="confirm">Confirm</button></div></form>';
+  dialog.querySelector('h2').textContent = suspended ? 'Suspend central identity' : 'Reinstate central identity';
+  dialog.querySelector('p').textContent = suspended
+    ? `Suspend ${user.name}? All identity sessions and stored tokens will be revoked. Application sessions may require separate revocation.`
+    : `Reinstate ${user.name}? Previously revoked sessions and tokens will remain revoked.`;
+  const select = dialog.querySelector('select');
+  for (const [value, label] of suspended ? [['security_incident', 'Security incident'], ['departure', 'Departure']] : [['reinstatement', 'Reinstatement']]) {
+    const option = document.createElement('option');
+    option.value = value; option.textContent = label; select.append(option);
+  }
+  document.body.append(dialog);
+  return new Promise(resolve => {
+    dialog.addEventListener('close', () => {
+      const result = dialog.returnValue === 'confirm' ? { userId: user.id, suspended, reason: select.value } : null;
+      dialog.remove(); resolve(result);
+    }, { once: true });
+    dialog.showModal();
+  });
+}
+
 $('users').addEventListener('click', async event => {
   const button = event.target.closest('button[data-user]');
   if (!button) return;
+  if (button.dataset.action === 'factor-recovery') {
+    const user = users.find(item => item.id === button.dataset.user);
+    if (!user) return;
+    const request = await confirmFactorRecovery({ user });
+    if (!request) return;
+    setButtonLoading(button, true);
+    try {
+      await post('/recovery/request', request);
+      toastSuccess('Recovery requested', 'A different authorized reviewer must approve this request.');
+      await renderAccounts();
+    } catch (error) { toastError('Recovery request failed', error.message); }
+    finally { setButtonLoading(button, false); }
+    return;
+  }
+  if (button.dataset.action === 'identity-status') {
+    const user = users.find(item => item.id === button.dataset.user);
+    if (!user) return;
+    const change = await confirmIdentityStatus(user);
+    if (!change) return;
+    setButtonLoading(button, true);
+    try {
+      await post('/user-status', change);
+      toastSuccess('Identity updated', change.suspended ? 'Central sessions and stored tokens were revoked.' : 'Identity reinstated.');
+      await renderAccounts();
+    } catch (error) { toastError('Identity update failed', error.message); }
+    finally { setButtonLoading(button, false); }
+    return;
+  }
   if (button.dataset.action === 'subject') {
     openSubjectLookup(button);
     return;

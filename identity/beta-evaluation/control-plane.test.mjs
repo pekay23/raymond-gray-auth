@@ -19,6 +19,7 @@ test('realm admin, invitation enrollment, and cross-realm isolation', { timeout:
     const controlPlaneMigration = await readFile(new URL('./migrations/002_identity_control_plane.sql', import.meta.url), 'utf8');
     await db.exec(controlPlaneMigration);
     await db.exec(controlPlaneMigration);
+    await db.exec(await readFile(new URL('./migrations/006_central_identity_suspension.sql', import.meta.url), 'utf8'));
     const grants = await db.query(`select
       has_table_privilege('raymond_auth_managed_runtime','"managedRealm"','INSERT') as can_create_realms,
       has_table_privilege('raymond_auth_managed_runtime','"managedIdentityInvitation"','UPDATE') as can_manage_invitations,
@@ -35,14 +36,14 @@ test('realm admin, invitation enrollment, and cross-realm isolation', { timeout:
     const get = path => handler(new Request(`https://auth.example.test/api/auth/managed/admin${path}`));
     const post = (path, body, origin = 'https://auth.example.test') => handler(new Request(`https://auth.example.test/api/auth/managed/admin${path}`, { method: 'POST', headers: { origin, cookie: 'better-auth.session_token=synthetic', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
 
-    assert.deepEqual(await (await get('/eligibility')).json(), { eligible: true });
+    assert.deepEqual(await (await get('/eligibility')).json(), { eligible: true, canSuspend: true });
     currentSession = { ...session, session: { ...session.session, twoFactorVerifiedAt: new Date(0) } };
-    assert.deepEqual(await (await get('/eligibility')).json(), { eligible: true });
+    assert.deepEqual(await (await get('/eligibility')).json(), { eligible: true, canSuspend: true });
     assert.equal((await get('/overview')).status, 403);
     currentSession = null;
-    assert.deepEqual(await (await get('/eligibility')).json(), { eligible: false });
+    assert.deepEqual(await (await get('/eligibility')).json(), { eligible: false, canSuspend: false });
     currentSession = { ...session, user: { ...session.user, id: 'other', email: 'other@example.test' } };
-    assert.deepEqual(await (await get('/eligibility')).json(), { eligible: false });
+    assert.deepEqual(await (await get('/eligibility')).json(), { eligible: false, canSuspend: false });
     assert.equal((await get('/realms')).status, 403);
     assert.equal((await post('/invitations', { email: 'other@example.test', realmIds: [] })).status, 403);
     currentSession = session;

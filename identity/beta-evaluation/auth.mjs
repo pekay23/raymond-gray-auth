@@ -1,5 +1,5 @@
 import { betterAuth } from 'better-auth';
-import { jwt, twoFactor } from 'better-auth/plugins';
+import { admin, jwt, twoFactor } from 'better-auth/plugins';
 import { oauthProvider } from '@better-auth/oauth-provider';
 import { passkey } from '@better-auth/passkey';
 import pg from 'pg';
@@ -161,6 +161,8 @@ function createWithPool(config, pool, { clientPrivileges, includeOAuth, includeP
       disabledPaths: ['/token'],
     } : {}),
     plugins: [
+      // Use Better Auth suspension enforcement without exposing its admin endpoints.
+      admin({ adminRoles: [], adminUserIds: [] }),
       jwt({ disableSettingJwtHeader: true }),
       twoFactor({ allowPasswordless: true }),
       ...(includePasskey ? [passkey({ rpID: new URL(config.origin).hostname, origin: config.origin, authenticatorSelection: { userVerification: 'required' } })] : []),

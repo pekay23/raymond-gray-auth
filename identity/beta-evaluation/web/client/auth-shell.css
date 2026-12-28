@@ -138,12 +138,12 @@ tr:last-child td { border: 0 }
 .badge { display: inline-block; padding: 4px 9px; border-radius: 20px; background: #fff2db; color: #784410; font-size: .8rem; font-weight: 600 }
 :is(.badge-verified,.badge-enabled,.badge-active,.badge-accepted) { background: #dcf4ec; color: #125b48 }
 .empty-state { padding: 22px; margin: 0 }
-.toast-container { position: fixed; bottom: 16px; right: 16px; width: min(390px, 92vw); z-index: 4 }
+.toast-container { position: fixed; bottom: 16px; right: 16px; width: min(390px, 92vw); z-index: 4; pointer-events: none }
 .toast { display: flex; gap: 12px; padding: 18px; background: white; border-left: 4px solid var(--teal); box-shadow: 0 8px 32px #122b3d26; border-radius: 10px; margin-top: 8px }
 .toast-error { border-color: #9b3027 }
 .toast-title { font-weight: 700 }
 .toast-icon { width: 22px; flex: none; color: var(--teal) }
-.toast-close { margin-left: auto; background: transparent; color: var(--navy); padding: 8px; align-self: start }
+.toast-close { pointer-events: auto; margin-left: auto; background: transparent; color: var(--navy); padding: 8px; align-self: start }
 .toast-close:hover { background: var(--tint) }
 
 @media (max-width: 1023px) {

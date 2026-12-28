@@ -90,12 +90,101 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
     // Every administration operation still requires fresh MFA.
     if (url.pathname === '/api/auth/managed/admin/eligibility' && request.method === 'GET') {
       const current = await auth.api.getSession({ headers: request.headers });
-      return json({ eligible: await isAdministrator(current?.user) });
+      return json({ eligible: await isAdministrator(current?.user), canSuspend: Boolean(owner && current?.user?.emailVerified && current.user.email.toLowerCase() === owner) });
     }
     const actor = await administrator(request);
     if (!actor) return json({ error: 'administrator MFA required' }, 403);
     const path = url.pathname.slice('/api/auth/managed/admin'.length);
     try {
+      if (request.method === 'GET' && path === '/recovery') {
+        const result = await pool.query(`select r.id,r."userId",u.email,r."caseReference",r."expiresAt",r."requestedBy"
+          from "managedFactorRecovery" r join "user" u on u.id=r."userId"
+          where r.status='pending' and r."expiresAt">now() order by r."createdAt" desc limit 100`);
+        return json({ requests: result.rows });
+      }
+      if (request.method === 'POST' && path === '/recovery/request') {
+        if (!owner || actor.user.email.toLowerCase() !== owner) return json({ error: 'Identity owner required.' }, 403);
+        const body = await request.json().catch(() => null);
+        if (!body || typeof body.userId !== 'string' || !body.userId || body.userId.length > 255 ||
+            typeof body.caseReference !== 'string' || !/^CASE-[A-Z0-9-]{4,64}$/.test(body.caseReference) ||
+            body.identityVerified !== true) return json({ error: 'A verified case reference is required.' }, 400);
+        if (body.userId === actor.user.id) return json({ error: 'Self recovery is prohibited.' }, 403);
+        const result = await transaction(async db => {
+          const target = await db.query('select id from "user" where id=$1 for update', [body.userId]);
+          if (!target.rowCount) return null;
+          await db.query('update "managedFactorRecovery" set status=\'expired\' where "userId"=$1 and status=\'pending\' and "expiresAt"<=now()', [body.userId]);
+          const id = randomUUID();
+          const inserted = await db.query(`insert into "managedFactorRecovery" (id,"userId","requestedBy","caseReference",status,"expiresAt")
+            values ($1,$2,$3,$4,'pending',now()+interval '24 hours') on conflict do nothing returning id`,
+          [id, body.userId, actor.user.id, body.caseReference]);
+          if (!inserted.rowCount) return { conflict: true };
+          await log(db, actor.user.id, 'user.factor_recovery_requested', 'user', body.userId);
+          return { id };
+        });
+        if (!result) return json({ error: 'Identity not found.' }, 404);
+        if (result.conflict) return json({ error: 'A recovery request is already pending.' }, 409);
+        return json({ ok: true, id: result.id });
+      }
+      if (request.method === 'POST' && path === '/recovery/approve') {
+        const body = await request.json().catch(() => null);
+        if (!body || typeof body.id !== 'string' || !body.id || body.id.length > 255 || body.identityVerified !== true) {
+          return json({ error: 'Independent verification is required.' }, 400);
+        }
+        const result = await transaction(async db => {
+          const found = await db.query('select "userId" from "managedFactorRecovery" where id=$1', [body.id]);
+          if (!found.rowCount) return 'missing';
+          const targetId = found.rows[0].userId;
+          await db.query('select id from "user" where id=$1 for update', [targetId]);
+          const requestRow = await db.query(`select r."requestedBy",r.status,r."expiresAt">now() as valid,
+            u.email as "requesterEmail",u."emailVerified" as "requesterVerified",u.banned as "requesterBanned"
+            from "managedFactorRecovery" r join "user" u on u.id=r."requestedBy" where r.id=$1 for update of r`, [body.id]);
+          const recovery = requestRow.rows[0];
+          const reviewer = await db.query('select 1 from "managedIdentityAdmin" where "userId"=$1', [actor.user.id]);
+          if (!reviewer.rowCount || !owner || recovery.requesterEmail.toLowerCase() !== owner ||
+              !recovery.requesterVerified || recovery.requesterBanned ||
+              actor.user.id === recovery.requestedBy || actor.user.id === targetId ||
+              actor.user.email.toLowerCase() === owner) return 'denied';
+          if (recovery.status !== 'pending' || !recovery.valid) return 'expired';
+          await db.query('update "user" set banned=true,"banReason"=$2,"banExpires"=null,"twoFactorEnabled"=false,"updatedAt"=now() where id=$1', [targetId, 'factor_recovery']);
+          await db.query('update "oauthRefreshToken" set revoked=coalesce(revoked,now()) where "userId"=$1', [targetId]);
+          await db.query('update "oauthAccessToken" set revoked=coalesce(revoked,now()) where "userId"=$1', [targetId]);
+          await db.query('delete from "session" where "userId"=$1', [targetId]);
+          await db.query('delete from "passkey" where "userId"=$1', [targetId]);
+          await db.query('delete from "twoFactor" where "userId"=$1', [targetId]);
+          await db.query('update "managedFactorRecovery" set status=\'completed\',"reviewedBy"=$2,"reviewedAt"=now() where id=$1', [body.id, actor.user.id]);
+          await log(db, actor.user.id, 'user.factor_recovery_approved', 'user', targetId);
+          return 'completed';
+        });
+        if (result === 'missing') return json({ error: 'Recovery request not found.' }, 404);
+        if (result === 'denied') return json({ error: 'A different authorized reviewer is required.' }, 403);
+        if (result === 'expired') return json({ error: 'Recovery request is no longer pending.' }, 409);
+        return json({ ok: true });
+      }
+      if (request.method === 'POST' && path === '/user-status') {
+        if (!owner || actor.user.email.toLowerCase() !== owner) return json({ error: 'Identity owner required.' }, 403);
+        const body = await request.json().catch(() => null);
+        if (!body || typeof body.userId !== 'string' || !body.userId || body.userId.length > 255 ||
+            typeof body.suspended !== 'boolean' || !['security_incident', 'departure', 'reinstatement'].includes(body.reason) ||
+            (body.suspended ? body.reason === 'reinstatement' : body.reason !== 'reinstatement')) {
+          return json({ error: 'Invalid identity status request.' }, 400);
+        }
+        if (body.userId === actor.user.id) return json({ error: 'The identity owner cannot change their own status.' }, 403);
+        const result = await transaction(async db => {
+          const target = await db.query('select id,banned from "user" where id=$1 for update', [body.userId]);
+          if (!target.rowCount) return null;
+          if (Boolean(target.rows[0].banned) === body.suspended) return { changed: false };
+          await db.query('update "user" set banned=$2,"banReason"=$3,"banExpires"=null,"updatedAt"=now() where id=$1',
+            [body.userId, body.suspended, body.suspended ? body.reason : null]);
+          if (body.suspended) {
+            await db.query('update "oauthRefreshToken" set revoked=coalesce(revoked,now()) where "userId"=$1', [body.userId]);
+            await db.query('update "oauthAccessToken" set revoked=coalesce(revoked,now()) where "userId"=$1', [body.userId]);
+            await db.query('delete from "session" where "userId"=$1', [body.userId]);
+          }
+          await log(db, actor.user.id, body.suspended ? 'user.suspended' : 'user.reinstated', 'user', body.userId, body.reason);
+          return { changed: true };
+        });
+        return result ? json({ ok: true, ...result }) : json({ error: 'Identity not found.' }, 404);
+      }
       if (request.method === 'GET' && path === '/client-operations') {
         const result = await pool.query('select id,"clientId",action,status,"createdAt" from "managedClientOperation" where status=$1 order by "createdAt" desc limit 100', ['pending']);
         return json({ operations: result.rows });
@@ -148,7 +237,7 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         const q = (url.searchParams.get('q') || '').trim().slice(0, 100);
         const limit = parseLimit(url.searchParams.get('limit'));
         const cursor = parseCursor(url.searchParams.get('cursor'));
-        let query = 'select u.id,u.name,u.email,u."emailVerified",u."twoFactorEnabled",u."createdAt",coalesce(json_agg(json_build_object(\'realmId\',r.id,\'slug\',r.slug,\'name\',r.name,\'status\',m.status)) filter (where r.id is not null),\'[]\') as memberships from "user" u left join "managedRealmMembership" m on m."userId"=u.id left join "managedRealm" r on r.id=m."realmId" where ($1=\'\' or lower(u.email) like lower($1) or lower(u.name) like lower($1)) group by u.id order by u.id desc';
+        let query = 'select u.id,u.name,u.email,u."emailVerified",u."twoFactorEnabled",u.banned,u."createdAt",coalesce(json_agg(json_build_object(\'realmId\',r.id,\'slug\',r.slug,\'name\',r.name,\'status\',m.status)) filter (where r.id is not null),\'[]\') as memberships from "user" u left join "managedRealmMembership" m on m."userId"=u.id left join "managedRealm" r on r.id=m."realmId" where ($1=\'\' or lower(u.email) like lower($1) or lower(u.name) like lower($1)) group by u.id order by u.id desc';
         const params = [q ? `%${q}%` : ''];
         const sorted = await sortedAdminPage({ pool, url, key: 'users', query, params, limit });
         if (sorted) return sorted;
