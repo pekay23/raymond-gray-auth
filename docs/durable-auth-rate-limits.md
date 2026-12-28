@@ -6,9 +6,9 @@ PostgreSQL upsert. It stores HMAC digests of Better Auth's IP/path keys using th
 existing Auth digest key. Raw IP addresses and paths are not stored in this
 table. Expired buckets are removed in bounded batches on subsequent requests.
 
-Password sign-in allows 30 requests per 15 minutes per IP. Password-reset
-requests allow 5 per 15 minutes per IP. Other endpoints retain Better Auth's
-default and plugin rules. The Worker trusts the Cloudflare connecting-IP
+Better Auth's default and plugin short-window rules remain active. Password
+sign-in additionally allows 30 requests per 15 minutes per IP. Password-reset
+requests additionally allow 5 per 15 minutes per IP. The Worker trusts the Cloudflare connecting-IP
 header at ingress. Shared networks can share a bucket. A database failure
 fails the request closed.
 

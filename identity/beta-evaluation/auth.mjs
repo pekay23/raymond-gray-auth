@@ -150,10 +150,6 @@ function createWithPool(config, pool, { clientPrivileges, includeOAuth, includeP
       rateLimit: {
         enabled: true,
         customStorage: createDurableRateLimitStorage(pool, durableRateLimitKey),
-        customRules: {
-          '/sign-in/email': { window: 900, max: 30 },
-          '/request-password-reset': { window: 900, max: 5 },
-        },
       },
     } : {}),
     ...(Object.keys(socialProviders).length ? { socialProviders } : {}),

@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createHmac } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { betterAuth } from 'better-auth';
@@ -40,6 +41,27 @@ test('separate Auth instances share atomic, private rate-limit buckets', { timeo
     await db.exec('update "managedAuthRateLimit" set "expiresAt"=now()-interval \'1 second\'');
     assert.equal((await get(0, '192.0.2.1')).status, 200);
     assert.equal((await db.query('select count(*)::int as n from "managedAuthRateLimit"')).rows[0].n, 1);
+
+    const signIn = () => instances[0].handler(new Request('http://127.0.0.1:4300/api/auth/sign-in/email', {
+      method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://127.0.0.1:4300', 'cf-connecting-ip': '192.0.2.4' },
+      body: '{}',
+    }));
+    for (let i = 0; i < 3; i++) assert.notEqual((await signIn()).status, 429);
+    assert.equal((await signIn()).status, 429);
+    const storage = createDurableRateLimitStorage(pool, key);
+    for (const [path, shortRule, longMax] of [
+      ['/sign-in/email', { window: 10, max: 3 }, 30],
+      ['/request-password-reset', { window: 60, max: 3 }, 5],
+    ]) {
+      const bucket = `192.0.2.5|${path}`;
+      const digest = createHmac('sha256', key).update('auth-rate-limit-v1:').update(`short:${bucket}`).digest('hex');
+      for (let i = 0; i < longMax; i++) {
+        assert.equal((await storage.consume(bucket, shortRule)).allowed, true);
+        await db.query('update "managedAuthRateLimit" set "expiresAt"=now()-make_interval(secs => 1) where key=$1', [digest]);
+      }
+      assert.deepEqual(await storage.consume(bucket, shortRule), { allowed: false, retryAfter: 900 });
+    }
+
   } finally {
     if (pool) await pool.end();
     if (started) await socket.stop();
