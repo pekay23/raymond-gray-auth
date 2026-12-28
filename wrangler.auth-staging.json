@@ -15,7 +15,8 @@
   "vars": {
     "RG_AUTH_MODE": "preview",
     "AUTH_CLOUDFLARE_PREVIEW_ORIGIN": "https://raymond-gray-auth-staging.mazisiparkes.workers.dev",
-    "AUTH_CLOUDFLARE_FIXTURE_SCHEMA": "cloudflare_migration_fixture"
+    "AUTH_CLOUDFLARE_FIXTURE_SCHEMA": "cloudflare_migration_fixture",
+    "AUTH_OAUTH_CLIENT_ADMIN_EMAIL": "rg006-owner@example.test"
   },
   "observability": {
     "enabled": true,
