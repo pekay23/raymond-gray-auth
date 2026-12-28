@@ -1,63 +1,111 @@
 import { test } from 'node:test';
-import { strict as assert } from 'node:assert';
+import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { PGlite } from '@electric-sql/pglite';
+import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { base32 } from '@better-auth/utils/base32';
 import { createOTP } from '@better-auth/utils/otp';
 import { createLocalJWKSet, jwtVerify } from 'jose';
+import { createEvaluationAuth } from './auth.mjs';
+import { createEvaluationHandler } from './handler.mjs';
+import { syntheticStepUpSchema } from './step-up.mjs';
+import { sharedAssets } from './asset-manifest.mjs';
 
-const origin = 'http://localhost:4300';
-
-async function checkServer() {
+test('isolated browser completes MFA and OIDC, rejects replay and denies a missing realm grant', { timeout: 120000 }, async () => {
+  const db = await PGlite.create();
+  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55461 });
+  let service, handler, browser, origin, socketStarted = false;
+  const server = createServer(async (incoming, outgoing) => {
+    try {
+      if (!origin || incoming.headers.host !== new URL(origin).host) return outgoing.writeHead(400).end();
+      const url = new URL(incoming.url, origin);
+      if (incoming.method === 'GET' && ['/sign-in', '/mfa', '/consent', '/account'].includes(url.pathname)) {
+        outgoing.setHeader('content-type', 'text/html; charset=utf-8');
+        return outgoing.end(await readFile(new URL('./web/index.html', import.meta.url)));
+      }
+      if (incoming.method === 'GET' && sharedAssets.has(url.pathname)) {
+        const [path, type] = sharedAssets.get(url.pathname);
+        const source = ['admin.js', 'sign-in.js', 'portal.js', 'auth-shell.css'].includes(path.split('/').at(-1))
+          ? `web/client/${path.split('/').at(-1)}` : path;
+        outgoing.setHeader('content-type', type);
+        return outgoing.end(await readFile(new URL(source, import.meta.url)));
+      }
+      if (!url.pathname.startsWith('/api/auth/')) return outgoing.writeHead(404).end();
+      const chunks = [];
+      for await (const chunk of incoming) chunks.push(chunk);
+      const body = Buffer.concat(chunks);
+      const response = await handler(new Request(url, {
+        method: incoming.method, headers: incoming.headers, ...(body.length ? { body } : {}),
+      }));
+      outgoing.statusCode = response.status;
+      for (const [key, value] of response.headers) if (key !== 'set-cookie') outgoing.setHeader(key, value);
+      const cookies = response.headers.getSetCookie();
+      if (cookies.length) outgoing.setHeader('set-cookie', cookies);
+      outgoing.end(Buffer.from(await response.arrayBuffer()));
+    } catch { outgoing.writeHead(500).end(); }
+  });
   try {
-    const response = await fetch(`${origin}/sign-in`, { method: 'GET', signal: AbortSignal.timeout(5000) });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
-
-test('synthetic browser completes sign-in, MFA and OIDC consent', { timeout: 120000 }, async () => {
-  if (!(await checkServer())) {
-    console.log('Skipping: local dev server not running on localhost:4300');
-    return;
-  }
-  const verifier = randomBytes(32).toString('base64url');
-  const params = new URLSearchParams({ response_type: 'code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, scope: 'openid profile', state: 'browser-state', nonce: 'browser-nonce', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', acr_values: 'urn:raymond-gray:auth:mfa', path: 'oauth2/authorize' });
-  const browser = await chromium.launch({ headless: true });
-  let preloginStatus;
-  try {
+    await socket.start(); socketStarted = true;
+    await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
+    origin = `http://localhost:${server.address().port}`;
+    service = createEvaluationAuth({
+      IDENTITY_EVALUATION_ORIGIN: origin,
+      IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55461/identity_evaluation',
+    }, { requireMfa: true });
+    const context = await service.auth.$context;
+    await context.runMigrations();
+    await service.pool.query(syntheticStepUpSchema);
+    await service.pool.query(await readFile(new URL('./migrations/002_identity_control_plane.sql', import.meta.url), 'utf8'));
+    const user = await context.internalAdapter.createUser({ name: 'Synthetic', email: 'oidc@example.test', emailVerified: true });
+    await context.internalAdapter.createAccount({ userId: user.id, providerId: 'credential', accountId: user.id, password: await context.password.hash('synthetic-oidc-password') });
+    await context.adapter.create({ model: 'oauthClient', data: {
+      clientId: 'synthetic-browser-client', redirectUris: [`${origin}/evaluation/callback`],
+      tokenEndpointAuthMethod: 'none', applicationType: 'native', grantTypes: ['authorization_code'], responseTypes: ['code'],
+      scopes: ['openid', 'profile'], skipConsent: false, requirePKCE: true, name: 'Synthetic workshop application',
+    } });
+    await service.pool.query('insert into "managedRealm" (id,slug,name,"createdBy") values ($1,$2,$3,$4)', ['synthetic-realm', 'synthetic-realm', 'Synthetic realm', user.id]);
+    await service.pool.query('insert into "managedRealmClient" ("realmId","clientId","createdBy") values ($1,$2,$3)', ['synthetic-realm', 'synthetic-browser-client', user.id]);
+    await service.pool.query('insert into "managedRealmMembership" ("realmId","userId","createdBy") values ($1,$2,$3)', ['synthetic-realm', user.id, user.id]);
+    handler = createEvaluationHandler({ auth: service.auth, pool: service.pool, origin, digestKey: 'synthetic-browser-test-digest', availablePasskeys: true });
+    const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
+    browser = await chromium.launch({ executablePath: existsSync(macChrome) ? macChrome : undefined });
     const page = await browser.newPage();
-    page.on('response', response => {
-      if (response.url().includes('/api/auth/oauth2/public-client-prelogin')) preloginStatus = response.status();
-    });
-    await page.route('**/evaluation/callback?*', route => route.fulfill({ status: 200, contentType: 'text/plain', body: 'Synthetic callback' }));
-    await page.goto(`${origin}/api/auth/oauth2/authorize?${params}`);
-    await page.locator('#email').fill('demo@example.test');
-    await page.locator('#password').fill('synthetic-demo-password');
+    const verifier = randomBytes(32).toString('base64url');
+    const params = new URLSearchParams({ response_type: 'code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, scope: 'openid profile', state: 'browser-state', nonce: 'browser-nonce', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', acr_values: 'urn:raymond-gray:auth:mfa' });
+    const authorize = `${origin}/api/auth/oauth2/authorize?${params}`;
+    await page.route('**/evaluation/callback?*', route => route.fulfill({ status: 200, body: 'Synthetic callback' }));
+    await page.goto(authorize);
+    await page.locator('#email').fill('oidc@example.test');
+    await page.locator('#password').fill('synthetic-oidc-password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
     await page.getByRole('button', { name: 'Start setup' }).waitFor({ timeout: 20000 });
-    await page.locator('#enroll-password').fill('synthetic-demo-password');
+    await page.locator('#enroll-password').fill('synthetic-oidc-password');
     await page.getByRole('button', { name: 'Start setup' }).click();
-    await page.locator('#setup-key').waitFor({ state: 'visible', timeout: 20000 });
+    await page.locator('#setup-key').waitFor({ state: 'visible' });
     const secret = new TextDecoder().decode(base32.decode(await page.locator('#setup-key').textContent()));
     await page.locator('#setup-code').fill(await createOTP(secret).totp());
     await page.getByRole('button', { name: 'Finish setup' }).click();
-    await page.locator('#backup-codes').waitFor({ state: 'visible', timeout: 20000 });
+    await page.locator('#backup-codes').waitFor({ state: 'visible' });
     await page.locator('#backup-codes-saved').check();
     await page.getByRole('button', { name: 'Continue', exact: true }).click();
-    await page.waitForFunction(() => document.querySelector('#consent-description')?.textContent !== 'Checking application details…', null, { timeout: 15000 });
-    const consentDescription = await page.locator('#consent-description').innerText();
-    assert.equal(preloginStatus, 200);
-    assert.match(consentDescription, /Synthetic workshop application \(localhost:4300\)/);
-    const accept = page.getByRole('button', { name: 'Continue', exact: true });
-    await accept.waitFor({ state: 'visible' });
-    await accept.click();
-    await page.waitForURL('**/evaluation/callback?*', { timeout: 20000 });
+    await page.waitForFunction(() => document.querySelector('#consent-description')?.textContent !== 'Checking application details…');
+    assert.match(await page.locator('#consent-description').innerText(), /Synthetic workshop application/);
+    await page.getByRole('button', { name: 'Allow', exact: true }).click();
+    await page.waitForURL('**/evaluation/callback?*');
     const callback = new URL(page.url());
     assert.equal(callback.searchParams.get('state'), 'browser-state');
-    assert.ok(callback.searchParams.get('code'));
-    const token = await fetch(`${origin}/api/auth/oauth2/token`, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, code: callback.searchParams.get('code'), code_verifier: verifier }) });
+    const code = callback.searchParams.get('code');
+    assert.ok(code);
+    const exchange = (codeVerifier = verifier) => fetch(`${origin}/api/auth/oauth2/token`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, code, code_verifier: codeVerifier }),
+    });
+    assert.notEqual((await exchange(randomBytes(32).toString('base64url'))).status, 200);
+    const token = await exchange();
     assert.equal(token.status, 200);
     const { id_token } = await token.json();
     const metadata = await (await fetch(`${origin}/api/auth/.well-known/openid-configuration`)).json();
@@ -65,5 +113,15 @@ test('synthetic browser completes sign-in, MFA and OIDC consent', { timeout: 120
     const { payload } = await jwtVerify(id_token, createLocalJWKSet(keys), { issuer: metadata.issuer, audience: 'synthetic-browser-client' });
     assert.equal(payload.nonce, 'browser-nonce');
     assert.equal(payload.acr, 'urn:raymond-gray:auth:mfa');
-  } finally { await browser.close(); }
+    assert.notEqual((await exchange()).status, 200);
+    await service.pool.query('delete from "managedRealmMembership" where "realmId"=$1 and "userId"=$2', ['synthetic-realm', user.id]);
+    const denied = await page.goto(authorize);
+    assert.equal(denied.status(), 403);
+  } finally {
+    if (browser) await browser.close();
+    await new Promise(resolve => server.close(resolve));
+    if (service) await service.close();
+    if (socketStarted) await socket.stop();
+    await db.close();
+  }
 });
