@@ -2,9 +2,21 @@
 
 This document is the integration agreement between the shared identity service and every Raymond Gray relying party. Do not add claims to this contract as a shortcut for product authorization.
 
-The current replacement is self-managed Better Auth on Vercel with an isolated Neon database. Production is served at `https://auth.raymond-gray.org/api/auth`; live discovery, JWKS, sign-in and the managed-provider capabilities endpoint have been checked. Capabilities report Google and passkeys. The verified DNS record is a DNS-only CNAME to `cname.vercel-dns.com`; it no longer targets Railway. The owner selected reuse of the existing Preview Google OAuth client in Production and reports completing Google sign-in, MFA enrollment and passkey enrollment after the callback fixes. The callback bug fix and latest account-page flow have not yet had an independent end-to-end browser recheck. A confidential VMMS client, VMMS production sign-in, logout/revocation and recovery email remain unverified. Synthetic Preview checks cover OAuth Provider PKCE, consent, signing and MFA-context behavior against Neon. Staff MFA assurance may be trusted only when the identity service records the successful factor for that session and issues protocol-authenticated evidence; a client-supplied claim is never sufficient. Do not switch relying parties until their full callback and revocation checks pass.
+The current provider uses Better Auth on Cloudflare Workers with a dedicated
+Neon identity database. The issuer is `https://auth.raymond-gray.org/api/auth`.
+The protected release checks validate readiness, anonymous session and
+discovery. These checks do not prove a product callback or interactive login.
 
-The owner selected an admin control plane with one shared issuer and explicit access per logical realm. The policy and review boundary are recorded in [the identity control-plane plan](identity-control-plane-plan-2026-11-18.md). A VMMS realm can contain clients, sales users, technicians/engineers, service advisors, Head of Aftersales, administrators and finance users, but those business roles are created and enforced only inside VMMS. A VMMS realm membership gives no access to the Raymond Gray platform portal or other product realms; each requires its own explicit grant. Local implementation now includes realm/client/membership schema and authorization gates, but Production enforcement is not active until the migration and reviewed deployment are complete. No realm membership is emitted as a global application role. The recorded Production database had no registered OAuth clients, and the VMMS production client remains unconfigured.
+The owner selected one shared issuer with explicit access per logical realm.
+The policy and review boundary are recorded in
+[the identity control-plane plan](identity-control-plane-plan-2026-11-18.md).
+Product business roles remain in each product. A realm membership is not a
+global application role. Require a complete product callback, logout and
+cross-realm denial test before marking an integration verified.
+
+Staff MFA assurance may be trusted only when the identity service records the
+successful factor for that session and issues protocol-authenticated evidence.
+A client-supplied claim is never sufficient.
 
 ## Stable subject and claims
 
@@ -33,7 +45,7 @@ Each product and environment gets its own client. Do not use wildcard redirect U
 | Product | Environment | Client ID | Redirects | Status |
 | --- | --- | --- | --- | --- |
 | VMMS web | Development | `vmms-web-dev` | `http://127.0.0.1:4100/api/v1/auth/oidc/callback`; logout callback `/api/v1/auth/oidc/logout/callback` on the same origin | Local integration verified against local Keycloak |
-| VMMS web | Production | `vmms-web-prod` | `https://vmms.raymond-gray.org/api/v1/auth/oidc/callback`; logout callback `https://vmms.raymond-gray.org/api/v1/auth/oidc/logout/callback` | Public authorization-start accepted the sign-in redirect; hostile redirect rejected. Full login, token exchange, logout and local-account access not yet verified. |
+| VMMS web | Production | `vmms-web-prod` | `https://vmms.raymond-gray.org/api/v1/auth/oidc/callback`; logout callback `https://vmms.raymond-gray.org/api/v1/auth/oidc/logout/callback` | Historical authorization-start accepted the sign-in redirect and rejected a hostile redirect. Full product login, token exchange, logout and local-account access require current evidence. |
 | Raymond Gray platform | each environment | distinct `platform-web-*` IDs | register exact callback and logout URLs after inspecting the app routes | Not registered |
 | Remote support | each environment | distinct `remote-support-web-*` IDs | register exact callback and logout URLs after inspecting the app routes | Not registered |
 | Vehicle services | each environment | distinct `vehicle-services-web-*` IDs | register exact callback and logout URLs after inspecting the app routes | Not registered |
