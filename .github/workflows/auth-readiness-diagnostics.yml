@@ -13,9 +13,9 @@ jobs:
     steps:
       - name: Inspect public readiness response metadata
         run: |
-          for path in /api/auth/managed/readiness /sign-in; do
-            echo "Path: $path"
-            curl --silent --show-error --max-time 30 --output /dev/null --dump-header /tmp/rg-headers "https://auth.raymond-gray.org$path" || true
+          for endpoint in /api/auth/managed/readiness /api/auth/get-session /api/auth/.well-known/openid-configuration; do
+            echo "Path: $endpoint"
+            curl --silent --show-error --user-agent "RG-Auth-Release-Health/1.0" --max-time 30 --output /dev/null --dump-header /tmp/rg-headers "https://auth.raymond-gray.org$endpoint" || true
             grep -Ei '^(HTTP/|server:|cf-ray:|cf-mitigated:|content-type:|cache-control:)' /tmp/rg-headers || true
           done
           rm -f /tmp/rg-headers
