@@ -31,7 +31,7 @@ jobs:
       contents: read
 
   deploy:
-    name: Deploy checked commit to Cloudflare
+    name: Evaluate production gate and deploy if approved
     permissions:
       contents: read
       deployments: read
@@ -45,14 +45,22 @@ jobs:
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
+      - name: Evaluate protected release authorization
+        id: authorization
+        env:
+          DEPLOY_ENABLED: ${{ vars.AUTH_PRODUCTION_DEPLOY_ENABLED }}
+        run: node scripts/resolve-auth-release-gate.mjs
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        if: steps.authorization.outputs.enabled == 'true'
         with:
           bun-version: '1.4.5'
       - name: Require successful protected staging deployment for this commit
+        if: steps.authorization.outputs.enabled == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/check-staged-commit.mjs
       - name: Check reviewed deployment configuration
+        if: steps.authorization.outputs.enabled == 'true'
         env:
           SCHEMA_APPROVED: ${{ vars.AUTH_PRODUCTION_SCHEMA_VERSION }}
           DEPLOY_ENABLED: ${{ vars.AUTH_PRODUCTION_DEPLOY_ENABLED }}
@@ -70,20 +78,25 @@ jobs:
           test "$(jq -r .account_id wrangler.auth-production.json)" = "$CF_ACCOUNT"
           test "$(jq -r .assets.run_worker_first wrangler.auth-production.json)" = "true"
       - name: Install and build checked source
+        if: steps.authorization.outputs.enabled == 'true'
         run: |
           bun install --frozen-lockfile --linker isolated
           node scripts/verify-cloudflare-auth-dependencies.mjs
           bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
       - name: Validate production bundle
+        if: steps.authorization.outputs.enabled == 'true'
         run: bunx wrangler@4.176.2 deploy --config wrangler.auth-production.json --dry-run
       - name: Validate release probe bundle
+        if: steps.authorization.outputs.enabled == 'true'
         run: bunx wrangler@4.176.2 deploy --config wrangler.auth-release-probe.json --dry-run
       - name: Deploy restricted release probe
+        if: steps.authorization.outputs.enabled == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: bunx wrangler@4.176.2 deploy --config wrangler.auth-release-probe.json
       - name: Record rollback version
+        if: steps.authorization.outputs.enabled == 'true'
         id: rollback
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -92,18 +105,21 @@ jobs:
           version=$(bunx wrangler@4.176.2 deployments list --config wrangler.auth-production.json --json | jq -er 'sort_by(.created_on) | last | .versions | select(length == 1 and .[0].percentage == 100) | .[0].version_id | select(test("^[0-9a-f-]{36}$"))')
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Deploy production Worker
+        if: steps.authorization.outputs.enabled == 'true'
         id: deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: bunx wrangler@4.176.2 deploy --config wrangler.auth-production.json --keep-vars
       - name: Read deployment status
+        if: steps.authorization.outputs.enabled == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: bunx wrangler@4.176.2 deployments list --config wrangler.auth-production.json
 
       - name: Verify production release health
+        if: steps.authorization.outputs.enabled == 'true'
         run: node scripts/check-auth-internal-health.mjs
 
       - name: Restore previous Worker on failed verification
