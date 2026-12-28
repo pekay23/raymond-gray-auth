@@ -100,10 +100,11 @@ test('isolated browser completes MFA and OIDC, rejects replay and denies a missi
     assert.equal(callback.searchParams.get('state'), 'browser-state');
     const code = callback.searchParams.get('code');
     assert.ok(code);
-    const exchange = () => fetch(`${origin}/api/auth/oauth2/token`, {
+    const exchange = (codeVerifier = verifier) => fetch(`${origin}/api/auth/oauth2/token`, {
       method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, code, code_verifier: verifier }),
+      body: new URLSearchParams({ grant_type: 'authorization_code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, code, code_verifier: codeVerifier }),
     });
+    assert.notEqual((await exchange(randomBytes(32).toString('base64url'))).status, 200);
     const token = await exchange();
     assert.equal(token.status, 200);
     const { id_token } = await token.json();
