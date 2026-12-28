@@ -11,6 +11,18 @@ async function verify() {
   if (!tokenResponse.ok) throw new Error('GitHub OIDC token request failed.');
   const token = (await tokenResponse.json()).value;
   if (typeof token !== 'string' || !token) throw new Error('GitHub OIDC token is missing.');
+  // Compare only expected claim values. Never print the token or its payload.
+  let claims;
+  try { claims = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString()); }
+  catch { throw new Error('GitHub OIDC token format is invalid.'); }
+  const expected = {
+    repository_id: '1457204041', repository: 'pekay23/raymond-gray-auth', ref: 'refs/heads/main',
+    event_name: 'push', environment: 'auth-production',
+    workflow_ref: 'pekay23/raymond-gray-auth/.github/workflows/auth-cloudflare-production.yml@refs/heads/main',
+    aud: audience,
+  };
+  const mismatches = Object.keys(expected).filter(key => claims[key] !== expected[key]);
+  if (mismatches.length) console.error(`OIDC claim mismatch fields: ${mismatches.join(', ')}`);
   const response = await fetch(endpoint, { method: 'POST', headers: { authorization: `Bearer ${token}` }, redirect: 'error', signal: AbortSignal.timeout(120000) });
   if (!response.ok || (await response.json()).healthy !== true) throw new Error(`Internal Auth health probe failed (HTTP ${response.status}).`);
 }

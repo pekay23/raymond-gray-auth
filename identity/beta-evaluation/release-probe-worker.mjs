@@ -17,8 +17,8 @@ export function createReleaseProbe({ verify = token => jwtVerify(token, keys, { 
         || payload.ref !== 'refs/heads/main' || payload.event_name !== 'push'
         || payload.environment !== 'auth-production'
         || payload.workflow_ref !== 'pekay23/raymond-gray-auth/.github/workflows/auth-cloudflare-production.yml@refs/heads/main'
-        || !/^[a-f0-9]{40}$/.test(payload.sha || '')) return new Response(null, { status: 404 });
-    } catch { return new Response(null, { status: 404 }); }
+        || !/^[a-f0-9]{40}$/.test(payload.sha || '')) return new Response(null, { status: 403 });
+    } catch { return new Response(null, { status: 401 }); }
     try {
       await health({
         fetcher: url => env.AUTH.fetch(new Request(url, { method: 'GET', redirect: 'manual', signal: AbortSignal.timeout(20000), headers: { accept: 'application/json' } })),
