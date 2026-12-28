@@ -7,6 +7,11 @@ on:
   push:
     branches: [auth-staging-candidate]
   workflow_dispatch:
+    inputs:
+      verify_factor_recovery:
+        description: Run the approved temporary synthetic recovery fixture
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -118,3 +123,9 @@ jobs:
           fi
           jq -e '. == null' /tmp/rg-stage-session >/dev/null
           curl --fail --silent --show-error --max-time 30 -H "x-rg-staging-token: $STAGING_GATE" "$STAGING_ORIGIN/api/auth/.well-known/openid-configuration" | jq -e --arg issuer "$STAGING_ORIGIN/api/auth" '.issuer == $issuer and (.authorization_endpoint | type == "string") and (.token_endpoint | type == "string")' >/dev/null
+
+      - name: Verify approved synthetic recovery fixture
+        if: github.event_name == 'workflow_dispatch' && inputs.verify_factor_recovery
+        env:
+          STAGING_GATE: ${{ secrets.AUTH_STAGING_ACCESS_TOKEN }}
+        run: node identity/beta-evaluation/scripts/verify-staging-factor-recovery.mjs
