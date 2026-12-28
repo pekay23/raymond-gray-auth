@@ -43,6 +43,8 @@ test('realm admin, invitation enrollment, and cross-realm isolation', { timeout:
     assert.deepEqual(await (await get('/eligibility')).json(), { eligible: false });
     currentSession = { ...session, user: { ...session.user, id: 'other', email: 'other@example.test' } };
     assert.deepEqual(await (await get('/eligibility')).json(), { eligible: false });
+    assert.equal((await get('/realms')).status, 403);
+    assert.equal((await post('/invitations', { email: 'other@example.test', realmIds: [] })).status, 403);
     currentSession = session;
     const deniedOrigin = await post('/realms', { slug: 'hostile', name: 'Hostile' }, 'https://attacker.example');
     assert.equal(deniedOrigin.status, 403);
