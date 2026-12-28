@@ -16,7 +16,7 @@ test('central suspension revokes sessions and tokens and blocks new issuance unt
   try {
     await db.exec('create role raymond_auth_managed_runtime');
     for (const file of ['000_better_auth_schema.sql', '001_auth_step_up_attempts.sql', '002_identity_control_plane.sql',
-      '003_audit_lookup_purpose.sql', '004_client_operations.sql', '005_oauth_provider_fields.sql', '006_central_identity_suspension.sql']) {
+      '003_audit_lookup_purpose.sql', '004_client_operations.sql', '005_oauth_provider_fields.sql', '006_central_identity_suspension.sql', '007_durable_auth_rate_limit.sql']) {
       await db.exec(await readFile(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
     }
     assert.equal(await schemaReady(db), true);

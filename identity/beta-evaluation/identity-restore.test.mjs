@@ -12,7 +12,7 @@ test('synthetic identity backup restores schema and preserves records independen
     for (const migration of [
       '000_better_auth_schema.sql', '001_auth_step_up_attempts.sql',
       '002_identity_control_plane.sql', '003_audit_lookup_purpose.sql',
-      '004_client_operations.sql', '005_oauth_provider_fields.sql', '006_central_identity_suspension.sql',
+      '004_client_operations.sql', '005_oauth_provider_fields.sql', '006_central_identity_suspension.sql', '007_durable_auth_rate_limit.sql',
     ]) {
       await source.exec(await readFile(new URL(`./migrations/${migration}`, import.meta.url), 'utf8'));
     }

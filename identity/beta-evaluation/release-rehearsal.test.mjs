@@ -31,6 +31,7 @@ test('production Worker readiness follows additive migration and closes its serv
     assert.equal((await ready()).status, 503);
     await db.exec(await readFile(new URL('./migrations/005_oauth_provider_fields.sql', import.meta.url), 'utf8'));
     await db.exec(await readFile(new URL('./migrations/006_central_identity_suspension.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('./migrations/007_durable_auth_rate_limit.sql', import.meta.url), 'utf8'));
     const result = await ready();
     assert.equal(result.status, 200);
     assert.equal(await result.text(), '');
@@ -55,6 +56,7 @@ test('release migrations grant only the runtime access needed for readiness', { 
     await db.exec(await migration('004_client_operations.sql'));
     await db.exec(await migration('005_oauth_provider_fields.sql'));
     await db.exec(await migration('006_central_identity_suspension.sql'));
+    await db.exec(await migration('007_durable_auth_rate_limit.sql'));
     await db.exec('set role raymond_auth_managed_runtime');
     const { schemaReady } = await import('./schema-readiness.mjs');
     assert.equal(await schemaReady(db), true);
@@ -112,6 +114,7 @@ test('synthetic backup restores the pre-upgrade identity schema and registration
     assert.equal(versions.count, 0);
     await restored.exec(await migration('005_oauth_provider_fields.sql'));
     await restored.exec(await migration('006_central_identity_suspension.sql'));
+    await restored.exec(await migration('007_durable_auth_rate_limit.sql'));
     const { schemaReady } = await import('./schema-readiness.mjs');
     assert.equal(await schemaReady(restored), true);
   } finally {

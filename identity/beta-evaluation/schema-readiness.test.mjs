@@ -4,11 +4,11 @@ import { schemaReady } from './schema-readiness.mjs';
 
 test('schema readiness fails closed on missing grants, migrations and database errors', async () => {
   for (const result of [
-    { versions: true, operations: true, audit: true, provider: true, suspension: true },
-    { versions: false, operations: true, audit: true, provider: true, suspension: true },
-    { versions: true, operations: false, audit: true, provider: true, suspension: true },
-    { versions: true, operations: true, audit: false, provider: true, suspension: true },
-    { versions: true, operations: true, audit: true, provider: false, suspension: true },
+    { versions: true, operations: true, audit: true, provider: true, suspension: true, rate_limit: true },
+    { versions: false, operations: true, audit: true, provider: true, suspension: true, rate_limit: true },
+    { versions: true, operations: false, audit: true, provider: true, suspension: true, rate_limit: true },
+    { versions: true, operations: true, audit: false, provider: true, suspension: true, rate_limit: true },
+    { versions: true, operations: true, audit: true, provider: false, suspension: true, rate_limit: true },
   ]) {
     const ready = await schemaReady({ query: async () => ({ rows: [result] }) });
     assert.equal(ready, Object.values(result).every(Boolean));
@@ -39,6 +39,8 @@ test('readiness checks actual PostgreSQL schema and migration state', async () =
     await db.exec(await readFile(new URL('./migrations/005_oauth_provider_fields.sql', import.meta.url), 'utf8'));
     assert.equal(await schemaReady(db), false);
     await db.exec(await readFile(new URL('./migrations/006_central_identity_suspension.sql', import.meta.url), 'utf8'));
+    assert.equal(await schemaReady(db), false);
+    await db.exec(await readFile(new URL('./migrations/007_durable_auth_rate_limit.sql', import.meta.url), 'utf8'));
     assert.equal(await schemaReady(db), true);
     await db.exec('alter table "session" disable trigger managed_identity_session_guard');
     assert.equal(await schemaReady(db), false);

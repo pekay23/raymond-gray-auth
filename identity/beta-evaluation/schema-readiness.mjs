@@ -2,7 +2,7 @@ export async function schemaReady(pool) {
   try {
     const { rows: [result] } = await pool.query(`
       select
-        (select count(*) = 5 from "managedIdentitySchemaMigration" where version in (2,3,4,5,6)) as versions,
+        (select count(*) = 6 from "managedIdentitySchemaMigration" where version in (2,3,4,5,6,7)) as versions,
         has_table_privilege(current_user, '"managedClientOperation"', 'SELECT')
           and has_table_privilege(current_user, '"managedClientOperation"', 'INSERT')
           and has_table_privilege(current_user, '"managedClientOperation"', 'UPDATE') as operations,
@@ -29,8 +29,12 @@ export async function schemaReady(pool) {
             where n.nspname=current_schema() and not t.tgisinternal and t.tgenabled in ('O','A')
             and ((c.relname='session' and t.tgname='managed_identity_session_guard')
               or (c.relname='oauthRefreshToken' and t.tgname='managed_identity_refresh_guard')
-              or (c.relname='oauthAccessToken' and t.tgname='managed_identity_access_guard'))) as suspension
+              or (c.relname='oauthAccessToken' and t.tgname='managed_identity_access_guard'))) as suspension,
+        has_table_privilege(current_user, '"managedAuthRateLimit"', 'SELECT')
+          and has_table_privilege(current_user, '"managedAuthRateLimit"', 'INSERT')
+          and has_table_privilege(current_user, '"managedAuthRateLimit"', 'UPDATE')
+          and has_table_privilege(current_user, '"managedAuthRateLimit"', 'DELETE') as rate_limit
     `);
-    return result?.versions === true && result.operations === true && result.audit === true && result.provider === true && result.suspension === true;
+    return result?.versions === true && result.operations === true && result.audit === true && result.provider === true && result.suspension === true && result.rate_limit === true;
   } catch { return false; }
 }
