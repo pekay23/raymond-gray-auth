@@ -33,8 +33,11 @@ test('only the production release workflow can inspect fixed anonymous checks', 
   const env = { AUTH: { fetch: healthy } };
   assert.equal((await probe.fetch(request(await sign()), env)).status, 200);
   for (const token of [await sign({ repository_id: 'other' }), await sign({ ref: 'refs/heads/other' }),
-    await sign({ environment: 'auth-staging' }), await sign({}, 'wrong-audience'), 'invalid-token-value-1234567890']) {
-    assert.equal((await probe.fetch(request(token), env)).status, 404);
+    await sign({ environment: 'auth-staging' })]) {
+    assert.equal((await probe.fetch(request(token), env)).status, 403);
+  }
+  for (const token of [await sign({}, 'wrong-audience'), 'invalid-token-value-1234567890']) {
+    assert.equal((await probe.fetch(request(token), env)).status, 401);
   }
   assert.equal((await probe.fetch(new Request('https://probe.example/verify?path=other', { method: 'POST' }), env)).status, 404);
 });
