@@ -13,9 +13,11 @@ The additional trust is limited to this repository's main branch, the exact
 schedule or manual-dispatch events. The existing release workflow remains
 authorized. No new shared secret or database access is required.
 
-A failed check opens one GitHub issue per outstanding incident. Subscribe to
-repository issue notifications and assign an operational owner before
-enabling it. GitHub schedules may be delayed. Investigate the workflow run
+A failed check opens one GitHub issue per outstanding incident. This repository
+is public, so the issue title, failure notice and workflow link are public.
+No tokens, response bodies, account identifiers or private logs are included.
+Subscribe to repository issue notifications and assign an operational owner
+before enabling it. GitHub schedules may be delayed. Investigate the workflow run
 and Worker logs, then close the issue after recovery.
 
 ## Approval and rollout
