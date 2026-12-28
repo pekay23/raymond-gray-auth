@@ -67,3 +67,17 @@ test('production VMMS logout confirmation allows only the registered return orig
   const stage=await worker.fetch(req(path),previewEnv);
   assert.match(stage.headers.get('content-security-policy'),/form-action 'self';/);
 });
+
+test('sign-in errors serve a fixed static page without forwarding query details', async () => {
+  const worker = createCloudflareWorker({ createService: () => { throw Error('static page must not access the database'); } });
+  const env = { ...prodEnv, ASSETS: { fetch: async request => {
+    assert.equal(new URL(request.url).pathname, '/auth-error.html');
+    assert.equal(new URL(request.url).search, '');
+    return new Response('synthetic error page');
+  } } };
+  const response = await worker.fetch(req('/auth-error?error_description=untrusted', { origin: prod, auth: false }), env);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+  assert.equal(await response.text(), 'synthetic error page');
+  assert.equal((await worker.fetch(req('/auth-error', { auth: false }), previewEnv)).status, 404);
+});

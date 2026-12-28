@@ -54,6 +54,9 @@ export default {
           return new Response(JSON.stringify({ error: 'QR code unavailable.' }), { status: 503, headers: { ...headers, 'content-type': 'application/json' } });
         }
       }
+      if (request.method === 'GET' && url.pathname === '/auth-error') {
+        return new Response(await readFile(new URL('../web/auth-error.html', import.meta.url)), { headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } });
+      }
       if (request.method === 'GET' && ['/sign-in', '/forgot-password', '/reset-password', '/mfa', '/consent', '/account', '/admin'].includes(url.pathname)) {
         if (url.pathname === '/admin') return new Response(await readFile(new URL('../web/admin.html', import.meta.url)), { headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } });
         return new Response(await readFile(new URL('../web/index.html', import.meta.url)), { headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } });
