@@ -28,6 +28,9 @@ jobs:
       - name: Run linter
         run: bun run lint
 
+      - name: Verify release gate logic
+        run: node --test scripts/check-staged-commit.test.mjs
+
       - name: Audit dependencies
         run: bun audit
 

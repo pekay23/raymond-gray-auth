@@ -69,3 +69,13 @@ how identity is verified, how sessions are revoked and how actions are
 audited. Do not enable an automatic factor bypass. Production delivery,
 schema approval and protected staging runtime evidence remain open until
 verified by their owners.
+
+## Staging provenance gate
+
+After merging the reviewed release to main, an authorized operator dispatches
+the Auth staging workflow on main and approves the protected staging
+environment. Wait for its deployment and smoke step to succeed. The production
+workflow checks the GitHub deployment status for the exact main commit in
+`auth-staging`. If the production workflow started before staging completed,
+rerun the failed production workflow after staging succeeds. The deployment
+still requires the schema attestation and production environment approval.
