@@ -3,7 +3,7 @@ import { parseInvitationRequest, digestInvitationRequest, invitationStatus } fro
 
 const uuidSchema = { type: 'string', pattern: '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$' };
 
-export function createApp({ repository, tokenVerifier, worker, issuer, logger = false }) {
+export function createApp({ repository, tokenVerifier, issuer, logger = false }) {
   const app = Fastify({ logger, bodyLimit: 8 * 1024, ajv: { customOptions: { removeAdditional: false } } });
   app.setErrorHandler((error, request, reply) => {
     if (error.validation) return reply.code(400).send({ error: 'invalid_request' });

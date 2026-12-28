@@ -8,9 +8,9 @@ import { hasFreshMfa } from './mfa-assurance.mjs';
 import { createInvitationSignupHooks, createSessionRevocationPlugin } from './control-plane.mjs';
 
 // Evaluation only: the configuration guard rejects non-loopback services.
-export function createEvaluationAuth(env = process.env, { clientPrivileges, includeOAuth = true, requireMfa = false } = {}) {
+export function createEvaluationAuth(env = process.env, { clientPrivileges, includeOAuth = true, requireMfa = false, sendResetPassword } = {}) {
   const config = readEvaluationConfig(env);
-  return { ...createWithPool(config, new pg.Pool({ connectionString: config.databaseUrl, max: 1, connectionTimeoutMillis: 10000 }), { clientPrivileges, includeOAuth, requireMfa, secret: 'synthetic-local-evaluation-only-not-a-production-secret' }), origin: config.origin, availablePasskeys: true };
+  return { ...createWithPool(config, new pg.Pool({ connectionString: config.databaseUrl, max: 1, connectionTimeoutMillis: 10000 }), { clientPrivileges, includeOAuth, requireMfa, sendResetPassword, secret: 'synthetic-local-evaluation-only-not-a-production-secret' }), origin: config.origin, availablePasskeys: true };
 }
 
 // A separate, empty Neon branch exists solely for synthetic evaluation.
@@ -89,7 +89,20 @@ function createProductionAuthForOrigin(env, origin, { clientPrivileges, enablePa
   const invitationHooks = ownerBootstrap ? createInvitationSignupHooks({ pool, ownerBootstrapEmail }) : {};
   const availablePasskeys = enablePasskeys && origin === 'https://auth.raymond-gray.org';
   const allowClientCreation = clientPrivileges ?? (async ({ action, user }) => ['create', 'update', 'rotate'].includes(action) && Boolean(clientAdminEmail) && user?.emailVerified === true && user.email?.toLowerCase() === clientAdminEmail);
-  return { ...createWithPool({ origin }, pool, { clientPrivileges: allowClientCreation, includeOAuth: true, includePasskey: availablePasskeys, requireMfa: true, secret: env.AUTH_SECRET, socialProviders, ownerBootstrapHooks: invitationHooks, additionalPlugins: [createSessionRevocationPlugin({ ownerEmail: clientAdminEmail })] }), origin, digestKey: env.AUTH_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys };
+  const sendResetPassword = env.RESEND_API_KEY && env.EMAIL_FROM ? async ({ user, url }) => {
+    if (!user.emailVerified) return;
+    try {
+      const credential = await pool.query('select 1 from "account" where "userId"=$1 and "providerId"=$2', [user.id, 'credential']);
+      if (!credential.rowCount) return;
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST', headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
+        body: JSON.stringify({ from: env.EMAIL_FROM, to: [user.email], subject: 'Reset your Raymond Gray password',
+          text: `A password reset was requested for your Raymond Gray account. Open this link within 30 minutes to choose a new password.\n\n${url}\n\nIf you did not request this, ignore this email.` }),
+      });
+      if (!response.ok) console.error('Password reset email delivery failed.');
+    } catch { console.error('Password reset email delivery failed.'); }
+  } : undefined;
+  return { ...createWithPool({ origin }, pool, { clientPrivileges: allowClientCreation, includeOAuth: true, includePasskey: availablePasskeys, requireMfa: true, secret: env.AUTH_SECRET, sendResetPassword, socialProviders, ownerBootstrapHooks: invitationHooks, additionalPlugins: [createSessionRevocationPlugin({ ownerEmail: clientAdminEmail })] }), origin, passwordResetAvailable: Boolean(sendResetPassword), digestKey: env.AUTH_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys };
 }
 
 // Cloudflare identity modes are bound at deployment, not inferred from Vercel or headers.
@@ -122,14 +135,15 @@ function normalizeEmail(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
-function createWithPool(config, pool, { clientPrivileges, includeOAuth, includePasskey = true, requireMfa, secret, socialProviders = {}, ownerBootstrapHooks = {}, additionalPlugins = [] }) {
+function createWithPool(config, pool, { clientPrivileges, includeOAuth, includePasskey = true, requireMfa, secret, sendResetPassword, socialProviders = {}, ownerBootstrapHooks = {}, additionalPlugins = [] }) {
   const mfaClass = 'urn:raymond-gray:auth:mfa';
   const auth = betterAuth({
     baseURL: config.origin,
     secret,
     database: pool,
     ...(Object.keys(socialProviders).length ? { socialProviders } : {}),
-    emailAndPassword: { enabled: true, disableSignUp: true },
+    emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12, maxPasswordLength: 128, revokeSessionsOnPasswordReset: true,
+      ...(sendResetPassword ? { sendResetPassword, resetPasswordTokenExpiresIn: 1800 } : {}) },
     account: { accountLinking: { enabled: true, disableImplicitLinking: true, allowDifferentEmails: true, trustedProviders: [] } },
     databaseHooks: {
       ...ownerBootstrapHooks,

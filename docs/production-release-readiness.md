@@ -1,0 +1,81 @@
+# Production release readiness
+
+## Scope and approval
+
+The release comprises the exact reviewed Auth commit, Cloudflare Worker and
+static assets, the managed identity database migrations and the existing
+configured mail provider. Product authorization remains owned by each product.
+The database owner and identity service owner must review the migration and
+rollout plan before production changes. No credential rotation or DNS change
+is part of this release.
+
+## Evidence required before promotion
+
+- Record the immutable commit, CI run, staging Worker version and previous
+  production Worker version. Confirm the protected staging deployment used
+  that same commit and passed browser and runtime smoke tests.
+- On an isolated staging database, apply migrations in order. Verify versions
+  2, 3 and 4, the audit purpose column and runtime grants. Verify the
+  readiness endpoint returns 200 for production-mode synthetic configuration
+  and 503 for missing schema in the local test.
+- Exercise verified password, OAuth-only, unverified and unknown accounts
+  against a private mail sink. Check identical public responses, expiry,
+  single-use links, previous session revocation and MFA after reset.
+- Exercise authenticator enrollment, recovery-code replacement and reuse
+  rejection, passkey sign-in and removal, linked accounts, sign-out during
+  a delayed request, OIDC callback and registered logout using synthetic
+  clients. Confirm audit failure leaves client operations pending and
+  prevents a second mutation.
+- Confirm mail sender and provider binding readiness through authorized
+  metadata. Actual delivery to an approved recipient requires a separate
+  explicit delivery test. Do not capture reset links, secrets or tokens in
+  logs or screenshots.
+- Verify backup and restore readiness, runtime grants, migration lock
+  timeout, monitoring, rollback owner and the previous version's compatibility
+  with the additive schema. Review dependency and secret scan results.
+
+## Production sequence
+
+1. Obtain approval for the exact migration and release. Record backup evidence
+   and the rollback version. Confirm no unrelated changes are in scope.
+2. The database owner applies the reviewed migrations to the dedicated
+   identity database. Verify migration versions and grants using restricted
+   metadata queries. Preserve all existing data and pending operations.
+3. After verification, the authorized operator sets the protected
+   AUTH_PRODUCTION_SCHEMA_VERSION variable to 4. Enable the existing
+   production deployment gate only for the approved release.
+4. Promote the reviewed commit through the protected main workflow.
+   Confirm CI, staging verification and browser gates succeed and the
+   Worker deployment reports the expected version. Verify the readiness
+   endpoint and approved synthetic smoke checks.
+5. Review error rates, authentication failures and delivery telemetry.
+   Record evidence and retire isolated fixtures. Actual mail delivery
+   remains separately approved.
+
+## Rollback
+
+Stop promotion on failed checks. If the new Worker is live, restore the
+recorded compatible previous version using the approved Cloudflare procedure.
+Keep additive tables, migration records and audit history. Verify sign-in,
+MFA, portal access and logout after rollback. Review pending client operations
+with the application owner before any retry. Escalate database recovery to
+the database owner using the reviewed backup procedure.
+
+## Remaining decisions
+
+A lost authenticator with no saved recovery code requires an approved
+identity-proofing and factor-reset procedure. Define who can authorize it,
+how identity is verified, how sessions are revoked and how actions are
+audited. Do not enable an automatic factor bypass. Production delivery,
+schema approval and protected staging runtime evidence remain open until
+verified by their owners.
+
+## Staging provenance gate
+
+After merging the reviewed release to main, an authorized operator dispatches
+the Auth staging workflow on main and approves the protected staging
+environment. Wait for its deployment and smoke step to succeed. The production
+workflow checks the GitHub deployment status for the exact main commit in
+`auth-staging`. If the production workflow started before staging completed,
+rerun the failed production workflow after staging succeeds. The deployment
+still requires the schema attestation and production environment approval.

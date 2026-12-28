@@ -13,7 +13,7 @@ const env={RG_AUTH_MODE:'preview',AUTH_CLOUDFLARE_PREVIEW_ORIGIN:canonical,STAGI
 // This test-only factory can only connect to isolated local PostgreSQL wire fixture.
 // No loopback exception or environment is included in the release Worker factory.
 test('Cloudflare request wrapper carries actual synthetic Better Auth session and MFA across independently closed pools', {timeout:60000}, async()=>{
-  const db=await PGlite.create(); const postgres=new PGLiteSocketServer({db,host:'127.0.0.1',port:55447});
+  const db=await PGlite.create(); const postgres=new PGLiteSocketServer({db,host:'127.0.0.1',port:55447,maxConnections:16});
   let started=false,seed,created=0,closed=0;
   const evaluation={IDENTITY_EVALUATION_ORIGIN:fixtureOrigin,IDENTITY_EVALUATION_DATABASE_URL:'postgresql://synthetic:synthetic@127.0.0.1:55447/identity_evaluation'};
   try {

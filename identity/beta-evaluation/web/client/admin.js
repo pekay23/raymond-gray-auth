@@ -104,16 +104,8 @@ async function api(path, options = {}) {
     return { response, body };
   };
 
-  let { response, body } = await makeRequest(csrfToken);
-
-  // Handle CSRF token refresh on 403 (token may have expired)
-  if (response.status === 403 && !body.error?.includes('administrator MFA')) {
-    await fetchCsrfToken();
-    if (csrfToken) {
-      ({ response, body } = await makeRequest(csrfToken));
-    }
-  }
-
+  // An authorization failure does not prove that a mutation is safe to repeat.
+  const { response, body } = await makeRequest(csrfToken);
   if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
   return body;
 }
@@ -665,11 +657,13 @@ $('signout').addEventListener('click', async () => {
   const btn = $('signout');
   setButtonLoading(btn, true);
   try {
-    await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: '{}' });
-    toastSuccess('Signed out', 'You have been signed out successfully.');
-    setTimeout(() => location.assign('/sign-in'), 1000);
-  } catch (error) { toastError('Sign out failed', error.message); }
-  finally { setButtonLoading(btn, false); }
+    const response = await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: '{}' });
+    if (!response.ok) throw new Error('Sign-out request failed.');
+    location.replace('/sign-in');
+  } catch {
+    setButtonLoading(btn, false);
+    toastError('Sign out failed', 'Your session may still be active. Please try again.');
+  }
 });
 
 let subjectUserId = null;
@@ -859,6 +853,37 @@ async function loadSettings() {
       const dd = document.createElement('dd'); dd.textContent = value; target.append(dt, dd);
     }
   } catch (error) { target.textContent = error.message; }
+  await loadPendingOperations();
+}
+async function loadPendingOperations() {
+  const target = $('pending-operations');
+  target.textContent = 'Loading pending operations…';
+  try {
+    const { operations } = await api('/client-operations');
+    target.replaceChildren();
+    if (!operations.length) { target.textContent = 'No pending client operations.'; return; }
+    for (const operation of operations) {
+      const row = document.createElement('div');
+      const label = document.createElement('p');
+      label.textContent = `${operation.action} · ${operation.clientId} · ${operation.createdAt}`;
+      const input = document.createElement('input');
+      input.setAttribute('aria-label', 'Resolution reason');
+      input.placeholder = 'Reason for resolution';
+      input.maxLength = 200;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = 'Resolve after review';
+      button.onclick = async () => {
+        if (input.value.trim().length < 10 || !confirm('Have you independently verified the provider state?')) return;
+        button.disabled = true;
+        try {
+          await post('/client-operations/resolve', { id: operation.id, reason: input.value.trim(), confirmed: true });
+          await loadPendingOperations();
+        } catch (error) { toastError('Resolution failed', error.message); button.disabled = false; }
+      };
+      row.append(label, input, button); target.append(row);
+    }
+  } catch { target.textContent = 'Pending operations could not be loaded. Refresh to retry.'; }
 }
 window.addEventListener('portal:navigate', () => {
   renderCurrentDetail();
@@ -871,9 +896,10 @@ $('edit-client-form').addEventListener('submit', async event => {
   const lines = id => $(id).value.split(/\r?\n/).map(x => x.trim()).filter(Boolean);
   if (!confirm('Save application configuration changes? Incorrect redirect URLs can interrupt sign-in.')) return;
   try {
-    await post('/clients/update', { clientId: editingClient.clientId, name: $('edit-name').value,
+    const result = await post('/clients/update', { clientId: editingClient.clientId, name: $('edit-name').value,
       redirectUris: lines('edit-redirects'), logoutUris: lines('edit-logout'), backchannel: $('edit-backchannel').value.trim() });
-    toastSuccess('Application updated', 'Configuration saved.');
+    if (result.auditPending) toastWarning('Review required', 'Configuration saved. Review the pending operation in Settings.');
+    else toastSuccess('Application updated', 'Configuration saved.');
     await renderClients();
   } catch (error) { toastError('Update failed', error.message); }
 });
@@ -883,6 +909,7 @@ $('rotate-secret').addEventListener('click', async () => {
   try {
     const result = await post('/clients/rotate', { clientId: editingClient.clientId });
     showSecret($('rotated-secret'), result.clientSecret);
+    if (result.auditPending) toastWarning('Review required', 'Rotation succeeded. Save the new secret securely and review the pending operation in Settings.');
   } catch (error) { toastError('Rotation failed', error.message); }
   finally { setButtonLoading(button, false); }
 });

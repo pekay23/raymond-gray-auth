@@ -67,6 +67,20 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
     await db.query('insert into "managedIdentityAudit" (id,"actorId",action,"targetType","targetId",purpose,outcome) values ($1,$2,$3,$4,$5,$6,$7)', [randomUUID(), actorId, action, targetType, targetId, purpose, 'success']);
   }
 
+  async function startClientOperation(actorId, clientId, action) {
+    const id = randomUUID();
+    const result = await pool.query(`insert into "managedClientOperation" (id,"clientId","actorId",action,status)
+      values ($1,$2,$3,$4,'pending') on conflict do nothing returning id`, [id, clientId, actorId, action]);
+    return result.rowCount ? id : null;
+  }
+
+  async function completeClientOperation(id, actorId, action, clientId) {
+    await transaction(async db => {
+      await log(db, actorId, action, 'client', clientId);
+      await db.query('update "managedClientOperation" set status=$2,"resolvedAt"=now() where id=$1 and status=$3', [id, 'completed', 'pending']);
+    });
+  }
+
   return async request => {
     const url = new URL(request.url);
     if (!url.pathname.startsWith('/api/auth/managed/admin/')) return null;
@@ -82,6 +96,10 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
     if (!actor) return json({ error: 'administrator MFA required' }, 403);
     const path = url.pathname.slice('/api/auth/managed/admin'.length);
     try {
+      if (request.method === 'GET' && path === '/client-operations') {
+        const result = await pool.query('select id,"clientId",action,status,"createdAt" from "managedClientOperation" where status=$1 order by "createdAt" desc limit 100', ['pending']);
+        return json({ operations: result.rows });
+      }
       const readResponse = await readAdminRecords({ request, path, url, pool, parseLimit });
       if (readResponse) return readResponse;
       if (request.method === 'GET' && path === '/overview') {
@@ -178,6 +196,19 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
       }
       if (request.method !== 'POST') return json({ error: 'not found' }, 404);
       const body = await request.json();
+      if (path === '/client-operations/resolve') {
+        const id = String(body.id || '');
+        const reason = String(body.reason || '').trim();
+        if (!/^[a-f0-9-]{36}$/.test(id) || reason.length < 10 || reason.length > 200 || body.confirmed !== true)
+          return json({ error: 'Confirm the independently verified outcome and provide a reason.' }, 400);
+        const resolved = await transaction(async db => {
+          const result = await db.query('update "managedClientOperation" set status=$2,"resolvedAt"=now(),"resolvedBy"=$3,resolution=$4 where id=$1 and status=$5 returning "clientId"', [id, 'resolved', actor.user.id, reason, 'pending']);
+          if (!result.rowCount) return false;
+          await log(db, actor.user.id, 'client.operation_resolved', 'client', result.rows[0].clientId, reason);
+          return true;
+        });
+        return resolved ? json({ ok: true }) : json({ error: 'Pending operation not found.' }, 404);
+      }
       if (path === '/realms') {
         const slug = String(body.slug || '').trim().toLowerCase();
         const name = String(body.name || '').trim();
@@ -234,9 +265,9 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         if (result.revokeSessions) {
           try {
             await revokeUserSessions(userId, request);
-          } catch (error) {
+          } catch {
             // Core revocation already committed; session revocation failure is non-fatal but should be logged
-            console.error('Failed to revoke user sessions after membership revocation', { userId, error: error.message });
+            console.error('Session revocation failed after membership change');
             sessionRevocationWarning = 'Membership revoked, but active sessions could not be fully revoked. User may need to sign out manually.';
           }
         }
@@ -307,12 +338,16 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         const assigned = await pool.query('select c."postLogoutRedirectUris" from "managedRealmClient" m join "oauthClient" c on c."clientId"=m."clientId" where m."clientId"=$1', [clientId]);
         if (!assigned.rowCount) return json({ error: 'Assigned client not found.' }, 404);
         if (path === '/clients/rotate') {
-          try {
-            const result = await auth.api.rotateClientSecret({ headers: request.headers, body: { client_id: clientId } });
-            await transaction(db => log(db, actor.user.id, 'client.secret_rotated', 'client', clientId));
-            if (!result.client_secret) return json({ error: 'Secret rotated but the provider did not return the new value.' }, 502);
-            return json({ clientSecret: result.client_secret });
-          } catch { return json({ error: 'This client cannot be rotated by this administrator.' }, 403); }
+          const operationId = await startClientOperation(actor.user.id, clientId, 'rotate');
+          if (!operationId) return json({ error: 'A previous client operation needs review before another change.' }, 409);
+          let result;
+          try { result = await auth.api.rotateClientSecret({ headers: request.headers, body: { client_id: clientId } }); }
+          catch { return json({ error: 'Rotation outcome is uncertain. Review the pending operation before retrying.', operationId }, 502); }
+          if (!result?.client_secret) return json({ error: 'Rotation returned no secret. Review the operation before retrying.', operationId }, 502);
+          let auditPending = false;
+          try { await completeClientOperation(operationId, actor.user.id, 'client.secret_rotated', clientId); }
+          catch { auditPending = true; }
+          return json({ clientSecret: result.client_secret, operationId, auditPending });
         }
         const validUrl = value => {
           if (typeof value !== 'string' || value.includes('*')) return false;
@@ -328,14 +363,17 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         if (!name || name.length > 100 || !Array.isArray(redirects) || !redirects.length || !redirects.every(validUrl) ||
           !Array.isArray(logout) || !logout.every(validUrl) || (backchannel && !validUrl(backchannel))) return json({ error: 'Enter a name and exact valid redirect URLs.' }, 400);
         if (!logout.length && assigned.rows[0].postLogoutRedirectUris?.length) return json({ error: 'The provider cannot clear existing logout URLs through this editor. Enter at least one URL.' }, 400);
+        const operationId = await startClientOperation(actor.user.id, clientId, 'update');
+        if (!operationId) return json({ error: 'A previous client operation needs review before another change.' }, 409);
         try {
           await auth.api.adminUpdateOAuthClient({ headers: request.headers, body: { client_id: clientId, update: {
             client_name: name, redirect_uris: redirects, ...(logout.length ? { post_logout_redirect_uris: logout } : {}),
             backchannel_logout_uri: backchannel, backchannel_logout_session_required: Boolean(backchannel)
           } } });
-          await transaction(db => log(db, actor.user.id, 'client.updated', 'client', clientId));
-          return json({ ok: true });
-        } catch { return json({ error: 'The provider rejected this update. Check client ownership and URL configuration. Existing logout URLs cannot be cleared here.' }, 400); }
+        } catch { return json({ error: 'Update outcome is uncertain. Review the pending operation before retrying.', operationId }, 502); }
+        try { await completeClientOperation(operationId, actor.user.id, 'client.updated', clientId); }
+        catch { return json({ ok: true, auditPending: true, operationId }); }
+        return json({ ok: true, operationId });
       }
       if (path === '/clients/status') {
         const clientId = String(body.clientId || '');
@@ -356,7 +394,7 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
       return json({ error: 'not found' }, 404);
     } catch (error) {
       const correlationId = randomUUID();
-      console.error('Control plane error', { correlationId, path, actor: actor?.user?.id, error: error.message, stack: error.stack });
+      console.error('Control plane error', { correlationId, category: ['23505', '42P01', '42703'].includes(error?.code) ? error.code : 'internal' });
       if (error?.code === '23505') return json({ error: 'That slug, membership, or client assignment already exists.' }, 409);
       if (error?.code === '42P01') return json({ error: 'Control plane migration is not installed.' }, 503);
       if (error?.code === '42703' && /column "purpose" of relation "managedIdentityAudit" does not exist/.test(error.message)) return json({ error: 'Audit lookup requires a database migration. Contact your administrator.', correlationId }, 503);
@@ -376,8 +414,8 @@ export async function realmAccessAllowed({ pool, clientId, userId }) {
     }
     const result = await pool.query('select 1 from "managedRealmClient" rc join "managedRealm" r on r.id=rc."realmId" and r.status=$3 join "managedRealmMembership" m on m."realmId"=r.id and m.status=$3 join "user" u on u.id=m."userId" and u."emailVerified"=true where rc."clientId"=$1 and m."userId"=$2 and exists (select 1 from "oauthClient" c where c."clientId"=rc."clientId" and coalesce(c.disabled,false)=false)', [clientId, userId, 'active']);
     return result.rowCount > 0;
-  } catch (error) {
-    console.warn('realmAccessAllowed query failed', { clientId, userId, error: error.message });
+  } catch {
+    console.warn('Realm access check failed');
     return false;
   }
 }

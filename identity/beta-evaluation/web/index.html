@@ -44,6 +44,11 @@
       <p class="method-divider">or</p>
     </div>
     <form id="login" hidden><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="username" required><label for="password">Password</label><div class="password"><input id="password" name="password" type="password" autocomplete="current-password" required><button type="button" id="reveal" aria-controls="password">Show</button></div><button type="submit">Sign in</button></form>
+    <p id="forgot-link" hidden><a href="/forgot-password">Forgot your password?</a></p>
+    <form id="forgot-form" hidden><label for="reset-email">Email address</label><input id="reset-email" type="email" autocomplete="email" required><button type="submit">Send reset link</button></form>
+    <form id="reset-form" hidden><label for="reset-new-password">New password</label><input id="reset-new-password" type="password" autocomplete="new-password" minlength="12" maxlength="128" required><label for="reset-confirm">Confirm new password</label><input id="reset-confirm" type="password" autocomplete="new-password" minlength="12" maxlength="128" required><button type="submit">Reset password</button></form>
+    <p id="reset-status" role="status" hidden></p>
+    <p id="reset-return" hidden><a href="/sign-in">Return to sign in</a></p>
     <form id="verify" hidden><p class="mfa-hint">Open your authenticator app and use the code shown for Raymond Gray. If the code is about to change, wait for the next one.</p><label for="code">Authenticator code</label><input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required><button type="submit">Verify and continue</button></form>
     <button id="use-backup-code" class="secondary" type="button" hidden>Use a recovery code</button>
     <form id="backup-verify" hidden><p class="mfa-hint">Use one of the recovery codes you saved during setup. Each code can be used once.</p><label for="backup-code">One-time recovery code</label><input id="backup-code" name="backup-code" type="text" autocomplete="one-time-code" autocapitalize="none" spellcheck="false" required><button type="submit">Verify recovery code</button><button id="back-to-authenticator" class="secondary" type="button">Use authenticator instead</button></form>
@@ -62,6 +67,13 @@
       <div data-page="verification" hidden>
         <h2>Authenticator app</h2>
         <p id="factor-description"></p>
+        <a id="recovery-verify" href="/mfa?returnTo=%2Faccount" hidden>Verify identity to manage recovery codes</a>
+        <form id="recovery-regenerate" hidden>
+          <p>Generating new recovery codes invalidates all previous codes.</p>
+          <div id="recovery-password-wrap" hidden><label for="recovery-password">Account password</label><input id="recovery-password" type="password" autocomplete="current-password"></div>
+          <button type="submit">Generate new recovery codes</button>
+        </form>
+        <section id="recovery-result" hidden><h2>Save your recovery codes</h2><p>Save these codes securely before leaving this page. They are shown once.</p><ol id="recovery-code-list"></ol><button id="recovery-done" type="button">I have saved my codes</button></section>
         <a class="primary" id="setup-link" href="/mfa?returnTo=%2Faccount">Set up authenticator</a>
       </div>
       <div data-page="methods" hidden>

@@ -10,7 +10,6 @@ const vmmsEnv = parseEnv(await readFile(resolve(vmmsRoot, '.env'), 'utf8'));
 const realm = 'raymond-gray-dev';
 const username = 'vmms.advisor.local';
 const password = required(vmmsEnv, 'OIDC_DEV_TEST_PASSWORD');
-const clientId = required(vmmsEnv, 'OIDC_CLIENT_ID');
 const issuer = required(vmmsEnv, 'OIDC_ISSUER');
 const webOrigin = new URL(required(vmmsEnv, 'WEB_ORIGIN'));
 assertLoopbackHttp(new URL(issuer), 'OIDC_ISSUER');

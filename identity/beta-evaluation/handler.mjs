@@ -3,79 +3,59 @@ import { verifySessionTotpStepUp } from './step-up.mjs';
 import { hasFreshMfa } from './mfa-assurance.mjs';
 import { createControlPlane, realmAccessAllowed } from './control-plane.mjs';
 
-// Simple CSRF token storage (in production, use Redis or similar)
-const csrfTokens = new Map();
-const CSRF_TOKEN_TTL = 24 * 60 * 60 * 1000; // 24 hours
-
-// Rate limiting (in production, use Redis or similar)
+// Same-origin validation at the managed mutation boundary complements the
+// random, host-only double-submit cookie across independent Worker instances.
+const RATE_LIMIT_WINDOW = 60 * 1000;
+const RATE_LIMIT_MAX = 60;
+const MAX_RATE_KEYS = 10000;
 const rateLimitMap = new Map();
-const RATE_LIMIT_WINDOW = 60 * 1000; // 1 minute
-const RATE_LIMIT_MAX = 60; // 60 requests per minute per actor
-
-function generateCsrfToken() {
-  return crypto.randomUUID();
-}
-
-function setCsrfCookie(headers, token) {
-  headers.append('Set-Cookie', `csrf_token=${token}; HttpOnly; SameSite=Strict; Path=/; Secure; Max-Age=${CSRF_TOKEN_TTL / 1000}`);
-}
+const csrfPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function validateCsrfToken(request) {
-  const cookieToken = request.headers.get('cookie')?.match(/csrf_token=([^;]+)/)?.[1];
-  const headerToken = request.headers.get('x-csrf-token');
-  
-  if (!cookieToken || !headerToken) return false;
-  if (cookieToken !== headerToken) return false;
-  
-  const tokenData = csrfTokens.get(cookieToken);
-  if (!tokenData) return false;
-  if (Date.now() > tokenData.expires) {
-    csrfTokens.delete(cookieToken);
-    return false;
-  }
-  return true;
+  const cookie = request.headers.get('cookie')?.match(/(?:^|;\s*)csrf_token=([^;]+)/)?.[1];
+  const header = request.headers.get('x-csrf-token');
+  return Boolean(cookie && csrfPattern.test(cookie) && cookie === header);
 }
 
 function ensureCsrfToken(request, headers) {
-  let token = request.headers.get('cookie')?.match(/csrf_token=([^;]+)/)?.[1];
-  if (!token || !csrfTokens.has(token)) {
-    token = generateCsrfToken();
-    csrfTokens.set(token, { expires: Date.now() + CSRF_TOKEN_TTL });
-    setCsrfCookie(headers, token);
+  let token = request.headers.get('cookie')?.match(/(?:^|;\s*)csrf_token=([^;]+)/)?.[1];
+  if (!token || !csrfPattern.test(token)) {
+    token = crypto.randomUUID();
+    headers.append('Set-Cookie', `csrf_token=${token}; HttpOnly; SameSite=Strict; Path=/; Secure; Max-Age=86400`);
   }
   return token;
 }
 
 function checkRateLimit(actorId) {
   const now = Date.now();
-  const key = `ratelimit:${actorId}`;
-  const entry = rateLimitMap.get(key);
-  
-  if (!entry || now - entry.windowStart > RATE_LIMIT_WINDOW) {
-    rateLimitMap.set(key, { count: 1, windowStart: now });
-    return { allowed: true, remaining: RATE_LIMIT_MAX - 1 };
+  const entry = rateLimitMap.get(actorId);
+  if (entry && now - entry.windowStart < RATE_LIMIT_WINDOW) {
+    if (entry.count >= RATE_LIMIT_MAX) return { allowed: false, remaining: 0, resetAt: entry.windowStart + RATE_LIMIT_WINDOW };
+    entry.count++;
+    return { allowed: true, remaining: RATE_LIMIT_MAX - entry.count };
   }
-  
-  if (entry.count >= RATE_LIMIT_MAX) {
-    return { allowed: false, remaining: 0, resetAt: entry.windowStart + RATE_LIMIT_WINDOW };
+  if (rateLimitMap.size >= MAX_RATE_KEYS) {
+    for (const [key, value] of rateLimitMap) {
+      if (now - value.windowStart >= RATE_LIMIT_WINDOW) rateLimitMap.delete(key);
+    }
+    if (rateLimitMap.size >= MAX_RATE_KEYS) return { allowed: false, remaining: 0, resetAt: now + RATE_LIMIT_WINDOW };
   }
-  
-  entry.count++;
-  return { allowed: true, remaining: RATE_LIMIT_MAX - entry.count };
+  rateLimitMap.set(actorId, { count: 1, windowStart: now });
+  return { allowed: true, remaining: RATE_LIMIT_MAX - 1 };
 }
 
 function getActorId(request) {
   // Use csrf_token cookie value as identifier for rate limiting
   const cookie = request.headers.get('cookie') || '';
   const csrfMatch = cookie.match(/csrf_token=([^;]+)/);
-  if (csrfMatch) return csrfMatch[1];
+  if (csrfMatch) return csrfMatch[1].slice(0, 64);
   // Fall back to session cookie
   const sessionMatch = cookie.match(/better-auth\.session_token=([^;]+)/);
-  if (sessionMatch) return sessionMatch[1];
+  if (sessionMatch) return sessionMatch[1].slice(0, 64);
   return 'anonymous';
 }
 
-export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail, availableProviders = [], availablePasskeys = false, includeEvaluationRoutes = false, resendApiKey, emailFrom }) {
+export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail, availableProviders = [], availablePasskeys = false, passwordResetAvailable = false, includeEvaluationRoutes = false, resendApiKey, emailFrom }) {
   const normalizedOrigin = new URL(origin).origin;
   const controlPlane = createControlPlane({ auth, pool, origin: normalizedOrigin, ownerEmail, resendApiKey, emailFrom, revokeUserSessions: async (userId, request) => {
     const headers = new Headers(request.headers);
@@ -113,14 +93,14 @@ export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail
         !url.pathname.startsWith('/api/auth/managed/admin/revoke-user-sessions') &&
         !url.pathname.startsWith('/api/auth/') &&
         !url.pathname.startsWith('/evaluation/')) {
-      if (!validateCsrfToken(request)) {
+      if (request.headers.get('origin') !== normalizedOrigin || !validateCsrfToken(request)) {
         return new Response(null, { status: 403, headers: responseHeaders });
       }
     }
     
     const capabilitiesPaths = ['/api/auth/managed/capabilities', ...(includeEvaluationRoutes ? ['/evaluation/capabilities'] : [])];
     const stepUpPaths = ['/api/auth/managed/step-up', ...(includeEvaluationRoutes ? ['/evaluation/step-up'] : [])];
-    if (capabilitiesPaths.includes(url.pathname) && request.method === 'GET') return Response.json({ providers: availableProviders, passkeys: availablePasskeys, csrfToken }, { headers: responseHeaders });
+    if (capabilitiesPaths.includes(url.pathname) && request.method === 'GET') return Response.json({ providers: availableProviders, passkeys: availablePasskeys, passwordResetAvailable, csrfToken }, { headers: responseHeaders });
     const adminResponse = await controlPlane(request);
     if (adminResponse) {
       // Add CSRF token and rate limit headers to response headers
@@ -132,6 +112,13 @@ export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail
     // Client mutations go through the audited administration routes.
     if (['/api/auth/oauth2/client/rotate-secret', '/api/auth/oauth2/update-client'].includes(url.pathname)) return new Response(null, { status: 403 });
     if (stepUpPaths.includes(url.pathname)) return verifySessionTotpStepUp({ auth, pool, request, origin, digestKey, storage: includeEvaluationRoutes ? 'evaluation' : 'auth' });
+    if (url.pathname === '/api/auth/request-password-reset') {
+      if (request.method !== 'POST' || request.headers.get('origin') !== normalizedOrigin) return new Response(null, { status: 403 });
+      let body;
+      try { body = await request.clone().json(); } catch { return new Response(null, { status: 400 }); }
+      if (body?.redirectTo !== `${normalizedOrigin}/reset-password`) return new Response(null, { status: 400 });
+    }
+    if (url.pathname === '/api/auth/reset-password' && (request.method !== 'POST' || request.headers.get('origin') !== normalizedOrigin)) return new Response(null, { status: 403 });
     if (url.pathname === '/api/auth/managed/account/set-password') {
       if (request.method !== 'POST' || request.headers.get('origin') !== normalizedOrigin) return new Response(null, { status: 403 });
       if (request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') return Response.json({ error: 'Send a JSON password request.' }, { status: 415, headers: { 'cache-control': 'no-store' } });
