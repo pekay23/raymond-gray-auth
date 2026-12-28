@@ -1,12 +1,14 @@
 # Raymond Gray Auth deployment guide
 
-Status: production OIDC discovery and the VMMS authorization redirect were checked on 14 November 2026. The user's password, passkey, full callback, logout and recovery flows still require an account-level production check.
+The current Auth service runs Better Auth on Cloudflare Workers with a dedicated
+Neon identity database. The issuer is `https://auth.raymond-gray.org/api/auth`.
+Use the protected GitHub release workflow and the [production rollout plan](docs/cloudflare-production-rollout.md).
 
-## Service
-
-The canonical sign-in origin is `https://auth.raymond-gray.org`. The production issuer is `https://auth.raymond-gray.org/realms/raymond-gray`. The issuer and sign-in page responded during the public preflight. Earlier deployment notes describe Keycloak, PostgreSQL and Cloudflare; the current runtime, database persistence, backups and provider configuration were not independently checked. Provider hostnames, DNS verification values, database connection details and secrets belong in the hosting control plane, not this repository.
-
-The production VMMS web client is `vmms-web-prod`. Its exact callback is `https://vmms.raymond-gray.org/api/v1/auth/oidc/callback`; its post-logout callback is `https://vmms.raymond-gray.org/api/v1/auth/oidc/logout/callback`. Do not add wildcard callbacks. Separate apps and environments need separate client registrations and exact redirects.
+The VMMS production client is the managed registration configured by the VMMS
+service. Its exact callback is `https://vmms.raymond-gray.org/api/v1/auth/oidc/callback`
+and its logout callback is `https://vmms.raymond-gray.org/api/v1/auth/oidc/logout/callback`.
+Do not add wildcard callbacks. See the [OIDC contract](docs/oidc-client-contract.md)
+for verification limits and separate registrations for each environment.
 
 ## Local development
 

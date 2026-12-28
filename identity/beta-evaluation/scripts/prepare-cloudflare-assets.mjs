@@ -12,7 +12,7 @@ await cp(new URL('public/assets/',base),new URL('assets/',out),{recursive:true})
 await build({entryPoints:[fileURLToPath(new URL('web/passkey-client.entry.mjs',base))],outfile:fileURLToPath(new URL('assets/passkey-client.mjs',out)),bundle:true,format:'esm',platform:'browser',target:['es2022'],minify:true,legalComments:'none'});
 // Rebuild the QR module: the committed asset is an obsolete global-script bundle.
 await build({entryPoints:[fileURLToPath(new URL('web/totp-qr.entry.mjs',base))],outfile:fileURLToPath(new URL('assets/totp-qr.mjs',out)),bundle:true,format:'esm',platform:'browser',target:['es2022'],minify:true,legalComments:'none'});
-for (const page of ['index','admin']) {
+for (const page of ['index','admin','auth-error']) {
   const html=await readFile(new URL(`web/${page}.html`,base),'utf8');
   if(/<script(?=[\s>])(?![^>]*\bsrc=)[^>]*>/i.test(html)||/<style(?=[\s>])/i.test(html)||/\son[a-z]+\s*=/i.test(html)) throw Error(`Unexpected inline executable markup: ${page}`);
   await writeFile(new URL(`${page}.html`,out),html);

@@ -23,6 +23,10 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
     try {
       if (!origin || incoming.headers.host !== new URL(origin).host) return outgoing.writeHead(400).end();
       const url = new URL(incoming.url, origin);
+      if (incoming.method === 'GET' && url.pathname === '/auth-error') {
+        outgoing.setHeader('content-type', 'text/html; charset=utf-8');
+        return outgoing.end(await readFile(new URL('./web/auth-error.html', import.meta.url)));
+      }
       if (incoming.method === 'GET' && ['/sign-in', '/mfa', '/consent', '/account'].includes(url.pathname)) {
         outgoing.setHeader('content-type', 'text/html; charset=utf-8');
         return outgoing.end(await readFile(new URL('./web/index.html', import.meta.url)));
@@ -78,6 +82,14 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
     const params = new URLSearchParams({ response_type: 'code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, scope: 'openid profile', state: 'browser-state', nonce: 'browser-nonce', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', acr_values: 'urn:raymond-gray:auth:mfa' });
     const authorize = `${origin}/api/auth/oauth2/authorize?${params}`;
     await page.route('**/evaluation/callback?*', route => route.fulfill({ status: 200, body: 'Synthetic callback' }));
+    if (mode === 'manual') {
+      const invalid = new URLSearchParams(params);
+      invalid.set('redirect_uri', 'https://example.test/callback');
+      await page.goto(`${origin}/api/auth/oauth2/authorize?${invalid}`);
+      await page.getByRole('heading', { name: 'Sign-in request unavailable' }).waitFor();
+      assert.equal(new URL(page.url()).pathname, '/auth-error');
+      assert.equal(await page.getByRole('link', { name: 'Return to sign in' }).getAttribute('href'), '/sign-in');
+    }
     const forged = new URLSearchParams({ client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback` });
     await page.goto(`${origin}/sign-in?${forged}`);
     await page.locator('#request-context').waitFor({ state: 'visible' });

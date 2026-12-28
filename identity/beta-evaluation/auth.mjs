@@ -139,6 +139,7 @@ function createWithPool(config, pool, { clientPrivileges, includeOAuth, includeP
   const mfaClass = 'urn:raymond-gray:auth:mfa';
   const auth = betterAuth({
     baseURL: config.origin,
+    onAPIError: { errorURL: `${config.origin}/auth-error` },
     secret,
     database: pool,
     ...(Object.keys(socialProviders).length ? { socialProviders } : {}),

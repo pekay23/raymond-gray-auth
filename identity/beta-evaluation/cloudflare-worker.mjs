@@ -5,7 +5,7 @@ import { allowVmmsLogoutConfirmationRedirect } from './logout-confirmation-csp.m
 
 const productionOrigin = 'https://auth.raymond-gray.org';
 const previewOrigin = 'https://raymond-gray-auth-staging.mazisiparkes.workers.dev';
-const pages = new Map([['/sign-in','/index.html'],['/forgot-password','/index.html'],['/reset-password','/index.html'],['/mfa','/index.html'],['/consent','/index.html'],['/account','/index.html'],['/admin','/admin.html']]);
+const pages = new Map([['/auth-error','/auth-error.html'],['/sign-in','/index.html'],['/forgot-password','/index.html'],['/reset-password','/index.html'],['/mfa','/index.html'],['/consent','/index.html'],['/account','/index.html'],['/admin','/admin.html']]);
 const commonHeaders = {'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':'default-src \'self\'; base-uri \'none\'; frame-ancestors \'none\'; form-action \'self\'; script-src \'self\'; style-src \'self\'; style-src-attr \'unsafe-inline\'; img-src \'self\' data:; connect-src \'self\''};
 const response = (status, body = null) => new Response(body, {status, headers:commonHeaders});
 

@@ -67,6 +67,7 @@ const server = createServer(async (request, response) => {
       return response.end();
     }
     if (request.method === 'GET' && url.pathname === '/admin') return send(response, 200, await readFile(new URL('./web/admin.html', import.meta.url)), 'text/html; charset=utf-8');
+    if (request.method === 'GET' && url.pathname === '/auth-error') return send(response, 200, await readFile(new URL('./web/auth-error.html', import.meta.url)), 'text/html; charset=utf-8');
     if (request.method === 'GET' && ['/sign-in', '/forgot-password', '/reset-password', '/mfa', '/consent', '/account'].includes(url.pathname)) return send(response, 200, await readFile(new URL('./web/index.html', import.meta.url)), 'text/html; charset=utf-8');
     if (request.method === 'GET' && assets.has(url.pathname)) {
       const [path, type] = assets.get(url.pathname);
