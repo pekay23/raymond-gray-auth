@@ -456,7 +456,7 @@ export function createInvitationSignupHooks({ pool, ownerBootstrapEmail }) {
   };
 }
 
-export function createSessionRevocationPlugin({ ownerEmail }) {
+export function createSessionRevocationPlugin({ ownerEmail, pool }) {
   const owner = String(ownerEmail || '').trim().toLowerCase();
   return {
     id: 'managed-session-revocation',
@@ -469,7 +469,23 @@ export function createSessionRevocationPlugin({ ownerEmail }) {
       }, async ctx => {
         const current = ctx.context.session;
         if (!owner || current?.user?.emailVerified !== true || current.user.email.toLowerCase() !== owner || !hasFreshMfa(current.session, current.user)) throw APIError.from('FORBIDDEN', { message: 'A fresh-MFA identity administrator is required.' });
+        // Record intent before revocation so an unavailable audit store cannot
+        // silently authorize an unaudited administrative action.
+        const audit = action => pool.query(
+          'insert into "managedIdentityAudit" (id,"actorId",action,"targetType","targetId",purpose,outcome) values ($1,$2,$3,$4,$5,$6,$7)',
+          [randomUUID(), current.user.id, action, 'user', ctx.body.userId, 'administration', 'success'],
+        );
+        try {
+          await audit('user.sessions_revocation_requested');
+        } catch {
+          throw APIError.from('INTERNAL_SERVER_ERROR', { message: 'Session revocation could not be audited.' });
+        }
         await ctx.context.internalAdapter.deleteUserSessions(ctx.body.userId);
+        try {
+          await audit('user.sessions_revoked');
+        } catch {
+          throw APIError.from('INTERNAL_SERVER_ERROR', { message: 'Session revocation may have completed; review the audit record before retrying.' });
+        }
         return ctx.json({ ok: true });
       }),
     },
