@@ -75,7 +75,7 @@ function getActorId(request) {
   return 'anonymous';
 }
 
-export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail, availableProviders = [], availablePasskeys = false, includeEvaluationRoutes = false, resendApiKey, emailFrom }) {
+export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail, availableProviders = [], availablePasskeys = false, passwordResetAvailable = false, includeEvaluationRoutes = false, resendApiKey, emailFrom }) {
   const normalizedOrigin = new URL(origin).origin;
   const controlPlane = createControlPlane({ auth, pool, origin: normalizedOrigin, ownerEmail, resendApiKey, emailFrom, revokeUserSessions: async (userId, request) => {
     const headers = new Headers(request.headers);
@@ -120,7 +120,7 @@ export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail
     
     const capabilitiesPaths = ['/api/auth/managed/capabilities', ...(includeEvaluationRoutes ? ['/evaluation/capabilities'] : [])];
     const stepUpPaths = ['/api/auth/managed/step-up', ...(includeEvaluationRoutes ? ['/evaluation/step-up'] : [])];
-    if (capabilitiesPaths.includes(url.pathname) && request.method === 'GET') return Response.json({ providers: availableProviders, passkeys: availablePasskeys, csrfToken }, { headers: responseHeaders });
+    if (capabilitiesPaths.includes(url.pathname) && request.method === 'GET') return Response.json({ providers: availableProviders, passkeys: availablePasskeys, passwordResetAvailable, csrfToken }, { headers: responseHeaders });
     const adminResponse = await controlPlane(request);
     if (adminResponse) {
       // Add CSRF token and rate limit headers to response headers
@@ -132,6 +132,13 @@ export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail
     // Client mutations go through the audited administration routes.
     if (['/api/auth/oauth2/client/rotate-secret', '/api/auth/oauth2/update-client'].includes(url.pathname)) return new Response(null, { status: 403 });
     if (stepUpPaths.includes(url.pathname)) return verifySessionTotpStepUp({ auth, pool, request, origin, digestKey, storage: includeEvaluationRoutes ? 'evaluation' : 'auth' });
+    if (url.pathname === '/api/auth/request-password-reset') {
+      if (request.method !== 'POST' || request.headers.get('origin') !== normalizedOrigin) return new Response(null, { status: 403 });
+      let body;
+      try { body = await request.clone().json(); } catch { return new Response(null, { status: 400 }); }
+      if (body?.redirectTo !== `${normalizedOrigin}/reset-password`) return new Response(null, { status: 400 });
+    }
+    if (url.pathname === '/api/auth/reset-password' && (request.method !== 'POST' || request.headers.get('origin') !== normalizedOrigin)) return new Response(null, { status: 403 });
     if (url.pathname === '/api/auth/managed/account/set-password') {
       if (request.method !== 'POST' || request.headers.get('origin') !== normalizedOrigin) return new Response(null, { status: 403 });
       if (request.headers.get('content-type')?.split(';', 1)[0]?.trim().toLowerCase() !== 'application/json') return Response.json({ error: 'Send a JSON password request.' }, { status: 415, headers: { 'cache-control': 'no-store' } });

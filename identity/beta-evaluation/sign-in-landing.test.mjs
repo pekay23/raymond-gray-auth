@@ -17,17 +17,19 @@ async function runLanding({ account = false, admin = false, oauth = '' } = {}) {
     if (!elements.has(id)) elements.set(id, { hidden: false, textContent: '' });
     return elements.get(id);
   };
+  const document = { title: '' };
   await runInNewContext(`${continuation}\ncontinueAuthorization()`, {
-    $: get, returnToAccount: account, returnToAdmin: admin, oauthQuery: oauth, query: oauth,
+    document, $: get, returnToAccount: account, returnToAdmin: admin, oauthQuery: oauth, query: oauth,
     location: { assign: url => destinations.push(url) },
     call: async (path, body) => { calls.push({ path, body }); return { url: 'https://portal.example.test/callback' }; },
   });
-  return { elements, destinations, calls };
+  return { elements, destinations, calls, title: document.title };
 }
 
 test('standalone sign-in directs the user back to the inviting portal', async () => {
   const result = await runLanding();
   assert.deepEqual(result.destinations, []);
+  assert.match(result.title, /Sign-in complete/);
   assert.equal(result.elements.get('heading').textContent, 'Sign-in complete');
   assert.match(result.elements.get('intro').textContent, /return to the portal/i);
   assert.equal(result.elements.get('mfa-restart').hidden, true);

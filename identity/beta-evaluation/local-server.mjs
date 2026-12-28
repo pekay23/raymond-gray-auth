@@ -49,7 +49,7 @@ const server = createServer(async (request, response) => {
     const url = new URL(request.url, origin);
     if (request.method === 'GET' && url.pathname === '/') { response.writeHead(302, { location: `${origin}/sign-in` }); return response.end(); }
     if (request.method === 'GET' && url.pathname === '/admin') return send(response, 200, await readFile(new URL('./web/admin.html', import.meta.url)), 'text/html; charset=utf-8');
-    if (request.method === 'GET' && ['/sign-in', '/mfa', '/consent', '/account'].includes(url.pathname)) return send(response, 200, await readFile(new URL('./web/index.html', import.meta.url)), 'text/html; charset=utf-8');
+    if (request.method === 'GET' && ['/sign-in', '/forgot-password', '/reset-password', '/mfa', '/consent', '/account'].includes(url.pathname)) return send(response, 200, await readFile(new URL('./web/index.html', import.meta.url)), 'text/html; charset=utf-8');
     if (request.method === 'GET' && assets.has(url.pathname)) {
       const [path, type] = assets.get(url.pathname);
       return send(response, 200, await readFile(new URL(path, import.meta.url)), type);

@@ -5,6 +5,14 @@ const returnToAccount = searchParams.get('returnTo') === '/account';
 const returnToAdmin = searchParams.get('returnTo') === '/admin';
 const oauthQuery = searchParams.has('client_id') && searchParams.has('redirect_uri') ? query : '';
 const path = location.pathname;
+const pageNames = {
+  '/forgot-password': 'Request a password reset',
+  '/reset-password': 'Reset password',
+  '/mfa': 'Verify your identity',
+  '/consent': 'Review sign-in request',
+  '/account': 'Your account',
+};
+if (pageNames[path]) document.title = `${pageNames[path]  } | Raymond Gray`;
 const message = $('message');
 let pendingBackupCodes = [];
 const showError = text => {
@@ -43,6 +51,7 @@ async function continueAuthorization() {
   if (returnToAdmin) { location.assign('/admin'); return; }
   if (returnToAccount) { location.assign('/account'); return; }
   if (!oauthQuery) {
+    document.title = 'Sign-in complete | Raymond Gray';
     $('heading').textContent = 'Sign-in complete';
     $('intro').textContent = 'Return to the portal that invited you and use its sign-in button to continue.';
     for (const id of ['verify', 'backup-verify', 'use-backup-code', 'enroll', 'setup', 'backup-codes', 'mfa-restart']) $(id).hidden = true;
@@ -62,6 +71,7 @@ const loadPasskeyClient = async () => (await import('/assets/passkey-client.mjs'
 const browserSupportsPasskeys = () => window.isSecureContext && 'PublicKeyCredential' in window && Boolean(navigator.credentials?.create && navigator.credentials?.get);
 if (path === '/sign-in') {
   $('login').hidden = false;
+
   $('reveal').addEventListener('click', () => {
     const reveal = $('password').type === 'password';
     $('password').type = reveal ? 'text' : 'password';
@@ -70,6 +80,7 @@ if (path === '/sign-in') {
   fetch('/api/auth/managed/capabilities', { credentials: 'same-origin', cache: 'no-store' }).then(async response => {
     if (!response.ok) return;
     const capabilities = await response.json();
+    $('forgot-link').hidden = capabilities.passwordResetAvailable !== true;
     $('google-sign-in').hidden = !capabilities.providers.includes('google');
     if (!$('google-sign-in').hidden) $('help').textContent = 'New invitation? Continue with Google using the invited email address.';
     $('passkey-sign-in').hidden = !capabilities.passkeys || !browserSupportsPasskeys();
@@ -104,12 +115,56 @@ if (path === '/sign-in') {
     if (result.url && result.redirect) { location.assign(result.url); return; }
     go('/mfa');
   });
+} else if (path === '/forgot-password') {
+  $('heading').textContent = 'Reset your password';
+  $('intro').textContent = 'Enter your account email to request a reset link.';
+  document.querySelector('.alternate-methods').hidden = true;
+  fetch('/api/auth/managed/capabilities', { credentials: 'same-origin', cache: 'no-store' }).then(async response => {
+    if (!response.ok) throw new Error();
+    const capabilities = await response.json();
+    if (capabilities.passwordResetAvailable !== true) throw new Error();
+    $('forgot-form').hidden = false;
+  }).catch(() => {
+    $('reset-status').textContent = 'Password reset is currently unavailable. Contact your administrator for help.';
+    $('reset-status').hidden = false;
+  });
+  $('reset-return').hidden = false;
+  bind($('forgot-form'), async () => {
+    await call('/api/auth/request-password-reset', { email: $('reset-email').value.trim(), redirectTo: `${location.origin}/reset-password` });
+    $('forgot-form').hidden = true;
+    $('reset-status').textContent = 'If a password account exists for that email, a reset link will arrive shortly.';
+    $('reset-status').hidden = false;
+  });
+} else if (path === '/reset-password') {
+  $('heading').textContent = 'Choose a new password';
+  $('intro').textContent = 'Use at least 12 characters. Resetting your password signs out existing sessions.';
+  document.querySelector('.alternate-methods').hidden = true;
+  $('reset-return').hidden = false;
+  const token = searchParams.get('token');
+  history.replaceState(null, '', '/reset-password');
+  if (!token || searchParams.has('error')) {
+    $('reset-status').textContent = 'This reset link is invalid or expired. Request a new link.';
+    $('reset-status').hidden = false;
+    $('reset-return').innerHTML = '<a href="/forgot-password">Request a new link</a>';
+  } else {
+    $('reset-form').hidden = false;
+    bind($('reset-form'), async () => {
+      const password = $('reset-new-password').value;
+      if (password !== $('reset-confirm').value) throw new Error('The passwords do not match.');
+      await call('/api/auth/reset-password', { token, newPassword: password });
+      $('reset-form').reset();
+      $('reset-form').hidden = true;
+      $('reset-status').textContent = 'Password reset. Sign in again and complete two-step verification.';
+      $('reset-status').hidden = false;
+    });
+  }
 } else if (path === '/mfa') {
   $('heading').textContent = 'Verify your identity';
   $('intro').textContent = 'Enter the current six-digit code from your authenticator app.';
   $('mfa-restart').hidden = false;
   session().then(async current => {
     if (current && !current.user.twoFactorEnabled) {
+      document.title = 'Set up your authenticator | Raymond Gray';
       $('heading').textContent = 'Set up your authenticator';
       $('intro').textContent = 'Your initial sign-in is complete. Set up an authenticator to protect your account before continuing.';
       $('verify').hidden = true; $('enroll').hidden = false;
@@ -190,7 +245,7 @@ if (path === '/sign-in') {
     $('consent-description').textContent = `${client.client_name || client.name || 'Application'} (${redirectUri.host}) wants to use your identity to sign you in.`;
     $('consent-scopes').textContent = `Requested information: ${[...scopes, ...claims].join(', ') || 'identity'}.`;
     $('accept').disabled = false;
-  }).catch(error => { $('consent-description').textContent = error.message; });
+  }).catch(() => { $('consent-description').textContent = 'We cannot verify this application. Return to the application and sign in again.'; });
   for (const [id, accept] of [['accept', true], ['decline', false]]) $(id).addEventListener('click', async () => {
     clearError(); $('accept').disabled = $('decline').disabled = true;
     try { const result = await call('/api/auth/oauth2/consent', { accept, oauth_query: query }); if (!result.url) throw new Error('Return to the application and try again.'); location.assign(result.url); }
@@ -207,6 +262,9 @@ if (path === '/sign-in') {
       const signIn = document.createElement('a'); signIn.href = '/sign-in'; signIn.textContent = 'Sign in'; $('account-status').append(' ', signIn);
       return;
     }
+    $('sign-out').addEventListener('click', async () => { $('sign-out').disabled = true; try { await call('/api/auth/sign-out', {}); location.assign('/sign-in'); } catch (error) { showError(error.message); $('sign-out').disabled = false; } });
+    $('setup-link').hidden = true;
+    openPortal(current.user.email);
     fetch('/api/auth/managed/admin/eligibility', { credentials: 'same-origin', cache: 'no-store' })
       .then(response => response.ok ? response.json() : { eligible: false })
       .then(({ eligible }) => { document.querySelectorAll('[data-admin-link]').forEach(link => { link.hidden = !eligible; }); })
@@ -228,8 +286,6 @@ if (path === '/sign-in') {
       : 'Connect an authenticator to protect your account and manage sign-in methods.';
     $('setup-link').hidden = Boolean(current.user.twoFactorEnabled);
     $('help').hidden = true;
-    $('sign-out').addEventListener('click', async () => { $('sign-out').disabled = true; try { await call('/api/auth/sign-out', {}); location.assign('/sign-in'); } catch (error) { showError(error.message); $('sign-out').disabled = false; } });
-    openPortal(current.user.email);
     const verifiedAt = Date.parse(current.session?.twoFactorVerifiedAt || '');
     const mfaFresh = current.user.twoFactorEnabled === true && current.session?.twoFactorVerified === true && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() + 30_000 && verifiedAt > Date.now() - 10 * 60_000;
     if (!mfaFresh) $('verify-mfa').hidden = false;

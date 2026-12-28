@@ -234,9 +234,9 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         if (result.revokeSessions) {
           try {
             await revokeUserSessions(userId, request);
-          } catch (error) {
+          } catch {
             // Core revocation already committed; session revocation failure is non-fatal but should be logged
-            console.error('Failed to revoke user sessions after membership revocation', { userId, error: error.message });
+            console.error('Session revocation failed after membership change');
             sessionRevocationWarning = 'Membership revoked, but active sessions could not be fully revoked. User may need to sign out manually.';
           }
         }
@@ -356,7 +356,7 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
       return json({ error: 'not found' }, 404);
     } catch (error) {
       const correlationId = randomUUID();
-      console.error('Control plane error', { correlationId, path, actor: actor?.user?.id, error: error.message, stack: error.stack });
+      console.error('Control plane error', { correlationId, category: ['23505', '42P01', '42703'].includes(error?.code) ? error.code : 'internal' });
       if (error?.code === '23505') return json({ error: 'That slug, membership, or client assignment already exists.' }, 409);
       if (error?.code === '42P01') return json({ error: 'Control plane migration is not installed.' }, 503);
       if (error?.code === '42703' && /column "purpose" of relation "managedIdentityAudit" does not exist/.test(error.message)) return json({ error: 'Audit lookup requires a database migration. Contact your administrator.', correlationId }, 503);
@@ -376,8 +376,8 @@ export async function realmAccessAllowed({ pool, clientId, userId }) {
     }
     const result = await pool.query('select 1 from "managedRealmClient" rc join "managedRealm" r on r.id=rc."realmId" and r.status=$3 join "managedRealmMembership" m on m."realmId"=r.id and m.status=$3 join "user" u on u.id=m."userId" and u."emailVerified"=true where rc."clientId"=$1 and m."userId"=$2 and exists (select 1 from "oauthClient" c where c."clientId"=rc."clientId" and coalesce(c.disabled,false)=false)', [clientId, userId, 'active']);
     return result.rowCount > 0;
-  } catch (error) {
-    console.warn('realmAccessAllowed query failed', { clientId, userId, error: error.message });
+  } catch {
+    console.warn('Realm access check failed');
     return false;
   }
 }

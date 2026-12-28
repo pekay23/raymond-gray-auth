@@ -54,7 +54,7 @@ export default {
           return new Response(JSON.stringify({ error: 'QR code unavailable.' }), { status: 503, headers: { ...headers, 'content-type': 'application/json' } });
         }
       }
-      if (request.method === 'GET' && ['/sign-in', '/mfa', '/consent', '/account', '/admin'].includes(url.pathname)) {
+      if (request.method === 'GET' && ['/sign-in', '/forgot-password', '/reset-password', '/mfa', '/consent', '/account', '/admin'].includes(url.pathname)) {
         if (url.pathname === '/admin') return new Response(await readFile(new URL('../web/admin.html', import.meta.url)), { headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } });
         return new Response(await readFile(new URL('../web/index.html', import.meta.url)), { headers: { ...headers, 'content-type': 'text/html; charset=utf-8' } });
       }
@@ -65,7 +65,7 @@ export default {
         if (body.byteLength > 65536) return new Response(null, { status: 413, headers });
         safeRequest = new Request(request.url, { method: request.method, headers: request.headers, body });
       }
-      const handler = createManagedHandler({ auth: service.auth, pool: service.pool, origin: service.origin, digestKey: service.digestKey, ownerEmail: process.env.AUTH_OAUTH_CLIENT_ADMIN_EMAIL, availableProviders: service.availableProviders, availablePasskeys: service.availablePasskeys, includeEvaluationRoutes: !production });
+      const handler = createManagedHandler({ auth: service.auth, pool: service.pool, origin: service.origin, digestKey: service.digestKey, ownerEmail: process.env.AUTH_OAUTH_CLIENT_ADMIN_EMAIL, availableProviders: service.availableProviders, availablePasskeys: service.availablePasskeys, passwordResetAvailable: service.passwordResetAvailable, includeEvaluationRoutes: !production });
       const response = await handler(safeRequest);
       for (const [name, value] of Object.entries(headers)) response.headers.set(name, value);
       return response;

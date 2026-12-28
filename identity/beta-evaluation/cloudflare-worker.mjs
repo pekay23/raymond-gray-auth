@@ -4,7 +4,7 @@ import { allowVmmsLogoutConfirmationRedirect } from './logout-confirmation-csp.m
 
 const productionOrigin = 'https://auth.raymond-gray.org';
 const previewOrigin = 'https://raymond-gray-auth-staging.mazisiparkes.workers.dev';
-const pages = new Map([['/sign-in','/index.html'],['/mfa','/index.html'],['/consent','/index.html'],['/account','/index.html'],['/admin','/admin.html']]);
+const pages = new Map([['/sign-in','/index.html'],['/forgot-password','/index.html'],['/reset-password','/index.html'],['/mfa','/index.html'],['/consent','/index.html'],['/account','/index.html'],['/admin','/admin.html']]);
 const commonHeaders = {'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer','content-security-policy':'default-src \'self\'; base-uri \'none\'; frame-ancestors \'none\'; form-action \'self\'; script-src \'self\'; style-src \'self\'; style-src-attr \'unsafe-inline\'; img-src \'self\' data:; connect-src \'self\''};
 const response = (status, body = null) => new Response(body, {status, headers:commonHeaders});
 
@@ -69,7 +69,7 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
       // Request-local PostgreSQL pool and Better Auth instance: no cross-request I/O handles.
       service=createService(env,origin);
       if(service.verifyDatabaseScope) await service.verifyDatabaseScope();
-      const handler=createHandler({auth:service.auth,pool:service.pool,origin:service.origin,digestKey:service.digestKey,ownerEmail:env.AUTH_OAUTH_CLIENT_ADMIN_EMAIL,availableProviders:service.availableProviders,availablePasskeys:service.availablePasskeys,includeEvaluationRoutes:preview,resendApiKey:production?env.RESEND_API_KEY:'',emailFrom:production?env.EMAIL_FROM:''});
+      const handler=createHandler({auth:service.auth,pool:service.pool,origin:service.origin,digestKey:service.digestKey,ownerEmail:env.AUTH_OAUTH_CLIENT_ADMIN_EMAIL,availableProviders:service.availableProviders,availablePasskeys:service.availablePasskeys,passwordResetAvailable:service.passwordResetAvailable,includeEvaluationRoutes:preview,resendApiKey:production?env.RESEND_API_KEY:'',emailFrom:production?env.EMAIL_FROM:''});
       const result=boundedHeaders(await handler(safeRequest),preview);
       return production ? allowVmmsLogoutConfirmationRedirect(safeRequest,result) : result;
     } catch {return response(503,'Service unavailable');}

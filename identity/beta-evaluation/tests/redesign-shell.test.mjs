@@ -27,7 +27,7 @@ test('responsive identity shell and admin navigation', { timeout: 90000 }, async
       const path = url.pathname;
       const data = path.endsWith('/get-session') ? { user: { email: 'owner@example.test', twoFactorEnabled: true }, session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date().toISOString() } }
         : path.endsWith('/list-accounts') ? [{ providerId: 'google', id: 'synthetic' }]
-          : path.endsWith('/capabilities') ? { providers: ['google'], passkeys: false }
+          : path.endsWith('/capabilities') ? { providers: ['google'], passkeys: false, csrfToken: 'synthetic' }
             : path.endsWith('/clients') ? { clients: [{ clientId: 'synthetic-client', name: 'Synthetic app', applicationType: 'web', hasSecret: true, realmName: 'Synthetic', redirectUris: ['https://example.test/callback'], postLogoutRedirectUris: [] }] }
               : path.endsWith('/users/synthetic/subject') ? { subject: 'synthetic-subject', issuer: 'https://issuer.example.test' }
                 : path.endsWith('/users') ? { users: [{ id: 'synthetic', name: url.searchParams.has('cursor') ? 'Second user' : 'Synthetic user', email: 'user@example.test', emailVerified: true, memberships: [] }], nextCursor: url.searchParams.has('cursor') ? null : 's:20' }
@@ -83,6 +83,51 @@ test('responsive identity shell and admin navigation', { timeout: 90000 }, async
     assert.equal(await page.getByLabel('Temporary client secret').getAttribute('type'), 'text');
     await page.getByRole('button', { name: 'Hide secret' }).click();
     assert.equal(await page.getByLabel('Temporary client secret').getAttribute('type'), 'password');
+
+    // A failed mutation must never be replayed after an ambiguous 403.
+    let rotations = 0;
+    await page.route('**/api/auth/managed/admin/clients/rotate', route => {
+      rotations++;
+      return route.fulfill({ status: 403, json: { error: 'Rotation unavailable' } });
+    });
+    page.once('dialog', dialog => dialog.accept());
+    await page.getByRole('button', { name: 'Rotate secret' }).click();
+    await page.getByText('Rotation unavailable', { exact: true }).waitFor();
+    assert.equal(rotations, 1);
+
+    let signOuts = 0;
+    await page.route('**/api/auth/sign-out', route => {
+      signOuts++;
+      return route.fulfill({ status: signOuts === 1 ? 503 : 200, json: {} });
+    });
+    await page.locator('#profile summary').click();
+    await page.locator('#signout').click();
+    await page.getByText('Sign out failed', { exact: true }).waitFor();
+    assert.equal(new URL(page.url()).pathname, '/admin');
+    assert.equal(await page.locator('#signout').isEnabled(), true);
+    await page.locator('#signout').click();
+    await page.waitForURL(`${origin  }/sign-in`);
+    assert.equal(signOuts, 2);
+
+    await page.goto(`${origin  }/forgot-password`);
+    assert.match(await page.title(), /password reset/i);
+    await page.goto(`${origin  }/consent`);
+    await page.getByText(/We cannot verify this application/).waitFor();
+    assert.equal(await page.locator('#accept').isDisabled(), true);
+
+    await page.setViewportSize({ width: 320, height: 640 });
+    await page.route('**/api/auth/list-accounts', route => route.fulfill({ status: 503, json: {} }));
+    await page.goto(`${origin  }/account#overview`);
+    await page.getByText('Your account could not be loaded.').waitFor();
+    for (const selector of ['#menu', '#profile summary']) {
+      assert.equal(await page.locator(selector).evaluate(el => el.offsetHeight <= 48), true);
+    }
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    assert.equal(await page.locator('[data-page=overview] a').first().evaluate(el => getComputedStyle(el).display), 'block');
+    await page.locator('#profile summary').click();
+    await page.locator('#sign-out').click();
+    await page.waitForURL(`${origin  }/sign-in`);
+    assert.equal(signOuts, 3);
     assert.deepEqual(errors, []);
   } finally { if (browser) await browser.close(); await new Promise(resolve => server.close(resolve)); }
 });

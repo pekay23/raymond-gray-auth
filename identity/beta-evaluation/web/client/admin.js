@@ -104,16 +104,8 @@ async function api(path, options = {}) {
     return { response, body };
   };
 
-  let { response, body } = await makeRequest(csrfToken);
-
-  // Handle CSRF token refresh on 403 (token may have expired)
-  if (response.status === 403 && !body.error?.includes('administrator MFA')) {
-    await fetchCsrfToken();
-    if (csrfToken) {
-      ({ response, body } = await makeRequest(csrfToken));
-    }
-  }
-
+  // An authorization failure does not prove that a mutation is safe to repeat.
+  const { response, body } = await makeRequest(csrfToken);
   if (!response.ok) throw new Error(body.error || `Request failed (${response.status})`);
   return body;
 }
@@ -665,11 +657,13 @@ $('signout').addEventListener('click', async () => {
   const btn = $('signout');
   setButtonLoading(btn, true);
   try {
-    await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: '{}' });
-    toastSuccess('Signed out', 'You have been signed out successfully.');
-    setTimeout(() => location.assign('/sign-in'), 1000);
-  } catch (error) { toastError('Sign out failed', error.message); }
-  finally { setButtonLoading(btn, false); }
+    const response = await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'same-origin', body: '{}' });
+    if (!response.ok) throw new Error('Sign-out request failed.');
+    location.replace('/sign-in');
+  } catch {
+    setButtonLoading(btn, false);
+    toastError('Sign out failed', 'Your session may still be active. Please try again.');
+  }
 });
 
 let subjectUserId = null;

@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 // Admin interface E2E tests
 import { test, expect } from '@playwright/test';
 
@@ -10,7 +11,7 @@ const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'synthetic-demo-passwor
  * This handles the sign-in flow including MFA if needed.
  * For test environments, this can be bypassed via a test session cookie.
  */
-async function authenticate(page) {
+async function authenticate(page: Page) {
   // Skip authentication for E2E tests - just navigate to admin
   await page.goto('/admin');
   // The page may redirect to sign-in; that's OK for structural tests
@@ -106,7 +107,7 @@ test.describe('Admin Interface', () => {
       
       // The browser's native validation should prevent submission
       const slugInput = page.locator('#realm-slug');
-      const validity = await slugInput.evaluate(el => el.validity.valid);
+      const validity = await slugInput.evaluate(el => (el as HTMLInputElement).validity.valid);
       expect(validity).toBe(false);
     });
   });
@@ -176,7 +177,7 @@ test.describe('Admin Interface', () => {
       await page.waitForSelector('.tabs[role="tablist"]');
       
       await page.focus('#tab-realms');
-      const focused = await page.evaluate(() => document.activeElement.id);
+      const focused = await page.evaluate(() => document.activeElement?.id);
       expect(focused).toBe('tab-realms');
     });
 

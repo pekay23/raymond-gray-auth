@@ -21,16 +21,19 @@
     "docker:admin:up": "docker compose -f docker-compose.admin.yaml up -d",
     "docker:admin:down": "docker compose -f docker-compose.admin.yaml down",
     "docker:admin:logs": "docker compose -f docker-compose.admin.yaml logs -f",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
     "lint": "eslint .",
     "test": "bun test",
     "audit:repository": "node scripts/audit-repository-size.mjs",
-    "test:unit": "node --test identity/beta-evaluation/sign-in-landing.test.mjs identity/beta-evaluation/logout-confirmation-csp.test.mjs identity/src/evaluation-config.test.mjs identity/beta-evaluation/auth.test.mjs identity/beta-evaluation/control-plane.test.mjs identity/beta-evaluation/mfa-assurance.test.mjs identity/beta-evaluation/mfa.test.mjs identity/beta-evaluation/tests/client-editor.test.mjs provisioning/test/app.test.mjs provisioning/test/domain.test.mjs provisioning/test/service-auth.test.mjs provisioning/test/worker.test.mjs",
+    "test:unit": "node --test identity/beta-evaluation/reset-availability.test.mjs identity/beta-evaluation/password-reset.test.mjs identity/beta-evaluation/sign-in-landing.test.mjs identity/beta-evaluation/logout-confirmation-csp.test.mjs identity/src/evaluation-config.test.mjs identity/beta-evaluation/auth.test.mjs identity/beta-evaluation/control-plane.test.mjs identity/beta-evaluation/mfa-assurance.test.mjs identity/beta-evaluation/mfa.test.mjs identity/beta-evaluation/tests/client-editor.test.mjs provisioning/test/app.test.mjs provisioning/test/domain.test.mjs provisioning/test/service-auth.test.mjs provisioning/test/worker.test.mjs",
     "test:ui": "node identity/beta-evaluation/scripts/build-ui.mjs && node --test identity/beta-evaluation/tests/redesign-shell.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.0",
+    "@types/node": "^26.6.12",
     "eslint": "^9.0.0",
-    "playwright": "^1.65.0"
+    "playwright": "^1.65.0",
+    "typescript": "^5.9.3"
   },
   "engines": {
     "node": ">=20"

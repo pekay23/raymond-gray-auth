@@ -28,6 +28,9 @@ jobs:
       - name: Run linter
         run: bun run lint
 
+      - name: Typecheck TypeScript
+        run: bun run typecheck
+
       - name: Run synthetic unit tests
         run: bun run test:unit
 
