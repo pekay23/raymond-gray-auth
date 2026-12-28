@@ -15,7 +15,7 @@ is part of this release.
   production Worker version. Confirm the protected staging deployment used
   that same commit and passed browser and runtime smoke tests.
 - On an isolated staging database, apply migrations in order. Verify versions
-  2, 3 and 4, the audit purpose column and runtime grants. Verify the
+  through 6, the audit purpose column, suspension guards and runtime grants. Verify the
   readiness endpoint returns 200 for production-mode synthetic configuration
   and 503 for missing schema in the local test.
 - Exercise verified password, OAuth-only, unverified and unknown accounts
@@ -42,7 +42,7 @@ is part of this release.
    identity database. Verify migration versions and grants using restricted
    metadata queries. Preserve all existing data and pending operations.
 3. After verification, the authorized operator sets the protected
-   AUTH_PRODUCTION_SCHEMA_VERSION variable to 5. Enable the existing
+   AUTH_PRODUCTION_SCHEMA_VERSION variable to 6. Enable the existing
    production deployment gate only for the approved release.
 4. Promote the reviewed commit through the protected main workflow.
    Confirm CI, staging verification and browser gates succeed and the
@@ -61,14 +61,18 @@ MFA, portal access and logout after rollback. Review pending client operations
 with the application owner before any retry. Escalate database recovery to
 the database owner using the reviewed backup procedure.
 
-## Remaining decisions
+## Lost-factor recovery
 
-A lost authenticator with no saved recovery code requires an approved
-identity-proofing and factor-reset procedure. Define who can authorize it,
-how identity is verified, how sessions are revoked and how actions are
-audited. Do not enable an automatic factor bypass. Production delivery,
-schema approval and protected staging runtime evidence remain open until
-verified by their owners.
+Migration 006 and the central identity controls require fresh MFA from the
+identity owner and a different authorized reviewer. Both independently verify
+the person using the approved process. Keep proof in the restricted case
+system and record only an opaque case reference in Auth. Approval removes the
+factors, revokes identity sessions and stored tokens, and leaves the identity
+suspended until separate reinstatement. See
+[the recovery procedure](identity-disable-recovery-plan.md).
+
+Actual mail delivery and recovery of a real identity require separate
+approval. Synthetic tests do not establish either outcome.
 
 ## Staging provenance gate
 
