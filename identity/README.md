@@ -1,5 +1,11 @@
 # Identity replacement evaluation
 
+This document records historical evaluation results. The active Cloudflare Worker
+uses the dependencies in `beta-evaluation/package.json` and the root `bun.lock`.
+The parent workspace contains only configuration tests and has no runtime
+dependencies. Current release evidence is in GitHub Actions and the production
+rollout documentation.
+
 This directory owns the server-side identity capability evaluation. The initial configuration boundary accepts only a loopback origin and an explicitly named isolated local database. It does not connect to a database, start a service, or implement authentication yet. Supply synthetic configuration through `IDENTITY_EVALUATION_ORIGIN` and `IDENTITY_EVALUATION_DATABASE_URL` only; never use production credentials for this evaluation.
 
 The implementation must establish explicit account linking, closed registration, staff MFA across password and social sign-in, passkey verification, OIDC client compatibility and revocation before deployment. The existing shared identity contract remains authoritative.
