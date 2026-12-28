@@ -29,7 +29,7 @@ jobs:
         run: bun run lint
 
       - name: Verify release gate logic
-        run: node --test scripts/check-staged-commit.test.mjs scripts/verify-auth-release-health.test.mjs
+        run: node --test scripts/check-staged-commit.test.mjs scripts/verify-auth-release-health.test.mjs identity/beta-evaluation/release-probe-worker.test.mjs
 
       - name: Audit dependencies
         run: bun audit
