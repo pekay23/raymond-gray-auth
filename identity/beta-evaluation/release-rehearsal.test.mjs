@@ -80,3 +80,31 @@ test('provider migration preserves existing registrations and is repeatable', { 
     assert.equal(rows.length, 1);
   } finally { await db.close(); }
 });
+
+test('synthetic backup restores the pre-upgrade identity schema and registration', { timeout: 60000 }, async () => {
+  const db = await PGlite.create();
+  let restored;
+  const migration = name => readFile(new URL(`./migrations/${name}`, import.meta.url), 'utf8');
+  try {
+    await db.exec(await migration('000_better_auth_schema.sql'));
+    await db.exec(await migration('002_identity_control_plane.sql'));
+    await db.exec(await migration('003_audit_lookup_purpose.sql'));
+    await db.exec(await migration('004_client_operations.sql'));
+    await db.exec('alter table "oauthClient" drop column "idTokenSignedResponseAlg"; alter table "oauthResource" drop column "accessTokenFormat"');
+    await db.exec(`insert into "oauthClient" (id, "clientId", "redirectUris")
+      values ('synthetic-restore', 'synthetic-restore', '["https://example.test/callback"]')`);
+    const backup = await db.dumpDataDir();
+    await db.exec(await migration('005_oauth_provider_fields.sql'));
+    restored = await PGlite.create({ loadDataDir: backup });
+    const { rows: [client] } = await restored.query('select "clientId", "redirectUris" from "oauthClient"');
+    assert.deepEqual(client, { clientId: 'synthetic-restore', redirectUris: ['https://example.test/callback'] });
+    const { rows: [versions] } = await restored.query('select count(*)::int as count from "managedIdentitySchemaMigration" where version=5');
+    assert.equal(versions.count, 0);
+    await restored.exec(await migration('005_oauth_provider_fields.sql'));
+    const { schemaReady } = await import('./schema-readiness.mjs');
+    assert.equal(await schemaReady(restored), true);
+  } finally {
+    if (restored) await restored.close();
+    await db.close();
+  }
+});
