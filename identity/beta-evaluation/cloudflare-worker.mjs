@@ -85,6 +85,10 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
         // The preview token is already verified. Expose only fixed diagnostic categories.
         const message = String(error?.message || '').toLowerCase();
         const categories = [
+          ['failed to initialize database adapter', 'adapter-initialization'],
+          ['database schema', 'schema-definition'], ['database index', 'index-definition'],
+          ['database field-level', 'index-definition'], ['permission denied', 'permission'],
+          ['does not exist', 'missing-object'], ['database is not provided', 'database-configuration'],
           ['different request', 'cross-request-io'], ['certificate', 'tls'], ['tls', 'tls'],
           ['connect', 'connection'], ['socket', 'connection'], ['scope', 'scope'],
           ['cannot read propert', 'property-access'], ['not implemented', 'not-implemented'],
@@ -98,6 +102,7 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
         return new Response('Service unavailable', { status: 503, headers: {
           ...commonHeaders, 'x-rg-preview-failure': `${phase}:${category}`,
           'x-rg-preview-location': locations,
+          'x-rg-preview-code': typeof error?.code === 'string' && /^[0-9A-Z]{5}$/.test(error.code) ? error.code : 'unavailable',
         } });
       }
       return response(503,'Service unavailable');
