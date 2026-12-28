@@ -106,3 +106,5 @@ jobs:
             "$STAGING_ORIGIN/sign-in")" = 200
           grep -q '<html' /tmp/auth-staging.html
           grep -q 'Raymond Gray' /tmp/auth-staging.html
+          curl --fail --silent --show-error --max-time 30 -H "x-rg-staging-token: $STAGING_GATE" "$STAGING_ORIGIN/api/auth/get-session" | jq -e '. == null' >/dev/null
+          curl --fail --silent --show-error --max-time 30 -H "x-rg-staging-token: $STAGING_GATE" "$STAGING_ORIGIN/api/auth/.well-known/openid-configuration" | jq -e --arg issuer "$STAGING_ORIGIN/api/auth" '.issuer == $issuer and (.authorization_endpoint | type == "string") and (.token_endpoint | type == "string")' >/dev/null

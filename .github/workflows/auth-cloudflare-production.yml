@@ -72,7 +72,16 @@ jobs:
           bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
       - name: Validate production bundle
         run: bunx wrangler@4.176.2 deploy --config wrangler.auth-production.json --dry-run
+      - name: Record rollback version
+        id: rollback
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          version=$(bunx wrangler@4.176.2 deployments list --config wrangler.auth-production.json --json | jq -er 'sort_by(.created_on) | last | .versions | select(length == 1 and .[0].percentage == 100) | .[0].version_id | select(test("^[0-9a-f-]{36}$"))')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Deploy production Worker
+        id: deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
@@ -83,6 +92,13 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
         run: bunx wrangler@4.176.2 deployments list --config wrangler.auth-production.json
 
-      - name: Verify production schema readiness
-        run: |
-          curl --fail --silent --show-error --max-time 30 https://auth.raymond-gray.org/api/auth/managed/readiness -o /dev/null
+      - name: Verify production release health
+        run: node scripts/verify-auth-release-health.mjs
+
+      - name: Restore previous Worker on failed verification
+        if: failure() && steps.deploy.outcome == 'success' && steps.rollback.outputs.version != ''
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+          PREVIOUS_VERSION: ${{ steps.rollback.outputs.version }}
+        run: bunx wrangler@4.176.2 rollback "$PREVIOUS_VERSION" --config wrangler.auth-production.json --yes --message "Release health verification failed"
