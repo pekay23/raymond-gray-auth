@@ -42,7 +42,7 @@ is part of this release.
    identity database. Verify migration versions and grants using restricted
    metadata queries. Preserve all existing data and pending operations.
 3. After verification, the authorized operator sets the protected
-   AUTH_PRODUCTION_SCHEMA_VERSION variable to 4. Enable the existing
+   AUTH_PRODUCTION_SCHEMA_VERSION variable to 5. Enable the existing
    production deployment gate only for the approved release.
 4. Promote the reviewed commit through the protected main workflow.
    Confirm CI, staging verification and browser gates succeed and the
@@ -79,3 +79,19 @@ workflow checks the GitHub deployment status for the exact main commit in
 `auth-staging`. If the production workflow started before staging completed,
 rerun the failed production workflow after staging succeeds. The deployment
 still requires the schema attestation and production environment approval.
+
+## Recovery evidence
+
+The synthetic identity restore test creates the complete schema in memory,
+exports it, restores an independent database, and checks schema readiness and
+record preservation. Run it with
+`node --test identity/beta-evaluation/identity-restore.test.mjs`.
+It is part of the unit gate and does not contact a hosted database.
+
+This test does not establish Neon point-in-time recovery or production backup
+retention. The database owner must separately verify a provider-managed
+restore in an approved isolated branch. Record the restore point, schema and
+runtime privilege checks, recovery time, and cleanup evidence in the restricted
+operations record. Never export identity data or credentials to CI logs.
+A restored branch must not be connected to a live application. Any temporary
+branch and its expiry require explicit owner approval.
