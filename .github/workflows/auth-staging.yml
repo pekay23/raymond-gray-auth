@@ -44,7 +44,7 @@ jobs:
           test "$(jq -r .preview_urls "$WRANGLER_CONFIG")" = "false"
           ! grep -Eq 'AUTH_(DATABASE|SECRET|GOOGLE_CLIENT_SECRET)|DATABASE_URL|OIDC_CLIENT_SECRET' "$WRANGLER_CONFIG"
       - name: Run Cloudflare worker synthetic tests
-        run: bun test identity/beta-evaluation/cloudflare-worker.test.mjs
+        run: bun test identity/beta-evaluation/cloudflare-worker.test.mjs identity/beta-evaluation/cloudflare-loopback-fixture.test.mjs
       - name: Run core tests
         run: bun run test:unit
       - name: Build staging assets
