@@ -8,9 +8,11 @@ import { hasFreshMfa } from './mfa-assurance.mjs';
 import { createInvitationSignupHooks, createSessionRevocationPlugin } from './control-plane.mjs';
 
 // Evaluation only: the configuration guard rejects non-loopback services.
-export function createEvaluationAuth(env = process.env, { clientPrivileges, includeOAuth = true, requireMfa = false, sendResetPassword } = {}) {
+export function createEvaluationAuth(env = process.env, { clientPrivileges, includeOAuth = true, requireMfa = false, sendResetPassword, sessionRevocationOwnerEmail } = {}) {
   const config = readEvaluationConfig(env);
-  return { ...createWithPool(config, new pg.Pool({ connectionString: config.databaseUrl, max: 1, connectionTimeoutMillis: 10000 }), { clientPrivileges, includeOAuth, requireMfa, sendResetPassword, secret: 'synthetic-local-evaluation-only-not-a-production-secret' }), origin: config.origin, availablePasskeys: true };
+  const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 1, connectionTimeoutMillis: 10000 });
+  const additionalPlugins = sessionRevocationOwnerEmail ? [createSessionRevocationPlugin({ ownerEmail: sessionRevocationOwnerEmail, pool })] : [];
+  return { ...createWithPool(config, pool, { clientPrivileges, includeOAuth, requireMfa, sendResetPassword, additionalPlugins, secret: 'synthetic-local-evaluation-only-not-a-production-secret' }), origin: config.origin, availablePasskeys: true };
 }
 
 // A separate, empty Neon branch exists solely for synthetic evaluation.
@@ -102,7 +104,7 @@ function createProductionAuthForOrigin(env, origin, { clientPrivileges, enablePa
       if (!response.ok) console.error('Password reset email delivery failed.');
     } catch { console.error('Password reset email delivery failed.'); }
   } : undefined;
-  return { ...createWithPool({ origin }, pool, { clientPrivileges: allowClientCreation, includeOAuth: true, includePasskey: availablePasskeys, requireMfa: true, secret: env.AUTH_SECRET, sendResetPassword, socialProviders, ownerBootstrapHooks: invitationHooks, additionalPlugins: [createSessionRevocationPlugin({ ownerEmail: clientAdminEmail })] }), origin, passwordResetAvailable: Boolean(sendResetPassword), digestKey: env.AUTH_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys };
+  return { ...createWithPool({ origin }, pool, { clientPrivileges: allowClientCreation, includeOAuth: true, includePasskey: availablePasskeys, requireMfa: true, secret: env.AUTH_SECRET, sendResetPassword, socialProviders, ownerBootstrapHooks: invitationHooks, additionalPlugins: [createSessionRevocationPlugin({ ownerEmail: clientAdminEmail, pool })] }), origin, passwordResetAvailable: Boolean(sendResetPassword), digestKey: env.AUTH_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys };
 }
 
 // Cloudflare identity modes are bound at deployment, not inferred from Vercel or headers.
