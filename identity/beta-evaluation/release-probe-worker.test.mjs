@@ -48,3 +48,27 @@ test('unhealthy upstream fails closed without returning upstream content', async
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { healthy: false });
 });
+
+test('only the dedicated main-branch monitoring workflow may use scheduled health checks', async () => {
+  const monitor = {
+    event_name: 'schedule',
+    environment: 'auth-monitoring',
+    workflow_ref: 'pekay23/raymond-gray-auth/.github/workflows/auth-health-monitor.yml@refs/heads/main',
+  };
+  const env = { AUTH: { fetch: healthy } };
+  for (const event_name of ['schedule', 'workflow_dispatch']) {
+    const result = await probe.fetch(request(await sign({ ...monitor, event_name })), env);
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { healthy: true });
+  }
+  for (const changes of [
+    { ...monitor, event_name: 'push' },
+    { ...monitor, environment: 'auth-production' },
+    { ...monitor, ref: 'refs/heads/other' },
+    { ...monitor, repository_id: 'other' },
+    { ...monitor, workflow_ref: claims.workflow_ref },
+    { ...monitor, event_name: 'pull_request' },
+  ]) {
+    assert.equal((await probe.fetch(request(await sign(changes)), env)).status, 403);
+  }
+});
