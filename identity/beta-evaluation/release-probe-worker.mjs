@@ -13,11 +13,13 @@ export function createReleaseProbe({ verify = token => jwtVerify(token, keys, { 
     if (!/^Bearer [A-Za-z0-9_.-]{20,8192}$/.test(authorization)) return new Response(null, { status: 404 });
     try {
       const { payload } = await verify(authorization.slice(7));
-      if (payload.repository_id !== '1457204041' || payload.repository !== 'pekay23/raymond-gray-auth'
-        || payload.ref !== 'refs/heads/main' || payload.event_name !== 'push'
-        || payload.environment !== 'auth-production'
-        || payload.workflow_ref !== 'pekay23/raymond-gray-auth/.github/workflows/auth-cloudflare-production.yml@refs/heads/main'
-        || !/^[a-f0-9]{40}$/.test(payload.sha || '')) return new Response(null, { status: 403 });
+      const shared = payload.repository_id === '1457204041' && payload.repository === 'pekay23/raymond-gray-auth'
+        && payload.ref === 'refs/heads/main' && /^[a-f0-9]{40}$/.test(payload.sha || '');
+      const release = payload.event_name === 'push' && payload.environment === 'auth-production'
+        && payload.workflow_ref === 'pekay23/raymond-gray-auth/.github/workflows/auth-cloudflare-production.yml@refs/heads/main';
+      const monitor = ['schedule', 'workflow_dispatch'].includes(payload.event_name) && payload.environment === 'auth-monitoring'
+        && payload.workflow_ref === 'pekay23/raymond-gray-auth/.github/workflows/auth-health-monitor.yml@refs/heads/main';
+      if (!shared || (!release && !monitor)) return new Response(null, { status: 403 });
     } catch { return new Response(null, { status: 401 }); }
     try {
       await health({

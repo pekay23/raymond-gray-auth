@@ -1,0 +1,49 @@
+name: Auth protected health monitor
+
+on:
+  schedule:
+    - cron: '17 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auth-protected-health-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main' && vars.AUTH_MONITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: auth-monitoring
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify protected Auth health
+        run: node scripts/check-auth-internal-health.mjs --monitor
+
+  alert:
+    needs: check
+    if: always() && needs.check.result == 'failure'
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Open an incident for investigation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Auth protected health check needs attention"
+          existing=$(gh issue list --state open --limit 100 --search "in:title \"$title\"" --json title,body --jq '[.[] | select(.title == "Auth protected health check needs attention" and (.body | contains("<!-- rg-auth-protected-monitor -->")))] | length')
+          if [ "$existing" -eq 0 ]; then
+            body=$(printf 'The protected Auth health check failed. Inspect the [workflow run](%s) and follow docs/auth-protected-monitor.md.\n\n<!-- rg-auth-protected-monitor -->' "$RUN_URL")
+            gh issue create --title "$title" --body "$body"
+          fi
