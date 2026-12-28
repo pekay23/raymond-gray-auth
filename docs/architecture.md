@@ -28,7 +28,7 @@ The service uses Better Auth on Cloudflare Workers with a dedicated Neon Postgre
 
 ## Login theme
 
-The current service uses project-owned sign-in and account pages. Password, Google federation, MFA and passkey ceremonies remain in Better Auth and its maintained plugins; do not implement custom credential or challenge protocols. Google appears only when configured. Keycloak theme work below is historical reference, not the active deployment.
+The current service uses project-owned sign-in and account pages. Verified OIDC requests display the requesting application and return host. After the provider approves or declines a request, the handoff offers a manual link and an automatic redirect to the validated callback. Password, Google federation, MFA and passkey ceremonies remain in Better Auth and its maintained plugins; do not implement custom credential or challenge protocols. Google appears only when configured. Keycloak theme work below is historical reference, not the active deployment.
 
 ## OIDC client model
 
