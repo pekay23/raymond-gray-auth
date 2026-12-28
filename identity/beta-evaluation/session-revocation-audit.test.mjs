@@ -51,10 +51,13 @@ test('session revocation requires fresh owner MFA and a writable audit store', {
     assert.equal(targetLogin.status, 200);
     const targetSession = () => handler(new Request(`${origin}/api/auth/get-session`, { headers: { cookie: cookies(targetLogin) } })).then(r => r.json());
     assert.ok(await targetSession());
-    await db.exec('alter table "managedIdentityAudit" rename to "unavailableAudit"');
-    assert.ok((await revoke(cookies(verified))).status >= 400);
-    assert.ok(await targetSession());
-    await db.exec('alter table "unavailableAudit" rename to "managedIdentityAudit"');
+    const query = service.pool.query.bind(service.pool);
+    service.pool.query = (sql, ...args) => typeof sql === 'string' && sql.includes('insert into "managedIdentityAudit"')
+      ? Promise.reject(new Error('Synthetic audit outage')) : query(sql, ...args);
+    try {
+      assert.ok((await revoke(cookies(verified))).status >= 400);
+      assert.ok(await targetSession());
+    } finally { service.pool.query = query; }
     assert.equal((await revoke(cookies(verified))).status, 200);
     assert.equal(await targetSession(), null);
     const audit = await db.query('select action,"actorId","targetId",purpose,outcome from "managedIdentityAudit" order by action');
