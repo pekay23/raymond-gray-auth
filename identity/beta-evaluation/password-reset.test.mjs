@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { base32 } from '@better-auth/utils/base32';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { createEvaluationAuth } from './auth.mjs';
@@ -26,6 +27,12 @@ test('password reset uses a single-use link and revokes existing sessions', { ti
     const login = await post('sign-in/email', { email: 'reset@example.test', password: 'synthetic-old-password' });
     assert.equal(login.status, 200);
     const cookie = login.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+    const enable = await post('two-factor/enable', { password: 'synthetic-old-password' }, cookie);
+    assert.equal(enable.status, 200);
+    const { totpURI } = await enable.json();
+    const secret = new TextDecoder().decode(base32.decode(new URL(totpURI).searchParams.get('secret')));
+    const code = (await service.auth.api.generateTOTP({ body: { secret } })).code;
+    assert.equal((await post('two-factor/verify-totp', { code }, cookie)).status, 200);
     const request = email => post('request-password-reset', { email, redirectTo: `${origin}/reset-password` });
     assert.equal((await request('missing@example.test')).status, 200);
     assert.equal(resetUrl, undefined);
@@ -42,7 +49,12 @@ test('password reset uses a single-use link and revokes existing sessions', { ti
     const oldSession = await handler(new Request(`${origin}/api/auth/get-session`, { headers: { cookie } }));
     assert.equal(await oldSession.json(), null);
     assert.ok((await post('sign-in/email', { email: 'reset@example.test', password: 'synthetic-old-password' })).status >= 400);
-    assert.equal((await post('sign-in/email', { email: 'reset@example.test', password: 'synthetic-new-password' })).status, 200);
+    const afterReset = await post('sign-in/email', { email: 'reset@example.test', password: 'synthetic-new-password' });
+    assert.equal(afterReset.status, 200);
+    assert.equal((await afterReset.json()).twoFactorRedirect, true);
+    const challengeCookie = afterReset.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+    const freshCode = (await service.auth.api.generateTOTP({ body: { secret } })).code;
+    assert.equal((await post('two-factor/verify-totp', { code: freshCode }, challengeCookie)).status, 200);
     assert.equal((await post('request-password-reset', { email: 'reset@example.test', redirectTo: 'https://attacker.example/reset' })).status, 400);
   } finally {
     if (service) await service.close();
