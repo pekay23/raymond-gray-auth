@@ -32,6 +32,10 @@ jobs:
 
   deploy:
     name: Deploy checked commit to Cloudflare
+    permissions:
+      contents: read
+      deployments: read
+      id-token: write
     needs: [ci, staging-verification, browser]
     if: github.ref == 'refs/heads/main' && github.repository == 'pekay23/raymond-gray-auth'
     runs-on: ubuntu-latest
@@ -72,6 +76,13 @@ jobs:
           bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
       - name: Validate production bundle
         run: bunx wrangler@4.176.2 deploy --config wrangler.auth-production.json --dry-run
+      - name: Validate release probe bundle
+        run: bunx wrangler@4.176.2 deploy --config wrangler.auth-release-probe.json --dry-run
+      - name: Deploy restricted release probe
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler@4.176.2 deploy --config wrangler.auth-release-probe.json
       - name: Record rollback version
         id: rollback
         env:
@@ -93,7 +104,7 @@ jobs:
         run: bunx wrangler@4.176.2 deployments list --config wrangler.auth-production.json
 
       - name: Verify production release health
-        run: node scripts/verify-auth-release-health.mjs
+        run: node scripts/check-auth-internal-health.mjs
 
       - name: Restore previous Worker on failed verification
         if: failure() && steps.deploy.outcome == 'success' && steps.rollback.outputs.version != ''

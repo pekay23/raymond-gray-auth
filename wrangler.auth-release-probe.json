@@ -1,0 +1,10 @@
+{
+  "name": "raymond-gray-auth-release-probe",
+  "account_id": "b92155512e8604bae644ef0e55f94749",
+  "main": "identity/beta-evaluation/release-probe-worker.mjs",
+  "compatibility_date": "2026-12-23",
+  "workers_dev": true,
+  "preview_urls": false,
+  "services": [{ "binding": "AUTH", "service": "raymond-gray-auth" }],
+  "observability": { "enabled": true, "logs": { "enabled": false }, "traces": { "enabled": false } }
+}
