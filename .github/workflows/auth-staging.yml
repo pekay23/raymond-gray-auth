@@ -109,7 +109,7 @@ jobs:
           status=$(curl --silent --show-error --max-time 30 -o /tmp/rg-stage-session -D /tmp/rg-stage-headers -w '%{http_code}' -H "x-rg-staging-token: $STAGING_GATE" "$STAGING_ORIGIN/api/auth/get-session")
           if [ "$status" != 200 ]; then
             echo "Staging session HTTP $status"
-            grep -i '^x-rg-preview-failure:' /tmp/rg-stage-headers || true
+            grep -Ei '^x-rg-preview-(failure|location):' /tmp/rg-stage-headers || true
             exit 1
           fi
           jq -e '. == null' /tmp/rg-stage-session >/dev/null

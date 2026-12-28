@@ -84,13 +84,20 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
       if (preview) {
         // The preview token is already verified. Expose only fixed diagnostic categories.
         const message = String(error?.message || '').toLowerCase();
-        const category = message.includes('different request') ? 'cross-request-io'
-          : message.includes('certificate') || message.includes('tls') ? 'tls'
-            : message.includes('connect') || message.includes('socket') ? 'connection'
-              : message.includes('scope') ? 'scope'
-                : error instanceof TypeError ? 'type-error' : 'other';
+        const categories = [
+          ['different request', 'cross-request-io'], ['certificate', 'tls'], ['tls', 'tls'],
+          ['connect', 'connection'], ['socket', 'connection'], ['scope', 'scope'],
+          ['cannot read propert', 'property-access'], ['not implemented', 'not-implemented'],
+          ['unsupported', 'unsupported'], ['cookie', 'cookie'], ['crypto', 'crypto'],
+          ['timeout', 'timeout'], ['header', 'headers'], ['origin', 'origin'],
+          ['adapter', 'adapter'], ['database', 'database'], ['fetch', 'fetch'],
+        ];
+        const category = categories.find(([match]) => message.includes(match))?.[1]
+          || (error?.name === 'TypeError' ? 'type-error' : 'other');
+        const locations = String(error?.stack || '').match(/[a-zA-Z0-9_-]+\.(?:mjs|js|cjs):[0-9]+:[0-9]+/g)?.slice(0, 4).join(',') || 'unavailable';
         return new Response('Service unavailable', { status: 503, headers: {
           ...commonHeaders, 'x-rg-preview-failure': `${phase}:${category}`,
+          'x-rg-preview-location': locations,
         } });
       }
       return response(503,'Service unavailable');
