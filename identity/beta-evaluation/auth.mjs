@@ -5,6 +5,7 @@ import { passkey } from '@better-auth/passkey';
 import pg from 'pg';
 import { readEvaluationConfig } from './evaluation-config.mjs';
 import { hasFreshMfa } from './mfa-assurance.mjs';
+import { createDurableRateLimitStorage } from './durable-rate-limit.mjs';
 import { createInvitationSignupHooks, createSessionRevocationPlugin } from './control-plane.mjs';
 
 // Evaluation only: the configuration guard rejects non-loopback services.
@@ -50,7 +51,7 @@ function createPreviewAuthForOrigin(env, origin, { clientPrivileges, cloudflareF
     const {rows:[scope]} = await pool.query('select current_user as role, current_database() as db, current_schema() as schema, array_to_json(current_schemas(false)) as schemas, to_regclass(\'"user"\') = to_regclass(\'cloudflare_migration_fixture."user"\') as user_isolated, to_regclass(\'"jwks"\') = to_regclass(\'cloudflare_migration_fixture."jwks"\') as jwks_isolated');
     if (!scope || scope.role !== 'identity_eval_runtime' || scope.db !== 'identity_preview_runtime' || scope.schema !== fixtureSchema || scope.schemas?.length !== 1 || scope.schemas[0] !== fixtureSchema || scope.user_isolated !== true || scope.jwks_isolated !== true) throw new Error('Cloudflare fixture schema scope invalid.');
   } : undefined;
-  return { ...createWithPool({ origin }, pool, { clientPrivileges: previewAdminClientPrivileges, includeOAuth: true, requireMfa: true, secret: env.AUTH_PREVIEW_SECRET, socialProviders }), origin, digestKey: env.AUTH_PREVIEW_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys: true, verifyDatabaseScope };
+  return { ...createWithPool({ origin }, pool, { clientPrivileges: previewAdminClientPrivileges, includeOAuth: true, requireMfa: true, secret: env.AUTH_PREVIEW_SECRET, socialProviders, durableRateLimitKey: cloudflareFixture ? env.AUTH_PREVIEW_DIGEST_KEY : undefined }), origin, digestKey: env.AUTH_PREVIEW_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys: true, verifyDatabaseScope };
 }
 
 export function createPreviewAdminClientPrivileges(pool) {
@@ -104,7 +105,7 @@ function createProductionAuthForOrigin(env, origin, { clientPrivileges, enablePa
       if (!response.ok) console.error('Password reset email delivery failed.');
     } catch { console.error('Password reset email delivery failed.'); }
   } : undefined;
-  return { ...createWithPool({ origin }, pool, { clientPrivileges: allowClientCreation, includeOAuth: true, includePasskey: availablePasskeys, requireMfa: true, secret: env.AUTH_SECRET, sendResetPassword, socialProviders, ownerBootstrapHooks: invitationHooks, additionalPlugins: [createSessionRevocationPlugin({ ownerEmail: clientAdminEmail, pool })] }), origin, passwordResetAvailable: Boolean(sendResetPassword), digestKey: env.AUTH_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys };
+  return { ...createWithPool({ origin }, pool, { clientPrivileges: allowClientCreation, includeOAuth: true, includePasskey: availablePasskeys, requireMfa: true, secret: env.AUTH_SECRET, sendResetPassword, socialProviders, durableRateLimitKey: env.RG_AUTH_MODE === 'production' ? env.AUTH_DIGEST_KEY : undefined, ownerBootstrapHooks: invitationHooks, additionalPlugins: [createSessionRevocationPlugin({ ownerEmail: clientAdminEmail, pool })] }), origin, passwordResetAvailable: Boolean(sendResetPassword), digestKey: env.AUTH_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys };
 }
 
 // Cloudflare identity modes are bound at deployment, not inferred from Vercel or headers.
@@ -137,13 +138,20 @@ function normalizeEmail(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
-function createWithPool(config, pool, { clientPrivileges, includeOAuth, includePasskey = true, requireMfa, secret, sendResetPassword, socialProviders = {}, ownerBootstrapHooks = {}, additionalPlugins = [] }) {
+function createWithPool(config, pool, { clientPrivileges, includeOAuth, includePasskey = true, requireMfa, secret, sendResetPassword, socialProviders = {}, ownerBootstrapHooks = {}, additionalPlugins = [], durableRateLimitKey }) {
   const mfaClass = 'urn:raymond-gray:auth:mfa';
   const auth = betterAuth({
     baseURL: config.origin,
     onAPIError: { errorURL: `${config.origin}/auth-error` },
     secret,
     database: pool,
+    ...(durableRateLimitKey ? {
+      advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
+      rateLimit: {
+        enabled: true,
+        customStorage: createDurableRateLimitStorage(pool, durableRateLimitKey),
+      },
+    } : {}),
     ...(Object.keys(socialProviders).length ? { socialProviders } : {}),
     emailAndPassword: { enabled: true, disableSignUp: true, minPasswordLength: 12, maxPasswordLength: 128, revokeSessionsOnPasswordReset: true,
       ...(sendResetPassword ? { sendResetPassword, resetPasswordTokenExpiresIn: 1800 } : {}) },
