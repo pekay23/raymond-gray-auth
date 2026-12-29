@@ -15,7 +15,8 @@ is part of this release.
   production Worker version. Confirm the protected staging deployment used
   that same commit and passed browser and runtime smoke tests.
 - On an isolated staging database, apply migrations in order. Verify versions
-  through 6, the audit purpose column, suspension guards and runtime grants. Verify the
+  through 7, the audit purpose column, suspension guards, durable rate-limit
+  storage and runtime grants. Verify the
   readiness endpoint returns 200 for production-mode synthetic configuration
   and 503 for missing schema in the local test.
 - Exercise verified password, OAuth-only, unverified and unknown accounts
@@ -34,6 +35,26 @@ is part of this release.
   timeout, monitoring, rollback owner and the previous version's compatibility
   with the additive schema. Review dependency and secret scan results.
 
+## Current release evidence
+
+On 2026-12-29, main commit `066ade9e1a0f8c7435eb811f1b98d181b044bf3d`
+passed [CI](https://github.com/pekay23/raymond-gray-auth/actions/runs/52471591517),
+[protected staging](https://github.com/pekay23/raymond-gray-auth/actions/runs/52471595074)
+and the [production release](https://github.com/pekay23/raymond-gray-auth/actions/runs/52471591555).
+The production workflow deployed the Worker, verified protected health and
+verified the watchdog schedule. The release gate is now disabled and the
+schema attestation is 7. The
+[protected monitor](https://github.com/pekay23/raymond-gray-auth/actions/runs/52604750278)
+passed. These signals cover release and health checks, not real email
+delivery or every interactive product authorization case.
+
+The owner-approved VMMS browser check completed sign-in and central logout
+back to the VMMS signed-out page. Product-side cross-realm denial and
+resource authorization remain separate acceptance checks. Synthetic
+browser tests cover WebAuthn, suspension and OIDC denial. Verify current
+provider backup retention and restore evidence with the database owner
+before claiming disaster recovery is proven.
+
 ## Production sequence
 
 1. Obtain approval for the exact migration and release. Record backup evidence
@@ -42,7 +63,7 @@ is part of this release.
    identity database. Verify migration versions and grants using restricted
    metadata queries. Preserve all existing data and pending operations.
 3. After verification, the authorized operator sets the protected
-   AUTH_PRODUCTION_SCHEMA_VERSION variable to 6. Enable the existing
+   AUTH_PRODUCTION_SCHEMA_VERSION variable to 7. Enable the existing
    production deployment gate only for the approved release.
 4. Promote the reviewed commit through the protected main workflow.
    Confirm CI, staging verification and browser gates succeed and the
