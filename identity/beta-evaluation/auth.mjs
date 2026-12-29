@@ -6,14 +6,15 @@ import pg from 'pg';
 import { readEvaluationConfig } from './evaluation-config.mjs';
 import { hasFreshMfa } from './mfa-assurance.mjs';
 import { createDurableRateLimitStorage } from './durable-rate-limit.mjs';
+import { createPasswordResetMailer } from './password-reset-mail.mjs';
 import { createInvitationSignupHooks, createSessionRevocationPlugin } from './control-plane.mjs';
 
 // Evaluation only: the configuration guard rejects non-loopback services.
-export function createEvaluationAuth(env = process.env, { clientPrivileges, includeOAuth = true, requireMfa = false, sendResetPassword, sessionRevocationOwnerEmail } = {}) {
+export function createEvaluationAuth(env = process.env, { clientPrivileges, includeOAuth = true, requireMfa = false, sendResetPassword, sessionRevocationOwnerEmail, backgroundTask } = {}) {
   const config = readEvaluationConfig(env);
   const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 1, connectionTimeoutMillis: 10000 });
   const additionalPlugins = sessionRevocationOwnerEmail ? [createSessionRevocationPlugin({ ownerEmail: sessionRevocationOwnerEmail, pool })] : [];
-  return { ...createWithPool(config, pool, { clientPrivileges, includeOAuth, requireMfa, sendResetPassword, additionalPlugins, secret: 'synthetic-local-evaluation-only-not-a-production-secret' }), origin: config.origin, availablePasskeys: true };
+  return { ...createWithPool(config, pool, { clientPrivileges, includeOAuth, requireMfa, sendResetPassword, backgroundTask, additionalPlugins, secret: 'synthetic-local-evaluation-only-not-a-production-secret' }), origin: config.origin, availablePasskeys: true };
 }
 
 // A separate, empty Neon branch exists solely for synthetic evaluation.
@@ -33,7 +34,7 @@ export function createProtectedPreviewAuth(env = process.env, { clientPrivileges
 }
 
 const fixtureSchema = 'cloudflare_migration_fixture';
-function createPreviewAuthForOrigin(env, origin, { clientPrivileges, cloudflareFixture = false } = {}) {
+function createPreviewAuthForOrigin(env, origin, { clientPrivileges, cloudflareFixture = false, backgroundTask } = {}) {
   if (!env.AUTH_PREVIEW_SECRET || env.AUTH_PREVIEW_SECRET.length < 48 || !env.AUTH_PREVIEW_DIGEST_KEY || env.AUTH_PREVIEW_DIGEST_KEY.length < 48) throw new Error('Synthetic preview secrets are required.');
   const database = new URL(env.AUTH_PREVIEW_DATABASE_URL || '');
   const expectedHost = cloudflareFixture ? 'ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech' : 'ep-raspy-grass-bdzmtr7w-pooler.c-8.us-east-2.aws.neon.tech';
@@ -51,7 +52,7 @@ function createPreviewAuthForOrigin(env, origin, { clientPrivileges, cloudflareF
     const {rows:[scope]} = await pool.query('select current_user as role, current_database() as db, current_schema() as schema, array_to_json(current_schemas(false)) as schemas, to_regclass(\'"user"\') = to_regclass(\'cloudflare_migration_fixture."user"\') as user_isolated, to_regclass(\'"jwks"\') = to_regclass(\'cloudflare_migration_fixture."jwks"\') as jwks_isolated');
     if (!scope || scope.role !== 'identity_eval_runtime' || scope.db !== 'identity_preview_runtime' || scope.schema !== fixtureSchema || scope.schemas?.length !== 1 || scope.schemas[0] !== fixtureSchema || scope.user_isolated !== true || scope.jwks_isolated !== true) throw new Error('Cloudflare fixture schema scope invalid.');
   } : undefined;
-  return { ...createWithPool({ origin }, pool, { clientPrivileges: previewAdminClientPrivileges, includeOAuth: true, requireMfa: true, secret: env.AUTH_PREVIEW_SECRET, socialProviders, durableRateLimitKey: cloudflareFixture ? env.AUTH_PREVIEW_DIGEST_KEY : undefined }), origin, digestKey: env.AUTH_PREVIEW_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys: true, verifyDatabaseScope };
+  return { ...createWithPool({ origin }, pool, { clientPrivileges: previewAdminClientPrivileges, includeOAuth: true, requireMfa: true, secret: env.AUTH_PREVIEW_SECRET, backgroundTask, socialProviders, durableRateLimitKey: cloudflareFixture ? env.AUTH_PREVIEW_DIGEST_KEY : undefined }), origin, digestKey: env.AUTH_PREVIEW_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys: true, verifyDatabaseScope };
 }
 
 export function createPreviewAdminClientPrivileges(pool) {
@@ -75,7 +76,7 @@ export function createProductionAuth(env = process.env, { clientPrivileges, enab
   return createProductionAuthForOrigin(env, origin, { clientPrivileges, enablePasskeys });
 }
 
-function createProductionAuthForOrigin(env, origin, { clientPrivileges, enablePasskeys = true } = {}) {
+function createProductionAuthForOrigin(env, origin, { clientPrivileges, enablePasskeys = true, backgroundTask } = {}) {
   if (!env.AUTH_SECRET || env.AUTH_SECRET.length < 48 || !env.AUTH_DIGEST_KEY || env.AUTH_DIGEST_KEY.length < 48) throw new Error('Production identity secrets are required.');
   const database = new URL(env.AUTH_DATABASE_URL || '');
   if (database.protocol !== 'postgresql:' || database.hostname !== 'ep-dry-feather-bdqi9rwi-pooler.c-8.us-east-2.aws.neon.tech' || database.pathname !== '/raymond_gray_auth_managed' || database.searchParams.get('sslmode') !== 'require') throw new Error('Only the dedicated managed identity database is permitted.');
@@ -92,20 +93,8 @@ function createProductionAuthForOrigin(env, origin, { clientPrivileges, enablePa
   const invitationHooks = ownerBootstrap ? createInvitationSignupHooks({ pool, ownerBootstrapEmail }) : {};
   const availablePasskeys = enablePasskeys && origin === 'https://auth.raymond-gray.org';
   const allowClientCreation = clientPrivileges ?? (async ({ action, user }) => ['create', 'update', 'rotate'].includes(action) && Boolean(clientAdminEmail) && user?.emailVerified === true && user.email?.toLowerCase() === clientAdminEmail);
-  const sendResetPassword = env.RESEND_API_KEY && env.EMAIL_FROM ? async ({ user, url }) => {
-    if (!user.emailVerified) return;
-    try {
-      const credential = await pool.query('select 1 from "account" where "userId"=$1 and "providerId"=$2', [user.id, 'credential']);
-      if (!credential.rowCount) return;
-      const response = await fetch('https://api.resend.com/emails', {
-        method: 'POST', headers: { authorization: `Bearer ${env.RESEND_API_KEY}`, 'content-type': 'application/json' },
-        body: JSON.stringify({ from: env.EMAIL_FROM, to: [user.email], subject: 'Reset your Raymond Gray password',
-          text: `A password reset was requested for your Raymond Gray account. Open this link within 30 minutes to choose a new password.\n\n${url}\n\nIf you did not request this, ignore this email.` }),
-      });
-      if (!response.ok) console.error('Password reset email delivery failed.');
-    } catch { console.error('Password reset email delivery failed.'); }
-  } : undefined;
-  return { ...createWithPool({ origin }, pool, { clientPrivileges: allowClientCreation, includeOAuth: true, includePasskey: availablePasskeys, requireMfa: true, secret: env.AUTH_SECRET, sendResetPassword, socialProviders, durableRateLimitKey: env.RG_AUTH_MODE === 'production' ? env.AUTH_DIGEST_KEY : undefined, ownerBootstrapHooks: invitationHooks, additionalPlugins: [createSessionRevocationPlugin({ ownerEmail: clientAdminEmail, pool })] }), origin, passwordResetAvailable: Boolean(sendResetPassword), digestKey: env.AUTH_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys };
+  const sendResetPassword = createPasswordResetMailer({ pool, apiKey: env.RESEND_API_KEY, from: env.EMAIL_FROM });
+  return { ...createWithPool({ origin }, pool, { clientPrivileges: allowClientCreation, includeOAuth: true, includePasskey: availablePasskeys, requireMfa: true, secret: env.AUTH_SECRET, sendResetPassword, backgroundTask, socialProviders, durableRateLimitKey: env.RG_AUTH_MODE === 'production' ? env.AUTH_DIGEST_KEY : undefined, ownerBootstrapHooks: invitationHooks, additionalPlugins: [createSessionRevocationPlugin({ ownerEmail: clientAdminEmail, pool })] }), origin, passwordResetAvailable: Boolean(sendResetPassword), digestKey: env.AUTH_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys };
 }
 
 // Cloudflare identity modes are bound at deployment, not inferred from Vercel or headers.
@@ -138,15 +127,18 @@ function normalizeEmail(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
-function createWithPool(config, pool, { clientPrivileges, includeOAuth, includePasskey = true, requireMfa, secret, sendResetPassword, socialProviders = {}, ownerBootstrapHooks = {}, additionalPlugins = [], durableRateLimitKey }) {
+function createWithPool(config, pool, { clientPrivileges, includeOAuth, includePasskey = true, requireMfa, secret, sendResetPassword, backgroundTask, socialProviders = {}, ownerBootstrapHooks = {}, additionalPlugins = [], durableRateLimitKey }) {
   const mfaClass = 'urn:raymond-gray:auth:mfa';
   const auth = betterAuth({
     baseURL: config.origin,
     onAPIError: { errorURL: `${config.origin}/auth-error` },
     secret,
     database: pool,
+    ...(durableRateLimitKey || backgroundTask ? { advanced: {
+      ...(durableRateLimitKey ? { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } } : {}),
+      ...(backgroundTask ? { backgroundTasks: { handler: backgroundTask } } : {}),
+    } } : {}),
     ...(durableRateLimitKey ? {
-      advanced: { ipAddress: { ipAddressHeaders: ['cf-connecting-ip'] } },
       rateLimit: {
         enabled: true,
         customStorage: createDurableRateLimitStorage(pool, durableRateLimitKey),

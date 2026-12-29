@@ -42,6 +42,30 @@ test('pool closes even if handler throws and errors do not leak private reason',
   const r=await worker.fetch(req('/api/auth/synthetic'),previewEnv);assert.equal(r.status,503);assert.equal(await r.text(),'Service unavailable');assert.equal(closed,1);
 });
 
+test('background delivery retains the request pool until the Worker lifetime task settles', async () => {
+  let finish, closed = 0, lifetime;
+  const delivery = new Promise(resolve => { finish = resolve; });
+  const worker = createCloudflareWorker({
+    createService: (_env, _origin, { backgroundTask }) => ({
+      origin: preview, close: async () => { closed++; },
+      auth: { deliver: () => backgroundTask(delivery) },
+    }),
+    createHandler: ({ auth }) => async () => {
+      auth.deliver();
+      return new Response('accepted');
+    },
+  });
+  const response = await worker.fetch(req('/api/auth/request-password-reset', { method: 'POST' }), previewEnv, {
+    waitUntil: promise => { lifetime = promise; },
+  });
+  assert.equal(await response.text(), 'accepted');
+  assert.ok(lifetime);
+  assert.equal(closed, 0);
+  finish();
+  await lifetime;
+  assert.equal(closed, 1);
+});
+
 test('canonical root redirects only GET/HEAD to existing sign-in, discards arbitrary redirect queries, keeps preview private',async()=>{
   const worker=createCloudflareWorker({createService:()=>{throw Error('root must never initialize a database');}});
   for(const method of ['GET','HEAD']){

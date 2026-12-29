@@ -54,6 +54,23 @@ resource authorization remain separate acceptance checks. Synthetic
 browser tests cover WebAuthn, suspension and OIDC denial. Verify current
 provider backup retention and restore evidence with the database owner
 before claiming disaster recovery is proven.
+The [backup and recovery runbook](auth-backup-recovery.md) defines the
+restricted restore rehearsal and production recovery boundaries.
+
+## Reset delivery release scope
+
+The Cloudflare reset request uses the Worker lifetime extension for the
+Better Auth mail task. This reduces the response-time difference between
+eligible and unknown accounts. The request-local pool stays open until the
+task settles. Delivery has a ten-second provider timeout and errors never
+include the reset link or recipient. The public response remains generic.
+
+Verify the exact commit in CI and protected staging, including the held
+synthetic mail task and pool cleanup tests. Promote only through the
+existing protected production workflow with schema attestation 7. No
+database migration, provider credential, DNS or sender change is required.
+Record the previous Worker version and use the workflow rollback on failed
+health checks. Actual delivery remains a separately authorized check.
 
 ## Production sequence
 
