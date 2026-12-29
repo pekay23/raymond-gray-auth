@@ -5,6 +5,17 @@ This candidate upgrades the Auth Worker and browser passkey client from
 The generated schema adds two nullable fields. Migration 005 adds them to
 existing databases without changing existing registrations or credentials.
 
+## Stable release compatibility check
+
+On 2026-12-29, an isolated synthetic trial of Better Auth, its OAuth provider,
+and its passkey plugin at 1.7.32 passed lint, typecheck and dependency audit.
+The signed MFA assurance test failed. Discovery did not advertise the required
+assurance class, and the issued ID token reported `acr: "0"` after TOTP.
+The release therefore remains pinned to 1.8.0-beta.13. Do not promote the
+stable version until the provider supports the required assurance contract and
+the existing signed-token and client exchange tests pass. No production
+configuration or database changes were made during this trial.
+
 ## Review and staging
 
 1. Review the exact commit, generated schema difference and migration 005.
