@@ -2,6 +2,7 @@ import { validateClientRegistration } from './client-registration-policy.mjs';
 import { verifySessionTotpStepUp } from './step-up.mjs';
 import { hasFreshMfa } from './mfa-assurance.mjs';
 import { createControlPlane, realmAccessAllowed } from './control-plane.mjs';
+import { createDurableRateLimitStorage } from './durable-rate-limit.mjs';
 
 // Same-origin validation at the managed mutation boundary complements the
 // random, host-only double-submit cookie across independent Worker instances.
@@ -55,8 +56,9 @@ function getActorId(request) {
   return 'anonymous';
 }
 
-export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail, availableProviders = [], availablePasskeys = false, passwordResetAvailable = false, includeEvaluationRoutes = false, resendApiKey, emailFrom }) {
+export function createManagedHandler({ auth, pool, origin, digestKey, durableRateLimit = false, ownerEmail, availableProviders = [], availablePasskeys = false, passwordResetAvailable = false, includeEvaluationRoutes = false, resendApiKey, emailFrom }) {
   const normalizedOrigin = new URL(origin).origin;
+  const durableLimits = durableRateLimit ? createDurableRateLimitStorage(pool, digestKey) : null;
   const controlPlane = createControlPlane({ auth, pool, origin: normalizedOrigin, ownerEmail, resendApiKey, emailFrom, revokeUserSessions: async (userId, request) => {
     const headers = new Headers(request.headers);
     headers.set('origin', normalizedOrigin);
@@ -73,14 +75,23 @@ export function createManagedHandler({ auth, pool, origin, digestKey, ownerEmail
     const responseHeaders = new Headers({ 'cache-control': 'no-store' });
     const csrfToken = ensureCsrfToken(request, responseHeaders);
     
-    // Rate limiting for admin endpoints
-    const actorId = getActorId(request);
-    const rateLimit = checkRateLimit(actorId);
-    responseHeaders.set('X-RateLimit-Limit', RATE_LIMIT_MAX.toString());
-    responseHeaders.set('X-RateLimit-Remaining', rateLimit.remaining.toString());
-    if (rateLimit.resetAt) {
-      responseHeaders.set('X-RateLimit-Reset', Math.ceil(rateLimit.resetAt / 1000).toString());
+    // Better Auth limits its own endpoints. Managed routes need a separate
+    // cross-instance limit keyed by the trusted Cloudflare ingress address.
+    let rateLimit = { allowed: true };
+    if (durableLimits && url.pathname.startsWith('/api/auth/managed/')) {
+      const ip = request.headers.get('cf-connecting-ip');
+      if (!ip || ip.length > 64) return new Response(null, { status: 503, headers: responseHeaders });
+      const result = await durableLimits.consume(`managed-request|${ip}`, { window: 60, max: RATE_LIMIT_MAX });
+      rateLimit = { allowed: result.allowed, resetAt: result.retryAfter ? Date.now() + result.retryAfter * 1000 : undefined };
+    } else if (!durableLimits) {
+      // Local evaluation has no trusted Cloudflare ingress address.
+      rateLimit = checkRateLimit(getActorId(request));
     }
+    if (rateLimit.remaining !== undefined) {
+      responseHeaders.set('X-RateLimit-Limit', RATE_LIMIT_MAX.toString());
+      responseHeaders.set('X-RateLimit-Remaining', rateLimit.remaining.toString());
+    }
+    if (rateLimit.resetAt) responseHeaders.set('X-RateLimit-Reset', Math.ceil(rateLimit.resetAt / 1000).toString());
     if (!rateLimit.allowed) {
       return new Response(JSON.stringify({ error: 'Rate limit exceeded. Please try again later.' }), { 
         status: 429, 

@@ -73,7 +73,7 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
       if (path === '/api/auth/managed/readiness' && request.method === 'GET') {
         return response(await schemaReady(service.pool) ? 200 : 503);
       }
-      const handler=createHandler({auth:service.auth,pool:service.pool,origin:service.origin,digestKey:service.digestKey,ownerEmail:env.AUTH_OAUTH_CLIENT_ADMIN_EMAIL,availableProviders:service.availableProviders,availablePasskeys:service.availablePasskeys,passwordResetAvailable:service.passwordResetAvailable,includeEvaluationRoutes:preview,resendApiKey:production?env.RESEND_API_KEY:'',emailFrom:production?env.EMAIL_FROM:''});
+      const handler=createHandler({auth:service.auth,pool:service.pool,origin:service.origin,digestKey:service.digestKey,durableRateLimit:true,ownerEmail:env.AUTH_OAUTH_CLIENT_ADMIN_EMAIL,availableProviders:service.availableProviders,availablePasskeys:service.availablePasskeys,passwordResetAvailable:service.passwordResetAvailable,includeEvaluationRoutes:preview,resendApiKey:production?env.RESEND_API_KEY:'',emailFrom:production?env.EMAIL_FROM:''});
       const result=boundedHeaders(await handler(safeRequest),preview);
       return production ? allowVmmsLogoutConfirmationRedirect(safeRequest,result) : result;
     } catch {return response(503,'Service unavailable');}
