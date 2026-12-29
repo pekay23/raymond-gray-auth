@@ -44,7 +44,7 @@ async function boundedRequest(request) {
 
 // Injection points are solely for local synthetic adapter tests; deployment uses real factories.
 export function createCloudflareWorker({ createService = createCloudflareAuth, createHandler = createManagedHandler } = {}) {
-  return { async fetch(request,env) {
+  return { async fetch(request,env,ctx) {
     const origin = new URL(request.url).origin;
     const path = new URL(request.url).pathname;
     const preview=env.RG_AUTH_MODE==='preview';
@@ -65,10 +65,16 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
     // TOTP QR is rendered in the browser; never accept a TOTP secret in an HTTP query.
     if(path==='/api/auth/managed/qr-code') return response(404);
     let service;
+    const background = [];
+    // Better Auth can send reset mail outside the response path. Keep the
+    // request-local pool alive until those tasks finish, using the Worker
+    // lifetime extension rather than an untracked promise.
+    const backgroundTask = path === '/api/auth/request-password-reset' && typeof ctx?.waitUntil === 'function'
+      ? task => { background.push(task); } : undefined;
     try {
       const safeRequest=await boundedRequest(request);if(!safeRequest)return response(413);
       // Request-local PostgreSQL pool and Better Auth instance: no cross-request I/O handles.
-      service=createService(env,origin);
+      service=createService(env,origin,{backgroundTask});
       if(service.verifyDatabaseScope) await service.verifyDatabaseScope();
       if (path === '/api/auth/managed/readiness' && request.method === 'GET') {
         return response(await schemaReady(service.pool) ? 200 : 503);
@@ -77,7 +83,13 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
       const result=boundedHeaders(await handler(safeRequest),preview);
       return production ? allowVmmsLogoutConfirmationRedirect(safeRequest,result) : result;
     } catch {return response(503,'Service unavailable');}
-    finally {if(service) await service.close().catch(()=>{});}
+    finally {
+      if (service) {
+        if (background.length && ctx?.waitUntil) {
+          ctx.waitUntil(Promise.allSettled(background).then(() => service.close()).catch(() => {}));
+        } else await service.close().catch(()=>{});
+      }
+    }
   }};
 }
 export default createCloudflareWorker();

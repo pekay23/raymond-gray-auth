@@ -9,12 +9,15 @@ import { createManagedHandler } from './handler.mjs';
 test('password reset uses a single-use link and revokes existing sessions', { timeout: 120000 }, async () => {
   const db = await PGlite.create();
   const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55440 });
-  let service, started = false, resetUrl;
+  let service, started = false, resetUrl, finishDelivery;
+  const tasks = [];
+  const delivery = new Promise(resolve => { finishDelivery = resolve; });
   const origin = 'http://127.0.0.1:4300';
   try {
     await socket.start(); started = true;
     service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55440/identity_evaluation' }, {
-      includeOAuth: false, sendResetPassword: async ({ url }) => { resetUrl = url; },
+      includeOAuth: false, backgroundTask: task => tasks.push(task),
+      sendResetPassword: async ({ url }) => { resetUrl = url; await delivery; },
     });
     const context = await service.auth.$context;
     await context.runMigrations();
@@ -38,6 +41,10 @@ test('password reset uses a single-use link and revokes existing sessions', { ti
     assert.equal(resetUrl, undefined);
     assert.equal((await request('reset@example.test')).status, 200);
     assert.ok(resetUrl);
+    assert.equal(tasks.length, 1);
+    // The response has arrived while the synthetic mail sink is still held.
+    finishDelivery();
+    await Promise.all(tasks);
     const callback = await handler(new Request(resetUrl));
     assert.equal(callback.status, 302);
     const target = new URL(callback.headers.get('location'));
@@ -57,6 +64,8 @@ test('password reset uses a single-use link and revokes existing sessions', { ti
     assert.equal((await post('two-factor/verify-totp', { code: freshCode }, challengeCookie)).status, 200);
     assert.equal((await post('request-password-reset', { email: 'reset@example.test', redirectTo: 'https://attacker.example/reset' })).status, 400);
   } finally {
+    finishDelivery();
+    await Promise.allSettled(tasks);
     if (service) await service.close();
     if (started) await socket.stop();
     await db.close();
