@@ -100,6 +100,13 @@ before claiming disaster recovery is proven.
 The [backup and recovery runbook](auth-backup-recovery.md) defines the
 restricted restore rehearsal and production recovery boundaries.
 
+## Approved delivery verification
+
+The RG mail provider reported the previously approved production password-reset
+message as delivered on 2026-12-28. This is provider delivery evidence for one
+message. It does not establish inbox placement, link redemption or delivery
+for every recipient. No recipient, message body or reset token is recorded here.
+
 ## Reset delivery release scope
 
 The Cloudflare reset request uses the Worker lifetime extension for the
