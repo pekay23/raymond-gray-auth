@@ -179,7 +179,7 @@ if (path === '/sign-in') {
       const authClient = await loadPasskeyClient();
       const result = await authClient.signIn.passkey({ autoFill: false });
       if (result.error) throw new Error('Passkey sign-in could not be completed. Try another sign-in method.');
-      go('/mfa');
+      await continueAuthorization();
     } catch (error) { showError(error.message || 'Passkey sign-in could not be completed.'); $('passkey-sign-in').disabled = false; }
   });
   if (new URLSearchParams(location.search).has('google_error')) showError('Google sign-in failed. Use an already linked account or contact your administrator.');
@@ -241,6 +241,11 @@ if (path === '/sign-in') {
   $('intro').textContent = 'Enter the current six-digit code from your authenticator app.';
   $('mfa-restart').hidden = false;
   session().then(async current => {
+    // Social sign-in returns here with an authenticated session.
+    if (current && !returnToAccount && !returnToAdmin) {
+      await continueAuthorization();
+      return;
+    }
     if (current && !current.user.twoFactorEnabled) {
       document.title = 'Set up your authenticator | Raymond Gray';
       $('heading').textContent = 'Set up your authenticator';

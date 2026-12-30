@@ -4,6 +4,8 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
+import { base32 } from '@better-auth/utils/base32';
+import { createOTP } from '@better-auth/utils/otp';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { createEvaluationAuth } from './auth.mjs';
@@ -72,6 +74,19 @@ test('virtual authenticator registers, signs in, and removes a synthetic passkey
     assert.equal(registered.ok, true, registered.error);
     const credentials = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
     assert.equal(credentials.credentials.length, 1);
+    const enrollment = await page.evaluate(async () => {
+      const response = await fetch('/api/auth/two-factor/enable', { method: 'POST',
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'synthetic-passkey-password' }) });
+      return { status: response.status, body: await response.json() };
+    });
+    assert.equal(enrollment.status, 200);
+    const secret = new TextDecoder().decode(base32.decode(new URL(enrollment.body.totpURI).searchParams.get('secret')));
+    const verification = await page.evaluate(async code => {
+      const response = await fetch('/api/auth/two-factor/verify-totp', { method: 'POST',
+        headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) });
+      return response.status;
+    }, await createOTP(secret).totp());
+    assert.equal(verification, 200);
     await page.evaluate(() => fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }));
     const signedIn = await page.evaluate(async () => {
       const client = (await import('/assets/passkey-client.mjs')).default;

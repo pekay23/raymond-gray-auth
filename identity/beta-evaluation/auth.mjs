@@ -168,7 +168,6 @@ function createWithPool(config, pool, { clientPrivileges, includeOAuth, includeP
       ...(includePasskey ? [passkey({ rpID: new URL(config.origin).hostname, origin: config.origin, authenticatorSelection: { userVerification: 'required' } })] : []),
       ...additionalPlugins,
       ...(includeOAuth ? [oauthProvider({ loginPage: '/sign-in', consentPage: '/consent', allowDynamicClientRegistration: false, allowPublicClientPrelogin: true, scopes: ['openid', 'profile', 'email'], ...(clientPrivileges ? { clientPrivileges } : {}), ...(requireMfa ? {
-        postLogin: { page: '/mfa', consentReferenceId: () => undefined, shouldRedirect: ({ session, user }) => !hasFreshMfa(session, user) },
         authenticationContext: { acrValuesSupported: ['0', mfaClass], resolve: ({ session, user }) => hasFreshMfa(session, user) ? { acr: mfaClass, amr: ['mfa'] } : { acr: '0' } },
       } : {}) })] : []),
     ],

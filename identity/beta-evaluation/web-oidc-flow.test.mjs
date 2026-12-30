@@ -15,7 +15,7 @@ import { createEvaluationHandler } from './handler.mjs';
 import { syntheticStepUpSchema } from './step-up.mjs';
 import { sharedAssets } from './asset-manifest.mjs';
 
-for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser completes ${mode} OIDC handoff, rejects replay and denies missing realm grant`, { timeout: 120000 }, async () => {
+for (const mode of ['manual', 'automatic', 'declined', 'unenrolled']) test(`isolated browser completes ${mode} OIDC handoff, rejects replay and denies missing realm grant`, { timeout: 120000 }, async () => {
   const db = await PGlite.create();
   const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55461 });
   let service, handler, browser, origin, socketStarted = false;
@@ -75,6 +75,20 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
     await service.pool.query('insert into "managedRealmClient" ("realmId","clientId","createdBy") values ($1,$2,$3)', ['synthetic-realm', 'synthetic-browser-client', user.id]);
     await service.pool.query('insert into "managedRealmMembership" ("realmId","userId","createdBy") values ($1,$2,$3)', ['synthetic-realm', user.id, user.id]);
     handler = createEvaluationHandler({ auth: service.auth, pool: service.pool, origin, ownerEmail: 'oidc@example.test', digestKey: 'synthetic-browser-test-digest', availablePasskeys: true });
+    const postAuth = (path, body, cookie = '') => service.auth.handler(new Request(`${origin}/api/auth/${path}`, {
+      method: 'POST', headers: { origin, cookie, 'content-type': 'application/json' }, body: JSON.stringify(body),
+    }));
+    const cookies = response => response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+    let secret;
+    if (mode !== 'unenrolled') {
+      const initial = await postAuth('sign-in/email', { email: 'oidc@example.test', password: 'synthetic-oidc-password' });
+      assert.equal(initial.status, 200);
+      const enrollment = await postAuth('two-factor/enable', { password: 'synthetic-oidc-password' }, cookies(initial));
+      assert.equal(enrollment.status, 200);
+      const { totpURI } = await enrollment.json();
+      secret = new TextDecoder().decode(base32.decode(new URL(totpURI).searchParams.get('secret')));
+      assert.equal((await postAuth('two-factor/verify-totp', { code: await createOTP(secret).totp() }, cookies(initial))).status, 200);
+    }
     const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
     browser = await chromium.launch({ executablePath: existsSync(macChrome) ? macChrome : undefined });
     const page = await browser.newPage();
@@ -103,16 +117,11 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
     await page.locator('#email').fill('oidc@example.test');
     await page.locator('#password').fill('synthetic-oidc-password');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-    await page.getByRole('button', { name: 'Start setup' }).waitFor({ timeout: 20000 });
-    await page.locator('#enroll-password').fill('synthetic-oidc-password');
-    await page.getByRole('button', { name: 'Start setup' }).click();
-    await page.locator('#setup-key').waitFor({ state: 'visible' });
-    const secret = new TextDecoder().decode(base32.decode(await page.locator('#setup-key').textContent()));
-    await page.locator('#setup-code').fill(await createOTP(secret).totp());
-    await page.getByRole('button', { name: 'Finish setup' }).click();
-    await page.locator('#backup-codes').waitFor({ state: 'visible' });
-    await page.locator('#backup-codes-saved').check();
-    await page.getByRole('button', { name: 'Continue', exact: true }).click();
+    if (mode !== 'unenrolled') {
+      await page.locator('#code').waitFor({ state: 'visible', timeout: 20000 });
+      await page.locator('#code').fill(await createOTP(secret).totp());
+      await page.getByRole('button', { name: 'Verify and continue' }).click();
+    }
     await page.waitForFunction(() => document.querySelector('#consent-description')?.textContent !== 'Checking application details…');
     assert.match(await page.locator('#consent-description').innerText(), /Synthetic workshop application/);
     await page.getByRole('button', { name: mode === 'declined' ? 'Decline' : 'Allow', exact: true }).click();
@@ -150,7 +159,7 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
     const keys = await (await fetch(metadata.jwks_uri)).json();
     const { payload } = await jwtVerify(id_token, createLocalJWKSet(keys), { issuer: metadata.issuer, audience: 'synthetic-browser-client' });
     assert.equal(payload.nonce, 'browser-nonce');
-    assert.equal(payload.acr, 'urn:raymond-gray:auth:mfa');
+    assert.equal(payload.acr, mode === 'unenrolled' ? '0' : 'urn:raymond-gray:auth:mfa');
     assert.notEqual((await exchange()).status, 200);
     await service.pool.query('delete from "managedRealmMembership" where "realmId"=$1 and "userId"=$2', ['synthetic-realm', user.id]);
     const denied = await page.goto(authorize);
