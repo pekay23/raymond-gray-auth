@@ -41,9 +41,10 @@
       <p>Return destination <span id="request-host"></span></p>
       <p id="request-account" hidden>Signed in as <strong id="request-email"></strong></p>
     </section>
-    <section id="handoff" aria-live="polite" hidden>
-      <p id="handoff-status"></p>
+    <section id="handoff" hidden>
+      <p id="handoff-status" role="status"></p>
       <a id="handoff-link" class="primary" rel="noreferrer">Continue to application</a>
+      <button id="handoff-pause" class="secondary" type="button">Pause automatic redirect</button>
     </section>
     <p id="message" role="alert" hidden></p>
 

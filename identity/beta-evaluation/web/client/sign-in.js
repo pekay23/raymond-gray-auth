@@ -126,6 +126,13 @@ async function followProviderRedirect(value, accepted = true) {
   $('handoff').hidden = false;
   showRequestAccount();
   const timer = window.setTimeout(() => location.replace(destination.url.href), 5000);
+  $('handoff-pause').hidden = false;
+  $('handoff-pause').addEventListener('click', () => {
+    window.clearTimeout(timer);
+    $('handoff-status').textContent = 'Automatic redirect paused. Continue when you are ready.';
+    $('handoff-pause').hidden = true;
+    $('handoff-link').focus();
+  }, { once: true });
   $('handoff-link').addEventListener('click', () => window.clearTimeout(timer), { once: true });
   $('heading').focus();
 }
