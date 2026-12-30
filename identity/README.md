@@ -1,5 +1,9 @@
 # Identity replacement evaluation
 
+The dated Vercel and Keycloak sections below are historical. Deploy the active
+Cloudflare Worker only through the [protected rollout](../docs/cloudflare-production-rollout.md).
+The retired Vercel packaging and project link have been removed.
+
 This document records historical evaluation results. The active Cloudflare Worker
 uses the dependencies in `beta-evaluation/package.json` and the root `bun.lock`.
 The parent workspace contains only configuration tests and has no runtime
@@ -46,7 +50,7 @@ The newest deployment and hosted verification are recorded in [protected auth pr
 
 ## 18 November managed Production owner test
 
-The current owner-test implementation is self-managed Better Auth on Vercel backed by the dedicated Neon `raymond_gray_auth_managed` database. Production is on the existing `raymond-gray-auth` Vercel project, deployment `dpl_7G78nSYmxmNTg5LPey2QnvwrYkT1`, with closed public registration, required TOTP MFA, server-recorded MFA assurance, explicit linking only and no Google self-signup. Account linking/unlinking require a same-origin request and fresh MFA; focused checks passed 5/5. The stable Vercel alias serves sign-in, account management, OIDC discovery and JWKS. The source and staged asset drift was fixed; before a CLI deploy, run `bun run prepare:vercel` from `identity/beta-evaluation/`, then run `vercel deploy --prod --yes` from `identity/beta-evaluation/.preview-upload-account/`. The preparation command verifies that staging is linked to the existing auth project and copies only the allowlisted runtime and static files.
+The current owner-test implementation is self-managed Better Auth on Vercel backed by the dedicated Neon `raymond_gray_auth_managed` database. Production is on the existing `raymond-gray-auth` Vercel project, deployment `dpl_7G78nSYmxmNTg5LPey2QnvwrYkT1`, with closed public registration, required TOTP MFA, server-recorded MFA assurance, explicit linking only and no Google self-signup. Account linking/unlinking require a same-origin request and fresh MFA; focused checks passed 5/5. The stable Vercel alias serves sign-in, account management, OIDC discovery and JWKS. The historical Vercel packaging instructions have been retired. Use the protected Cloudflare rollout documented above.
 
 This remains an owner-test deployment, not the final canonical cutover. The owner selected the existing Preview Google OAuth client for Production, but Google callback allowlisting and the real external callback/account-link round trip remain unverified. Cloudflare still points `auth.raymond-gray.org` to Railway, and the Production issuer remains the stable Vercel alias. Passkey UI, email delivery/recovery, real-user provisioning, VMMS production client integration, and production logout/revocation are not verified. See [the managed Production evidence](../docs/verification/managed-auth-production-owner-test-2026-11-18.md).
 

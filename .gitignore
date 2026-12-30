@@ -49,7 +49,9 @@ __pycache__/
 /docs/verification/**/results.json
 /docs/verification/**/persistence-results.json
 
-# Vercel\n.vercel/\n
+# Retired hosting project metadata
+.vercel/
+
 identity/beta-evaluation/.cloudflare-stage-assets/
 identity/beta-evaluation/.local-data/
 .dev.vars
