@@ -37,6 +37,21 @@ is part of this release.
 
 ## Current release evidence
 
+On 2026-12-30, commit `7559fba759645f03cca622994e546d156e5515e0`
+passed [CI](https://github.com/pekay23/raymond-gray-auth/actions/runs/52650028943),
+[portal browser checks](https://github.com/pekay23/raymond-gray-auth/actions/runs/52650029106)
+and [protected staging](https://github.com/pekay23/raymond-gray-auth/actions/runs/52650038592).
+The [production release](https://github.com/pekay23/raymond-gray-auth/actions/runs/52650029012)
+deployed the Worker and passed release health and watchdog verification.
+The [protected monitor](https://github.com/pekay23/raymond-gray-auth/actions/runs/52651408839)
+passed afterward. The deployment gate was returned to its disabled state.
+
+Client registration now records intent before creation and completion without
+recording the secret. If the completion audit fails, the one-time secret remains
+available and the portal flags the operation for review. Synthetic browser
+coverage verifies the warning and masked secret on desktop and mobile.
+
+
 On 2026-12-29, main commit `066ade9e1a0f8c7435eb811f1b98d181b044bf3d`
 passed [CI](https://github.com/pekay23/raymond-gray-auth/actions/runs/52471591517),
 [protected staging](https://github.com/pekay23/raymond-gray-auth/actions/runs/52471595074)
