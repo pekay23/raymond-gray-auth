@@ -141,3 +141,27 @@ test('portal navigation fits tablet and desktop widths', async ({ page }) => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
+
+test('client registration exposes an audit warning while keeping the new secret masked', async ({ page }, testInfo) => {
+  await page.route('**/api/auth/managed/admin/realms*', route => route.fulfill({
+    json: { realms: [{ id: 'synthetic-realm', name: 'Synthetic realm', slug: 'synthetic', status: 'active', memberCount: 0, clientCount: 0 }] },
+  }));
+  await page.route('**/api/auth/admin/oauth2/create-client', route => route.fulfill({
+    status: 201,
+    headers: { 'x-auth-audit-pending': 'true', 'x-auth-operation': 'synthetic-operation' },
+    json: { client_id: 'synthetic-created', client_secret: 'synthetic-one-time-secret' },
+  }));
+  await page.goto(origin + '/admin#register');
+  const form = page.locator('#new-client-form');
+  await form.getByLabel('Application name').fill('Synthetic application');
+  await form.getByLabel('Realm', { exact: true }).selectOption('synthetic-realm');
+  await form.getByLabel('Exact redirect URIs').fill('https://app.example.test/callback');
+  page.once('dialog', dialog => dialog.accept());
+  await page.locator('#register-assign-btn').click();
+  await expect(page.getByRole('heading', { name: 'Client registered and assigned' })).toBeVisible();
+  await expect(page.locator('p[role=alert]')).toContainText('Audit review required');
+  await expect(page.getByText('Audit review required', { exact: true })).toBeVisible();
+  await expect(page.getByText('Client registered', { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel('Temporary client secret')).toHaveAttribute('type', 'password');
+  await page.screenshot({ path: testInfo.outputPath('audit-warning.png') });
+});

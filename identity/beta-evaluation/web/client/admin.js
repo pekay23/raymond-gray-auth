@@ -687,7 +687,12 @@ $('new-client-form').addEventListener('submit', async event => {
     output.innerHTML = `<h3>Client registered and assigned</h3><p>Client ID: <code>${esc(client.client_id)}</code></p><div class="secret-view"></div>${auditWarning}`;
     if (secret) showSecret(output.querySelector('.secret-view'), secret);
     event.target.reset();
-    toastSuccess('Client registered', 'OIDC client registered and assigned to realm.');
+    if (auditWarning) {
+      output.scrollIntoView({ block: 'nearest' });
+      toastError('Audit review required', 'Client registered. Review the operation shown in the registration result.');
+    } else {
+      toastSuccess('Client registered', 'OIDC client registered and assigned to realm.');
+    }
     await refresh();
   } catch (error) { toastError('Registration failed', error.message); }
   finally { setButtonLoading(btn, false); }
