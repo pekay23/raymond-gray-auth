@@ -8,27 +8,25 @@ Production readiness depends on the verification gate below. Historical checks d
 
 Operate a standards-based identity provider for Raymond Gray products at `https://auth.raymond-gray.org`. Local development uses synthetic identities. A provider account can authenticate to multiple products, but each product retains its own account mapping, session and authorization data.
 
-## Identity control plane direction
+## Identity control plane
 
-The owner confirmed on 19 November 2026 that app realms are explicit access namespaces under one shared issuer and central identity store. A user receives access only to realms where they have explicit membership. VMMS membership does not grant access to the Raymond Gray platform portal/services; those require a separate account invitation or realm membership. VMMS owns its local account mapping, role placements (including client, sales, technician/engineer, service advisor, Head of Aftersales, administrator and finance), site access and every business permission. Roles listed here are examples, not an exhaustive or centrally assigned catalogue. The identity provider neither creates VMMS staff records nor grants technical, safety, financial or governance authority.
-
-The control-plane dashboard, schema and membership checks are implemented in the Cloudflare Worker. Registration and membership are managed explicitly. Verify current registrations and product callback behavior through the authorized release process. The [identity control-plane plan](identity-control-plane-plan-2026-11-18.md) and [dated rollout review](verification/production-rollout-review-2026-11-19.md) record the original decisions.
+One shared issuer serves explicit application realms. Central realm membership grants access only to that realm. Each product maps the immutable issuer and subject to its own account and enforces its own business roles, site access, customer relationships and financial permissions. Auth does not create product staff records or grant business authority.
 
 ## Service boundary
 
-The service uses Better Auth on Cloudflare Workers with a dedicated Neon PostgreSQL identity database for authentication credentials, Google federation, WebAuthn passkeys, central sessions and OIDC protocol endpoints. The requested realm registry groups OIDC clients and explicit central-user memberships. One issuer is shared; membership is separate per realm. Product APIs validate OIDC at their own backend and resolve immutable `(issuer, subject)` into a product-local user. This service does not store or decide product staff roles, vehicle ownership, customer access, site membership, competency authority, work-order permissions or financial permissions.
+The active implementation uses Better Auth, its OIDC provider and WebAuthn plugins, Cloudflare Workers and the dedicated Auth database in Neon PostgreSQL. Historical Keycloak, Railway and Vercel material is retained for reference. See the [release checklist](production-release-readiness.md) for current verification evidence.
 
 ## Authentication methods
 
-- Email/password sign-in is enabled while public signup stays disabled. A verified account that already authenticated through Google can add a credential password in its account settings after a fresh MFA check. This keeps invitation-only identity creation and explicit linking; new invitees still need Google for initial verified enrollment until an email-verification sender and password enrollment flow are configured.
-- Google federation uses the configured Google OAuth client and exact callback. Availability is exposed by the provider capabilities endpoint.
-- Better Auth WebAuthn passkeys require user verification and the exact environment RP ID and origin. The Keycloak flow is historical.
-- Public registration and same-email implicit linking are disabled. The managed invitation flow grants only selected realm memberships after verified enrollment. Email is not a stable subject identifier. Password reset is available when the mail sender is configured, and revokes existing sessions on reset.
-- The product-facing VMMS provisioning flow is approved for isolated staging implementation only and is documented in [user provisioning plan](user-provisioning-plan.md). A local Node API, separate PostgreSQL ledger/outbox, Keycloak adapter and staging harness now exist in `provisioning/`. Component and isolated PostgreSQL tests pass. The updated FGAP v2 rehearsal has proven the expected unrelated-user and unrelated-admin denials, runtime database privilege boundaries, and synthetic invitation delivery, but a corrected group-only test assertion and a complete successful rerun are still required. The code rejects non-local issuer/database endpoints and all non-`.test` recipients. No production provisioning or invitation delivery is enabled. See the [staging verification record](verification/provisioning-staging-2026-11-15.md).
+- Password sign-in, authenticator MFA and recovery codes are handled by Better Auth.
+- Google federation is available when configured. Account linking and invitation policy are controlled centrally.
+- Passkeys use the maintained WebAuthn plugin with user verification required and the configured origin.
+- Password reset uses the configured mail provider when available. Public responses do not disclose account eligibility. Reset and recovery revoke central sessions according to the respective flows.
+- Lost-all-factor recovery requires independent identity proofing and approval by the identity owner and a different authorized reviewer. The identity remains suspended until separately reinstated. See the [recovery procedure](identity-disable-recovery-plan.md).
 
-## Login theme
+## Sign-in experience
 
-The current service uses project-owned sign-in and account pages. Verified OIDC requests display the requesting application and return host. After the provider approves or declines a request, the handoff offers a manual link and an automatic redirect to the validated callback. Password, Google federation, MFA and passkey ceremonies remain in Better Auth and its maintained plugins; do not implement custom credential or challenge protocols. Google appears only when configured. Keycloak theme work below is historical reference, not the active deployment.
+The sign-in page identifies the requesting application and validated return host. After an authorization decision, the handoff page offers an automatic redirect and a manual link to the validated destination. Authentication ceremonies remain in the maintained provider plugins.
 
 ## OIDC client model
 
@@ -72,9 +70,7 @@ See [OIDC client contract](oidc-client-contract.md) for the recorded client inve
 
 ## Verification gate
 
-Do not call the service fully production-ready until an approved account completes sign-in and sign-out, passkey and Google options are confirmed, realm assignment and denial paths pass, credential rotation and backup/restore are verified, admin access is isolated, monitoring and outage response are exercised, and invitation lifecycle/recovery is rehearsed. Public discovery and redirect allowlisting prove only the authorization-start boundary.
-
-The disposable local identity realm's restart persistence and project-scoped cleanup are separately tested by [`bun run test:persistence`](verification/local-persistence-2026-11-15.md). This is not production backup/restore evidence.
+The [production readiness checklist](production-release-readiness.md) records the release evidence and its limits. Verify exact-commit staging, browser and security checks, schema attestation, protected health and rollback before promotion. Live delivery and product-specific authorization require their own approved verification. A schema-only restore rehearsal does not establish recovery time or validate identity records.
 
 ## Evidence links
 
