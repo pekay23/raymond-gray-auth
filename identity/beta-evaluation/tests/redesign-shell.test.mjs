@@ -38,6 +38,9 @@ test('responsive identity shell and admin navigation', { timeout: 90000 }, async
     });
     await page.goto(`${origin  }/sign-in`);
     await page.getByRole('button', { name: 'Continue with Google' }).waitFor();
+    const signIn = await page.getByRole('button', { name: 'Sign in', exact: true }).boundingBox();
+    const google = await page.getByRole('button', { name: 'Continue with Google' }).boundingBox();
+    assert.ok(google.y - (signIn.y + signIn.height) >= 16, 'Sign-in methods need visible spacing');
     await page.getByRole('button', { name: 'Show', exact: true }).click();
     assert.equal(await page.locator('#password').getAttribute('type'), 'text');
     await page.goto(`${origin  }/account`);

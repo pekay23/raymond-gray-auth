@@ -69,6 +69,7 @@ body:not(.portal) button { width: 100% }
 body:not(.portal) #reveal { position: absolute; top: 1px; right: 2px; width: auto; background: white; color: var(--teal); min-height: 44px; padding: 8px 12px }
 .alternate-methods:not(:has(button:not([hidden]))) { display: none }
 .alternate-methods button + button, #use-backup-code,#back-to-authenticator { margin-top: 10px }
+#google-sign-in { margin-top: 16px; margin-bottom: 8px }
 .method-divider { display: flex; align-items: center; gap: 16px; margin: 16px 0; font-size: .875rem }
 .method-divider::before,.method-divider::after { content: ''; height: 1px; flex: 1; background: var(--line) }
 #help,.mfa-restart { margin: 22px 0 0; padding-top: 18px; border-top: 1px solid var(--line) }
