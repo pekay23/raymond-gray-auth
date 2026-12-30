@@ -76,6 +76,7 @@ test('personal portal and administration navigation remain reachable', async ({ 
 test('accounts and audit pages paginate and sort', async ({ page }) => {
   await page.goto(origin + '/admin#accounts');
   await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
+  await expect(page.locator('#users').getByText('Synthetic user')).toBeVisible();
   const sort = page.locator('#users').getByLabel('Sort by');
   if (await sort.isVisible()) await sort.selectOption('email');
   else {
@@ -122,6 +123,21 @@ test('narrow portal navigation supports keyboard dismissal without overflow', as
     await page.keyboard.press('Escape');
     await expect(menu).toHaveAttribute('aria-expanded', 'false');
     await expect(menu).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});
+
+test('portal navigation fits tablet and desktop widths', async ({ page }) => {
+  for (const width of [768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto(origin + '/admin');
+    await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+    if (width < 1024) {
+      const menu = page.getByRole('button', { name: 'Menu' });
+      await expect(menu).toBeVisible();
+      await menu.click();
+    }
+    await expect(page.locator('#rail').getByRole('link', { name: 'Applications', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
   }
 });
