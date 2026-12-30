@@ -24,6 +24,8 @@ bun run test:unit
 bun run test:ui
 ```
 
+Run the synthetic Auth admin locally with `bun run start:admin` and open `http://localhost:4300/admin`. The server binds to loopback and uses an ignored local synthetic database. The retired admin Compose stack is no longer supported.
+
 The historical Keycloak compose and provisioning rehearsal are loopback-only reference environments. See [local persistence verification](docs/verification/local-persistence-2026-11-15.md) for their scope. Never expose the development stack publicly or reuse its credentials in hosted environments.
 
 ## Releases
