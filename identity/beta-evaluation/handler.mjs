@@ -185,14 +185,33 @@ export function createManagedHandler({ auth, pool, origin, digestKey, durableRat
         const adminCheck = await pool.query('select 1 from "managedIdentityAdmin" where "userId"=$1', [user.id]);
         if (!adminCheck.rowCount) return new Response(null, { status: 403 });
       }
-      // Invoke the server-only OAuth Provider endpoint through Better Auth's
-      // server API. Vercel rewrites this catch-all to /api/index; forwarding the
-      // original deep path to auth.handler can produce a platform-level 404.
-      return auth.api.adminCreateOAuthClient({
-        headers: request.headers,
-        body: registration,
-        asResponse: true,
-      });
+      // Record intent before creating a client. The provider returns the secret
+      // only once, so preserve its response if the completion audit fails.
+      const operationId = crypto.randomUUID();
+      const audit = (action, targetType, targetId) => pool.query(
+        'insert into "managedIdentityAudit" (id,"actorId",action,"targetType","targetId",purpose,outcome) values ($1,$2,$3,$4,$5,$6,$7)',
+        [crypto.randomUUID(), user.id, action, targetType, targetId, 'administration', 'success'],
+      );
+      try { await audit('client.creation_requested', 'client-registration', operationId); }
+      catch { return Response.json({ error: 'Client registration could not be audited.' }, { status: 503, headers: responseHeaders }); }
+      let response;
+      try {
+        response = await auth.api.adminCreateOAuthClient({ headers: request.headers, body: registration, asResponse: true });
+      } catch {
+        return Response.json({ error: 'Registration outcome is uncertain. Review the operation before retrying.', operationId }, { status: 502, headers: responseHeaders });
+      }
+      if (!response.ok) return response;
+      const headers = new Headers(response.headers);
+      headers.set('cache-control', 'no-store');
+      headers.set('x-auth-operation', operationId);
+      try {
+        const client = await response.clone().json();
+        if (typeof client.client_id !== 'string' || !client.client_id) throw new Error('Missing client ID');
+        await audit('client.created', 'client', client.client_id);
+      } catch {
+        headers.set('x-auth-audit-pending', 'true');
+      }
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
     }
     if (accountSecurityPaths.has(url.pathname) || enabledFactorReconfiguration) {
       const expectedMethod = accountSecurityPaths.get(url.pathname) || 'POST';
