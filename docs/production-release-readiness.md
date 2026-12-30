@@ -37,6 +37,19 @@ is part of this release.
 
 ## Current release evidence
 
+On 2026-12-30, CI was hardened to block high and critical vulnerability,
+configuration and secret findings. Secret findings are excluded from uploaded
+SARIF artifacts. The [main CI](https://github.com/pekay23/raymond-gray-auth/actions/runs/52668318918)
+and [release gate](https://github.com/pekay23/raymond-gray-auth/actions/runs/52668318963)
+passed for the CI-only change. The deployment gate was disabled, so the
+production runtime remained on the release recorded below.
+
+A restricted provider-managed restore rehearsal verified Auth schema and runtime
+grants. Its temporary branch has an approved expiry and cleanup verification
+is scheduled. The restricted operations record holds the detailed evidence.
+This rehearsal did not inspect identity records or establish full recovery time.
+
+
 On 2026-12-30, commit `7559fba759645f03cca622994e546d156e5515e0`
 passed [CI](https://github.com/pekay23/raymond-gray-auth/actions/runs/52650028943),
 [portal browser checks](https://github.com/pekay23/raymond-gray-auth/actions/runs/52650029106)
