@@ -67,3 +67,4 @@ identity/beta-evaluation/.preview-upload-account/
 
 # Private local session archives
 /kilo-sessions/
+/export-kilo-sessions.ps1
