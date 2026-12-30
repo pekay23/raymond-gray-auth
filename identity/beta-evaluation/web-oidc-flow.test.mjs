@@ -59,7 +59,7 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
     service = createEvaluationAuth({
       IDENTITY_EVALUATION_ORIGIN: origin,
       IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55461/identity_evaluation',
-    }, { requireMfa: true });
+    }, { requireMfa: true, clientPrivileges: async () => true });
     const context = await service.auth.$context;
     await context.runMigrations();
     await service.pool.query(syntheticStepUpSchema);
@@ -146,6 +146,43 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
     await service.pool.query('delete from "managedRealmMembership" where "realmId"=$1 and "userId"=$2', ['synthetic-realm', user.id]);
     const denied = await page.goto(authorize);
     assert.equal(denied.status(), 403);
+    if (mode === 'manual') {
+      await service.pool.query('insert into "managedRealmMembership" ("realmId","userId","createdBy") values ($1,$2,$3)', ['synthetic-realm', user.id, user.id]);
+      const cookies = await page.context().cookies(origin);
+      const headers = new Headers({ cookie: cookies.map(({ name, value }) => `${name}=${value}`).join('; ') });
+      const client = await service.auth.api.adminCreateOAuthClient({ headers, body: {
+        client_name: 'Synthetic rotation client', redirect_uris: ['https://rotation.example.test/callback'],
+        token_endpoint_auth_method: 'client_secret_post', application_type: 'web',
+        grant_types: ['authorization_code'], require_pkce: true,
+      } });
+      assert.ok(client.client_secret);
+      const rotated = await service.auth.api.rotateClientSecret({ headers, body: { client_id: client.client_id } });
+      assert.ok(rotated.client_secret);
+      assert.notEqual(rotated.client_secret, client.client_secret);
+      await service.pool.query('insert into "managedRealmClient" ("realmId","clientId","createdBy") values ($1,$2,$3)', ['synthetic-realm', client.client_id, user.id]);
+      await page.route('https://rotation.example.test/callback?*', route => route.fulfill({ status: 200, body: 'Synthetic callback' }));
+      const rotationParams = new URLSearchParams(params);
+      rotationParams.set('redirect_uri', 'https://rotation.example.test/callback');
+      rotationParams.set('client_id', client.client_id);
+      await page.goto(`${origin}/api/auth/oauth2/authorize?${rotationParams}`);
+      await page.locator('#consent').waitFor({ state: 'visible' });
+      await page.waitForFunction(() => document.querySelector('#consent-description')?.textContent !== 'Checking application details…');
+      await page.getByRole('button', { name: 'Allow', exact: true }).click();
+      await page.locator('#handoff').waitFor({ state: 'visible' });
+      await page.locator('#handoff-link').click();
+      await page.waitForURL('https://rotation.example.test/callback?*');
+      const rotationCode = new URL(page.url()).searchParams.get('code');
+      assert.ok(rotationCode);
+      const authenticate = secret => fetch(`${origin}/api/auth/oauth2/token`, {
+        method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+        body: new URLSearchParams({ grant_type: 'authorization_code', client_id: client.client_id, client_secret: secret, redirect_uri: 'https://rotation.example.test/callback', code: rotationCode, code_verifier: verifier }),
+      });
+      const rejected = await authenticate(client.client_secret);
+      assert.notEqual(rejected.status, 200);
+      assert.equal((await rejected.json()).error, 'invalid_client');
+      assert.equal((await authenticate(rotated.client_secret)).status, 200);
+    }
+
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));
