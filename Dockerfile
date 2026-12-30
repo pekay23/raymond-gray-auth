@@ -22,5 +22,8 @@ COPY realm-import/ /opt/keycloak/data/import/
 HEALTHCHECK --interval=30s --timeout=10s --start-period=90s --retries=3 \
   CMD ["bash", "-c", "timeout 1 bash -c '</dev/tcp/127.0.0.1/9000'"]
 
+# Run as the Keycloak image user.
+USER 1000
+
 # Default command - use optimized build from builder stage
 CMD ["start", "--optimized", "--http-enabled=true", "--import-realm"]
