@@ -37,6 +37,21 @@ is part of this release.
 
 ## Current release evidence
 
+On 2026-12-30, commit `de8e86b87bc7230294188cfa911f721ac013c7e1`
+passed [CI](https://github.com/pekay23/raymond-gray-auth/actions/runs/52670046168),
+[browser checks](https://github.com/pekay23/raymond-gray-auth/actions/runs/52670046153)
+and [protected staging](https://github.com/pekay23/raymond-gray-auth/actions/runs/52670060549).
+The [production release](https://github.com/pekay23/raymond-gray-auth/actions/runs/52670046167/attempts/2)
+deployed the UI change and verified protected health and the watchdog.
+The [independent monitor](https://github.com/pekay23/raymond-gray-auth/actions/runs/52670611659)
+passed afterward. The deployment gate was disabled again.
+
+The application handoff offers a keyboard-accessible pause for automatic
+redirection. Synthetic OIDC browser coverage checks focus, paused navigation,
+manual continuation and automatic continuation. No schema, credentials or DNS
+were changed.
+
+
 On 2026-12-30, CI was hardened to block high and critical vulnerability,
 configuration and secret findings. Secret findings are excluded from uploaded
 SARIF artifacts. The [main CI](https://github.com/pekay23/raymond-gray-auth/actions/runs/52668318918)
