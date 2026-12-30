@@ -62,6 +62,7 @@ body:not(.portal) .panel {
 body:not(.portal) :is(h1,#intro,#help) { text-align: center }
 body:not(.portal) h1 { margin-bottom: 8px }
 #intro { margin-bottom: 24px }
+#handoff-pause { margin-top: 10px }
 body:not(.portal) button { width: 100% }
 .password { position: relative }
 .password input { padding-right: 70px }

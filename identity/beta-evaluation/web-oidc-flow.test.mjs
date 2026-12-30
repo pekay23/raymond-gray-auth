@@ -78,6 +78,7 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
     const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
     browser = await chromium.launch({ executablePath: existsSync(macChrome) ? macChrome : undefined });
     const page = await browser.newPage();
+    if (mode === 'manual') await page.clock.install();
     const verifier = randomBytes(32).toString('base64url');
     const params = new URLSearchParams({ response_type: 'code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, scope: 'openid profile', state: 'browser-state', nonce: 'browser-nonce', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', acr_values: 'urn:raymond-gray:auth:mfa' });
     const authorize = `${origin}/api/auth/oauth2/authorize?${params}`;
@@ -118,6 +119,14 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
     await page.locator('#handoff').waitFor({ state: 'visible' });
     assert.match(await page.locator('#handoff-status').innerText(), /automatically/);
     assert.match(await page.locator('#handoff-link').getAttribute('href'), /evaluation\/callback\?/);
+    if (mode === 'manual') {
+      await page.getByRole('button', { name: 'Pause automatic redirect' }).focus();
+      await page.keyboard.press('Enter');
+      await page.getByText('Automatic redirect paused. Continue when you are ready.').waitFor();
+      assert.equal(await page.locator('#handoff-link').evaluate(element => element === document.activeElement), true);
+      await page.clock.fastForward(6000);
+      assert.notEqual(new URL(page.url()).pathname, '/evaluation/callback');
+    }
     if (mode !== 'automatic') await page.locator('#handoff-link').click();
     await page.waitForURL('**/evaluation/callback?*', { timeout: 15000 });
     const callback = new URL(page.url());
