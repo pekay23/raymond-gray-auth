@@ -1,195 +1,127 @@
-import type { Page } from '@playwright/test';
-// Admin interface E2E tests
 import { test, expect } from '@playwright/test';
+import { createServer, type Server } from 'node:http';
+import { readFile } from 'node:fs/promises';
 
-const ADMIN_URL = process.env.ADMIN_URL || 'http://localhost:4300/admin';
-const TEST_EMAIL = process.env.TEST_ADMIN_EMAIL || 'demo@example.test';
-const TEST_PASSWORD = process.env.TEST_ADMIN_PASSWORD || 'synthetic-demo-password';
+let server: Server;
+let origin: string;
 
-/**
- * Authenticate as admin user.
- * This handles the sign-in flow including MFA if needed.
- * For test environments, this can be bypassed via a test session cookie.
- */
-async function authenticate(page: Page) {
-  // Skip authentication for E2E tests - just navigate to admin
-  await page.goto('/admin');
-  // The page may redirect to sign-in; that's OK for structural tests
-  await page.waitForTimeout(2000);
-}
-
-test.describe('Admin Interface', () => {
-  test.beforeEach(async ({ page }) => {
-    await authenticate(page);
+test.beforeAll(async () => {
+  server = createServer(async (request, response) => {
+    const path = new URL(request.url || '/', 'http://127.0.0.1').pathname;
+    let file: URL;
+    if (['/sign-in', '/account', '/forgot-password'].includes(path)) {
+      file = new URL('../web/index.html', import.meta.url);
+    } else if (path === '/admin') {
+      file = new URL('../web/admin.html', import.meta.url);
+    } else if (/^\/assets\/[a-zA-Z0-9.-]+$/.test(path)) {
+      const name = path.slice('/assets/'.length);
+      const source = ['admin.js', 'sign-in.js', 'portal.js', 'auth-shell.css'].includes(name);
+      file = new URL(source ? '../web/client/' + name : '../public/assets/' + name, import.meta.url);
+    } else {
+      response.writeHead(404).end();
+      return;
+    }
+    try {
+      const type = file.pathname.endsWith('.js') || file.pathname.endsWith('.mjs') ? 'text/javascript'
+        : file.pathname.endsWith('.css') ? 'text/css'
+          : file.pathname.endsWith('.png') ? 'image/png'
+            : file.pathname.endsWith('.webp') ? 'image/webp' : 'text/html';
+      response.setHeader('content-type', type);
+      response.end(await readFile(file));
+    } catch { response.writeHead(404).end(); }
   });
+  await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  if (!address || typeof address === 'string') throw new Error('Loopback server unavailable');
+  origin = 'http://127.0.0.1:' + address.port;
+});
 
-  test.describe('Tab Navigation', () => {
-    test('should display all 7 tabs', async ({ page }) => {
-      await page.waitForSelector('.tabs[role="tablist"]');
-      const tabs = await page.locator('.tabs button[role="tab"]').all();
-      expect(tabs).toHaveLength(7);
-      
-      const tabLabels = await Promise.all(tabs.map(t => t.textContent()));
-      expect(tabLabels).toEqual([
-        'Realms',
-        'Existing accounts',
-        'Invite new account',
-        'Recent invitations',
-        'Register OIDC application',
-        'Registered applications',
-        'Connect existing OAuth client'
-      ]);
-    });
+test.afterAll(async () => {
+  await new Promise<void>(resolve => server.close(() => resolve()));
+});
 
-    test('should switch tabs on click', async ({ page }) => {
-      await page.waitForSelector('.tabs[role="tablist"]');
-      
-      // Click on "Existing accounts" tab
-      await page.click('#tab-accounts');
-      await expect(page.locator('#panel-accounts')).toBeVisible();
-      await expect(page.locator('#panel-realms')).toBeHidden();
-      
-      // Click on "Invite new account" tab
-      await page.click('#tab-invite');
-      await expect(page.locator('#panel-invite')).toBeVisible();
-      await expect(page.locator('#panel-accounts')).toBeHidden();
-    });
-
-    test('should support keyboard navigation', async ({ page }) => {
-      await page.waitForSelector('.tabs[role="tablist"]');
-      
-      // Focus first tab
-      await page.focus('#tab-realms');
-      await expect(page.locator('#tab-realms')).toBeFocused();
-      
-      // Arrow right to next tab
-      await page.keyboard.press('ArrowRight');
-      await expect(page.locator('#tab-accounts')).toBeFocused();
-      
-      // Arrow right again
-      await page.keyboard.press('ArrowRight');
-      await expect(page.locator('#tab-invite')).toBeFocused();
-      
-      // Home key
-      await page.keyboard.press('Home');
-      await expect(page.locator('#tab-realms')).toBeFocused();
-      
-      // End key
-      await page.keyboard.press('End');
-      await expect(page.locator('#tab-connect')).toBeFocused();
-    });
+test.beforeEach(async ({ page }) => {
+  await page.route('**/api/auth/**', async route => {
+    const url = new URL(route.request().url());
+    const path = url.pathname;
+    const data = path.endsWith('/get-session')
+      ? { user: { email: 'owner@example.test', twoFactorEnabled: true }, session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date().toISOString() } }
+      : path.endsWith('/list-accounts') ? [{ providerId: 'google', id: 'synthetic' }]
+        : path.endsWith('/capabilities') ? { providers: ['google'], passkeys: false, csrfToken: 'synthetic' }
+          : path.endsWith('/clients') ? { clients: [{ clientId: 'synthetic-client', name: 'Synthetic app', applicationType: 'web', hasSecret: true, realmName: 'Synthetic', redirectUris: ['https://example.test/callback'], postLogoutRedirectUris: [] }] }
+            : path.endsWith('/users') ? { users: [{ id: 'synthetic', name: url.searchParams.has('cursor') ? 'Second user' : 'Synthetic user', email: 'user@example.test', emailVerified: true, memberships: [] }], nextCursor: url.searchParams.has('cursor') ? null : 's:20' }
+              : path.endsWith('/audit') ? { events: [{ createdAt: '2026-01-01T00:00:00Z', action: 'user.subject.read', actorEmail: 'owner@example.test', targetType: 'user', targetId: 'synthetic', purpose: 'Verification', outcome: 'success' }], nextOffset: url.searchParams.get('offset') === '0' ? 20 : null }
+                : path.endsWith('/recovery') ? { requests: [] }
+                  : path.endsWith('/clients/rotate') ? { clientSecret: 'synthetic-new-secret' }
+                  : { realms: [], users: [], invitations: [], clients: [] };
+    await route.fulfill({ json: data });
   });
+});
 
-  test.describe('Realms Management', () => {
-    test('should create a new realm', async ({ page }) => {
-      await page.waitForSelector('#panel-realms');
-      
-      // Fill realm form
-      await page.fill('#realm-name', 'Test Realm');
-      await page.fill('#realm-slug', 'test-realm');
-      
-      // Submit
-      await page.click('#realm-form button[type="submit"]');
-      
-      // Wait for submission to complete
-      await page.waitForTimeout(2000);
-      
-      // Verify realm appears in table
-      await expect(page.locator('#realms table tbody tr').filter({ hasText: 'Test Realm' })).toBeVisible({ timeout: 10000 });
-    });
+test('personal portal and administration navigation remain reachable', async ({ page }) => {
+  await page.goto(origin + '/account');
+  await expect(page.getByRole('heading', { name: 'Overview' })).toBeVisible();
+  if (await page.getByRole('button', { name: 'Menu' }).isVisible()) {
+    await page.getByRole('button', { name: 'Menu' }).click();
+  }
+  await page.getByRole('link', { name: 'Sign-in methods', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sign-in methods' })).toBeVisible();
+  await page.goto(origin + '/admin');
+  await expect(page.getByRole('heading', { name: 'Dashboard', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+    await page.evaluate(() => window.innerWidth),
+  );
+});
 
-    test('should validate slug format', async ({ page }) => {
-      await page.waitForSelector('#panel-realms');
-      
-      // Fill with invalid slug
-      await page.fill('#realm-name', 'Invalid Realm');
-      await page.fill('#realm-slug', 'Invalid Slug!');
-      
-      // The browser's native validation should prevent submission
-      const slugInput = page.locator('#realm-slug');
-      const validity = await slugInput.evaluate(el => (el as HTMLInputElement).validity.valid);
-      expect(validity).toBe(false);
-    });
-  });
+test('accounts and audit pages paginate and sort', async ({ page }) => {
+  await page.goto(origin + '/admin#accounts');
+  await expect(page.getByRole('heading', { name: 'Accounts', exact: true })).toBeVisible();
+  const sort = page.locator('#users').getByLabel('Sort by');
+  if (await sort.isVisible()) await sort.selectOption('email');
+  else {
+    await page.locator('#users').getByRole('button', { name: /Email/ }).click();
+    await expect(page.locator('#users th[aria-sort="ascending"]')).toBeVisible();
+  }
+  await page.locator('#users-pages').getByRole('button', { name: 'Next' }).click();
+  await expect(page.getByText('Second user')).toBeVisible();
+  await page.locator('#users-pages').getByRole('button', { name: 'Previous' }).click();
+  await expect(page.getByText('Synthetic user')).toBeVisible();
+  await page.goto(origin + '/admin#audit');
+  await expect(page.getByText('Verification', { exact: true })).toBeVisible();
+  await page.locator('#audit-next').click();
+  await expect(page.getByText('Page 2', { exact: true })).toBeVisible();
+  const auditSort = page.locator('#audit-events').getByLabel('Sort by');
+  if (await auditSort.isVisible()) {
+    await auditSort.selectOption('action');
+    await expect(auditSort).toHaveValue('action');
+  } else {
+    await page.locator('#audit-events').getByRole('button', { name: /Action/ }).click();
+    await expect(page.locator('#audit-events th[aria-sort="ascending"]')).toBeVisible();
+  }
+});
 
-  test.describe('Existing Accounts', () => {
-    test('should search for accounts', async ({ page }) => {
-      await page.click('#tab-accounts');
-      await page.waitForSelector('#panel-accounts');
-      
-      // Search
-      await page.fill('#user-search', 'test');
-      await page.waitForTimeout(300); // debounce
-      
-      // Should show results or empty state
-      const table = page.locator('#users .data-table');
-      await expect(table).toBeVisible();
-    });
-  });
+test('application details mask a newly rotated secret', async ({ page }) => {
+  await page.goto(origin + '/admin#applications');
+  await page.getByRole('link', { name: 'Synthetic app' }).click();
+  await expect(page.getByRole('heading', { name: 'Edit application' })).toBeVisible();
+  page.once('dialog', dialog => dialog.accept());
+  await page.getByRole('button', { name: 'Rotate secret' }).click();
+  await page.getByRole('button', { name: 'Show secret' }).click();
+  await expect(page.getByLabel('Temporary client secret')).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Hide secret' }).click();
+  await expect(page.getByLabel('Temporary client secret')).toHaveAttribute('type', 'password');
+});
 
-  test.describe('Invite New Account', () => {
-    });
-  });
-
-  test.describe('Register OIDC Application', () => {
-    test('should register and assign a new client', async ({ page }) => {
-      await page.click('#tab-register');
-      await page.waitForSelector('#panel-register');
-      
-      // Fill form
-      await page.fill('#new-client-name', 'Test OIDC App');
-      await page.waitForFunction(() => document.querySelectorAll('#new-client-realm option').length > 1, { timeout: 10000 });
-      await page.selectOption('#new-client-realm', { index: 1 }); // First real realm
-      await page.fill('#new-client-redirects', 'https://app.example.com/callback');
-      await page.fill('#new-client-logout', 'https://app.example.com/logout');
-      await page.fill('#new-client-backchannel', 'https://app.example.com/backchannel-logout');
-      
-      // Submit
-      await page.click('#register-assign-btn');
-      
-      // Should show loading state
-      await expect(page.locator('#register-assign-btn:disabled')).toBeVisible();
-      
-      // Should show success toast with client ID
-      await expect(page.locator('.toast-success')).toBeVisible({ timeout: 10000 });
-      
-      // Should show client ID and secret in result
-      await expect(page.locator('#new-client-result')).toContainText('Client ID:');
-    });
-  });
-
-  test.describe('Registered Applications', () => {
-    test('should list registered applications', async ({ page }) => {
-      await page.click('#tab-clients');
-      await page.waitForSelector('#panel-clients');
-      
-      // Should show table
-      await expect(page.locator('#clients .data-table')).toBeVisible();
-      
-      // Table should have expected columns
-      const headers = page.locator('#clients .data-table th');
-      await expect(headers).toContainText(['Name', 'Realm', 'Type', 'Status', 'Client ID', 'Redirect URIs', 'Back-channel Logout', 'Action']);
-    });
-
-    });
-
-    test('should have focus indicators', async ({ page }) => {
-      await page.waitForSelector('.tabs[role="tablist"]');
-      
-      await page.focus('#tab-realms');
-      const focused = await page.evaluate(() => document.activeElement?.id);
-      expect(focused).toBe('tab-realms');
-    });
-
-    test('should have live regions for toast notifications', async ({ page }) => {
-      // Trigger a toast
-      await page.click('#tab-realms');
-      await page.waitForSelector('#panel-realms');
-      await page.fill('#realm-name', 'Test');
-      await page.fill('#realm-slug', 'test');
-      await page.click('#realm-form button[type="submit"]');
-      
-      // Toast should have role="alert"
-      const toast = page.locator('.toast[role="alert"]');
-      await expect(toast).toBeVisible();
-    });
+test('narrow portal navigation supports keyboard dismissal without overflow', async ({ page }) => {
+  for (const width of [320, 390]) {
+    await page.setViewportSize({ width, height: 700 });
+    await page.goto(origin + '/admin');
+    const menu = page.getByRole('button', { name: 'Menu' });
+    await menu.click();
+    await expect(menu).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveAttribute('aria-expanded', 'false');
+    await expect(menu).toBeFocused();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+});

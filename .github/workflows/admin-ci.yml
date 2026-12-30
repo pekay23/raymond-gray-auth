@@ -33,6 +33,8 @@ jobs:
       - run: node node_modules/playwright/cli.js install --with-deps chromium
       - name: Run synthetic browser checks
         run: bun run test:ui
+      - name: Verify current admin navigation across viewports
+        run: bun run test:admin --project=chromium --project="Mobile Chrome"
       - name: Verify logout confirmation redirect in Chromium
         run: node --test identity/beta-evaluation/logout-confirmation-browser.test.mjs
 
