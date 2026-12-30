@@ -229,3 +229,36 @@ test('loopback HTTP OAuth redirects are limited to the local evaluation issuer',
   assert.equal((await request(preview, 'https://auth.example.test', 'http://127.0.0.1:4100/api/v1/auth/oidc/callback')).status, 400);
   assert.equal((await request(local, 'http://localhost:4300', 'http://127.0.0.1:4100/api/v1/auth/oidc/callback', 'web')).status, 400);
 });
+
+test('client creation records intent and completion without storing the secret', async () => {
+  const origin = 'https://auth.example.test';
+  const session = { user: { id: 'owner', email: 'owner@example.test', emailVerified: true, twoFactorEnabled: true }, session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date() } };
+  const body = { client_name: 'Synthetic app', redirect_uris: ['https://app.example.test/callback'], application_type: 'web', token_endpoint_auth_method: 'client_secret_basic', grant_types: ['authorization_code'], response_types: ['code'], scope: 'openid profile email', require_pkce: true, enable_end_session: true, skip_consent: false };
+  const invoke = async failure => {
+    const records = [];
+    let creates = 0;
+    const pool = { query: async (_sql, values) => {
+      records.push(values);
+      if ((failure === 'intent' && records.length === 1) || (failure === 'completion' && records.length === 2)) throw new Error('synthetic audit failure');
+      return { rowCount: 1 };
+    } };
+    const auth = { api: { getSession: async () => session, adminCreateOAuthClient: async () => {
+      creates++;
+      return Response.json({ client_id: 'synthetic-client', client_secret: 'synthetic-secret' }, { status: 201 });
+    } } };
+    const handler = createManagedHandler({ pool, auth, origin, ownerEmail: 'owner@example.test' });
+    const response = await handler(new Request(`${origin}/api/auth/admin/oauth2/create-client`, { method: 'POST', headers: { origin, 'content-type': 'application/json' }, body: JSON.stringify(body) }));
+    return { response, records, creates };
+  };
+  const denied = await invoke('intent');
+  assert.equal(denied.response.status, 503);
+  assert.equal(denied.creates, 0);
+  const success = await invoke();
+  assert.equal(success.response.status, 201);
+  assert.deepEqual(success.records.map(record => record[2]), ['client.creation_requested', 'client.created']);
+  assert.equal(success.records[1][4], 'synthetic-client');
+  assert.equal(JSON.stringify(success.records).includes('synthetic-secret'), false);
+  const pending = await invoke('completion');
+  assert.equal(pending.response.headers.get('x-auth-audit-pending'), 'true');
+  assert.equal((await pending.response.json()).client_secret, 'synthetic-secret');
+});

@@ -74,7 +74,7 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
     await service.pool.query('insert into "managedRealm" (id,slug,name,"createdBy") values ($1,$2,$3,$4)', ['synthetic-realm', 'synthetic-realm', 'Synthetic realm', user.id]);
     await service.pool.query('insert into "managedRealmClient" ("realmId","clientId","createdBy") values ($1,$2,$3)', ['synthetic-realm', 'synthetic-browser-client', user.id]);
     await service.pool.query('insert into "managedRealmMembership" ("realmId","userId","createdBy") values ($1,$2,$3)', ['synthetic-realm', user.id, user.id]);
-    handler = createEvaluationHandler({ auth: service.auth, pool: service.pool, origin, digestKey: 'synthetic-browser-test-digest', availablePasskeys: true });
+    handler = createEvaluationHandler({ auth: service.auth, pool: service.pool, origin, ownerEmail: 'oidc@example.test', digestKey: 'synthetic-browser-test-digest', availablePasskeys: true });
     const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
     browser = await chromium.launch({ executablePath: existsSync(macChrome) ? macChrome : undefined });
     const page = await browser.newPage();
@@ -149,12 +149,19 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
     if (mode === 'manual') {
       await service.pool.query('insert into "managedRealmMembership" ("realmId","userId","createdBy") values ($1,$2,$3)', ['synthetic-realm', user.id, user.id]);
       const cookies = await page.context().cookies(origin);
-      const headers = new Headers({ cookie: cookies.map(({ name, value }) => `${name}=${value}`).join('; ') });
-      const client = await service.auth.api.adminCreateOAuthClient({ headers, body: {
-        client_name: 'Synthetic rotation client', redirect_uris: ['https://rotation.example.test/callback'],
-        token_endpoint_auth_method: 'client_secret_post', application_type: 'web',
-        grant_types: ['authorization_code'], require_pkce: true,
-      } });
+      const headers = new Headers({ origin, 'content-type': 'application/json', cookie: cookies.map(({ name, value }) => `${name}=${value}`).join('; ') });
+      const creation = await handler(new Request(`${origin}/api/auth/admin/oauth2/create-client`, {
+        method: 'POST', headers, body: JSON.stringify({
+          client_name: 'Synthetic rotation client', redirect_uris: ['https://rotation.example.test/callback'],
+          token_endpoint_auth_method: 'client_secret_basic', application_type: 'web',
+          grant_types: ['authorization_code'], response_types: ['code'], scope: 'openid profile email',
+          require_pkce: true, enable_end_session: true, skip_consent: false,
+        }),
+      }));
+      if (!creation.ok) throw new Error(`Synthetic creation rejected: ${(await creation.json().catch(() => ({}))).error || creation.status}`);
+      const client = await creation.json();
+      const audit = await service.pool.query('select action from "managedIdentityAudit" where "actorId"=$1 and action in ($2,$3)', [user.id, 'client.creation_requested', 'client.created']);
+      assert.deepEqual(audit.rows.map(row => row.action).sort(), ['client.created', 'client.creation_requested']);
       assert.ok(client.client_secret);
       const rotated = await service.auth.api.rotateClientSecret({ headers, body: { client_id: client.client_id } });
       assert.ok(rotated.client_secret);
@@ -174,8 +181,8 @@ for (const mode of ['manual', 'automatic', 'declined']) test(`isolated browser c
       const rotationCode = new URL(page.url()).searchParams.get('code');
       assert.ok(rotationCode);
       const authenticate = secret => fetch(`${origin}/api/auth/oauth2/token`, {
-        method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ grant_type: 'authorization_code', client_id: client.client_id, client_secret: secret, redirect_uri: 'https://rotation.example.test/callback', code: rotationCode, code_verifier: verifier }),
+        method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: `Basic ${Buffer.from(`${client.client_id}:${secret}`).toString('base64')}` },
+        body: new URLSearchParams({ grant_type: 'authorization_code', redirect_uri: 'https://rotation.example.test/callback', code: rotationCode, code_verifier: verifier }),
       });
       const rejected = await authenticate(client.client_secret);
       assert.notEqual(rejected.status, 200);

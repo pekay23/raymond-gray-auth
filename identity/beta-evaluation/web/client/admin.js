@@ -675,14 +675,16 @@ $('new-client-form').addEventListener('submit', async event => {
     const client = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(client.message || client.error || `Client registration failed (${response.status}).`);
     const secret = client.client_secret || '';
+    const auditWarning = response.headers.get('x-auth-audit-pending') === 'true'
+      ? `<p role="alert">Audit review required. Operation ${esc(response.headers.get('x-auth-operation') || 'unknown')}.</p>` : '';
     try {
       await post('/clients/link', { realmId: $('new-client-realm').value, clientId: client.client_id });
     } catch (error) {
-      output.innerHTML = `<h3>Client created but not assigned</h3><p>It cannot authorize sign-ins until connected to a realm.</p><p>Client ID: <code>${esc(client.client_id)}</code></p><div class="secret-view"></div>`;
+      output.innerHTML = `<h3>Client created but not assigned</h3><p>It cannot authorize sign-ins until connected to a realm.</p><p>Client ID: <code>${esc(client.client_id)}</code></p><div class="secret-view"></div>${auditWarning}`;
       if (secret) showSecret(output.querySelector('.secret-view'), secret);
       throw new Error(`Client is unassigned and cannot authorize sign-ins. Connect client ID ${client.client_id} to a realm. ${error.message}`);
     }
-    output.innerHTML = `<h3>Client registered and assigned</h3><p>Client ID: <code>${esc(client.client_id)}</code></p><div class="secret-view"></div>`;
+    output.innerHTML = `<h3>Client registered and assigned</h3><p>Client ID: <code>${esc(client.client_id)}</code></p><div class="secret-view"></div>${auditWarning}`;
     if (secret) showSecret(output.querySelector('.secret-view'), secret);
     event.target.reset();
     toastSuccess('Client registered', 'OIDC client registered and assigned to realm.');
