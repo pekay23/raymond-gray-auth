@@ -1,4 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
+import { existsSync } from 'node:fs';
+
+const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 
 export default defineConfig({
   testDir: './identity/beta-evaluation/tests',
@@ -6,29 +9,26 @@ export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   workers: process.env.CI ? 2 : undefined,
-  reporter: 'html',
+  reporter: 'list',
   use: {
-    baseURL: process.env.ADMIN_URL || 'http://localhost:4300',
     trace: 'on-first-retry',
     screenshot: 'only-on-failure',
     video: 'retain-on-failure',
   },
-  projects: process.env.CI
-    ? [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }]
-    : [
-        { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-        { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
-        { name: 'webkit', use: { ...devices['Desktop Safari'] } },
-        { name: 'Mobile Chrome', use: { ...devices['Pixel 5'] } },
-        { name: 'Mobile Safari', use: { ...devices['iPhone 12'] } },
-      ],
-  webServer: process.env.CI ? undefined : {
-    command: 'bun identity/beta-evaluation/local-server.mjs',
-    url: 'http://localhost:4300/admin',
-    reuseExistingServer: true,
-    timeout: 120000,
-  },
-  expect: {
-    toHaveScreenshot: { maxDiffPixels: 100 },
-  },
+  projects: [
+    {
+      name: 'chromium',
+      use: {
+        ...devices['Desktop Chrome'],
+        launchOptions: { executablePath: process.env.RG_TEST_CHROME || (existsSync(chrome) ? chrome : undefined) },
+      },
+    },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', use: { ...devices['Desktop Safari'] } },
+    {
+      name: 'Mobile Chrome',
+      use: { ...devices['Pixel 5'], launchOptions: { executablePath: process.env.RG_TEST_CHROME || (existsSync(chrome) ? chrome : undefined) } },
+    },
+    { name: 'Mobile Safari', use: { ...devices['iPhone 12'] } },
+  ],
 });
