@@ -11,7 +11,7 @@ on:
       scoped_realm_operation:
         description: "Approved isolated scoped-revocation operation"
         type: choice
-        options: [none, bootstrap, deploy, retire]
+        options: [none, inspect, bootstrap, deploy, retire]
         default: none
         required: true
       confirm_scoped_sha:
@@ -374,6 +374,13 @@ jobs:
           test "$CONFIRM_SHA" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - run: bun install --frozen-lockfile --linker isolated
+      - name: Inspect isolated staging metadata
+        if: inputs.scoped_realm_operation == 'inspect'
+        env:
+          CONFIRM_SCOPE: rg-vmms-membership-read-pilot-v1
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/scoped-realm-stage.mjs inspect
       - name: Bootstrap isolated migration and scoped reader
         if: inputs.scoped_realm_operation == 'bootstrap'
         env:
