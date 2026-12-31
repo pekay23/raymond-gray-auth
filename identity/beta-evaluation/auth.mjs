@@ -17,34 +17,29 @@ export function createEvaluationAuth(env = process.env, { clientPrivileges, incl
   return { ...createWithPool(config, pool, { clientPrivileges, includeOAuth, requireMfa, sendResetPassword, backgroundTask, additionalPlugins, secret: 'synthetic-local-evaluation-only-not-a-production-secret' }), origin: config.origin, availablePasskeys: true };
 }
 
-export function createProtectedPreviewAuth(env = process.env, { clientPrivileges } = {}) {
-  if (env.VERCEL_ENV !== 'preview' || !/^raymond-gray-auth-[a-z0-9-]+\.vercel\.app$/.test(env.VERCEL_URL || '') || !env.AUTH_PREVIEW_PROJECT_ID || env.VERCEL_PROJECT_ID !== env.AUTH_PREVIEW_PROJECT_ID) throw new Error('Protected synthetic preview configuration required.');
-  return createPreviewAuthForOrigin(env, `https://${env.VERCEL_URL}`, { clientPrivileges });
-}
-
 const fixtureSchema = 'cloudflare_migration_fixture';
-function createPreviewAuthForOrigin(env, origin, { clientPrivileges, cloudflareFixture = false, backgroundTask } = {}) {
+function createStagingAuth(env, origin, { clientPrivileges, backgroundTask } = {}) {
   if (!env.AUTH_PREVIEW_SECRET || env.AUTH_PREVIEW_SECRET.length < 48 || !env.AUTH_PREVIEW_DIGEST_KEY || env.AUTH_PREVIEW_DIGEST_KEY.length < 48) throw new Error('Synthetic preview secrets are required.');
   const database = new URL(env.AUTH_PREVIEW_DATABASE_URL || '');
-  const expectedHost = cloudflareFixture ? 'ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech' : 'ep-raspy-grass-bdzmtr7w-pooler.c-8.us-east-2.aws.neon.tech';
+  const expectedHost = 'ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech';
   if (database.protocol !== 'postgresql:' || database.hostname !== expectedHost || database.pathname !== '/identity_preview_runtime' || database.searchParams.get('sslmode') !== 'require') throw new Error('Only the synthetic identity runtime preview database is permitted.');
-  if (cloudflareFixture && (env.AUTH_CLOUDFLARE_FIXTURE_SCHEMA !== fixtureSchema || database.username !== 'identity_eval_runtime' || database.port || database.searchParams.has('options'))) throw new Error('Isolated Cloudflare fixture schema and restricted role are required.');
-  if (cloudflareFixture) database.search = '';
+  if (env.AUTH_CLOUDFLARE_FIXTURE_SCHEMA !== fixtureSchema || database.username !== 'identity_eval_runtime' || database.port || database.searchParams.has('options')) throw new Error('Isolated Cloudflare fixture schema and restricted role are required.');
+  database.search = '';
   database.searchParams.set('sslmode', 'verify-full');
   const googleClientId = env.AUTH_GOOGLE_CLIENT_ID;
   const googleClientSecret = env.AUTH_GOOGLE_CLIENT_SECRET;
   if (Boolean(googleClientId) !== Boolean(googleClientSecret)) throw new Error('Both Google OAuth credentials are required.');
   const socialProviders = googleClientId ? { google: { clientId: googleClientId, clientSecret: googleClientSecret, disableSignUp: true } } : {};
-  const pool = new pg.Pool({ connectionString: database.href, max: cloudflareFixture ? 2 : 4, connectionTimeoutMillis: 10000, idleTimeoutMillis: 10000, ...(cloudflareFixture ? {options: `-c search_path=${fixtureSchema}`} : {}) });
-  const previewAdminClientPrivileges = clientPrivileges ?? createPreviewAdminClientPrivileges(pool);
-  const verifyDatabaseScope = cloudflareFixture ? async () => {
+  const pool = new pg.Pool({ connectionString: database.href, max: 2, connectionTimeoutMillis: 10000, idleTimeoutMillis: 10000, options: `-c search_path=${fixtureSchema}` });
+  const previewAdminClientPrivileges = clientPrivileges ?? createManagedAdminClientPrivileges(pool);
+  const verifyDatabaseScope = async () => {
     const {rows:[scope]} = await pool.query('select current_user as role, current_database() as db, current_schema() as schema, array_to_json(current_schemas(false)) as schemas, to_regclass(\'"user"\') = to_regclass(\'cloudflare_migration_fixture."user"\') as user_isolated, to_regclass(\'"jwks"\') = to_regclass(\'cloudflare_migration_fixture."jwks"\') as jwks_isolated');
     if (!scope || scope.role !== 'identity_eval_runtime' || scope.db !== 'identity_preview_runtime' || scope.schema !== fixtureSchema || scope.schemas?.length !== 1 || scope.schemas[0] !== fixtureSchema || scope.user_isolated !== true || scope.jwks_isolated !== true) throw new Error('Cloudflare fixture schema scope invalid.');
-  } : undefined;
-  return { ...createWithPool({ origin }, pool, { clientPrivileges: previewAdminClientPrivileges, includeOAuth: true, requireMfa: true, secret: env.AUTH_PREVIEW_SECRET, backgroundTask, socialProviders, durableRateLimitKey: cloudflareFixture ? env.AUTH_PREVIEW_DIGEST_KEY : undefined }), origin, digestKey: env.AUTH_PREVIEW_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys: true, verifyDatabaseScope };
+  };
+  return { ...createWithPool({ origin }, pool, { clientPrivileges: previewAdminClientPrivileges, includeOAuth: true, requireMfa: true, secret: env.AUTH_PREVIEW_SECRET, backgroundTask, socialProviders, durableRateLimitKey: env.AUTH_PREVIEW_DIGEST_KEY }), origin, digestKey: env.AUTH_PREVIEW_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys: true, verifyDatabaseScope };
 }
 
-export function createPreviewAdminClientPrivileges(pool) {
+export function createManagedAdminClientPrivileges(pool) {
   return async ({ action, user }) => {
     if (!['create', 'update', 'rotate'].includes(action) || user?.emailVerified !== true || !user.id) return false;
     try {
@@ -54,15 +49,6 @@ export function createPreviewAdminClientPrivileges(pool) {
       return false;
     }
   };
-}
-
-// Production is pinned to the existing Vercel project and a dedicated, empty Neon database.
-// The launch database name deliberately differs from the existing live auth database.
-export function createProductionAuth(env = process.env, { clientPrivileges, enablePasskeys = true } = {}) {
-  const origin = env.AUTH_PUBLIC_URL;
-  const productionOrigins = new Set(['https://auth.raymond-gray.org', 'https://raymond-gray-auth.vercel.app']);
-  if (env.VERCEL_ENV !== 'production' || env.VERCEL_PROJECT_ID !== env.AUTH_PRODUCTION_PROJECT_ID || !productionOrigins.has(origin)) throw new Error('Production identity configuration required.');
-  return createProductionAuthForOrigin(env, origin, { clientPrivileges, enablePasskeys });
 }
 
 function createProductionAuthForOrigin(env, origin, { clientPrivileges, enablePasskeys = true, backgroundTask } = {}) {
@@ -93,7 +79,7 @@ export function createCloudflareAuth(env, requestOrigin, options = {}) {
     const origin = 'https://raymond-gray-auth-staging.mazisiparkes.workers.dev';
     if (requestOrigin !== origin || env.AUTH_CLOUDFLARE_PREVIEW_ORIGIN !== origin) throw new Error('Protected Cloudflare synthetic preview origin required.');
     if (['AUTH_DATABASE_URL', 'AUTH_SECRET', 'AUTH_DIGEST_KEY', 'AUTH_GOOGLE_CLIENT_ID', 'AUTH_GOOGLE_CLIENT_SECRET', 'RESEND_API_KEY'].some(name => env[name])) throw new Error('Production identity settings are forbidden in preview.');
-    return createPreviewAuthForOrigin(env, origin, { ...options, cloudflareFixture: true });
+    return createStagingAuth(env, origin, options);
   }
   if (env.RG_AUTH_MODE === 'production') {
     const origin = 'https://auth.raymond-gray.org';
