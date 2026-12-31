@@ -178,8 +178,13 @@ if (path === '/sign-in') {
     try {
       const authClient = await loadPasskeyClient();
       const result = await authClient.signIn.passkey({ autoFill: false });
-      if (result.error) throw new Error('Passkey sign-in could not be completed. Try another sign-in method.');
+      if (result.error || !result.data) throw new Error('Passkey sign-in could not be completed. Try another sign-in method.');
       await continueAuthorization();
+      if (!oauthQuery && !returnToAccount && !returnToAdmin) {
+        $('password').value = '';
+        document.querySelector('.alternate-methods').hidden = true;
+        for (const id of ['login', 'google-sign-in', 'forgot-link', 'help']) $(id).hidden = true;
+      }
     } catch (error) { showError(error.message || 'Passkey sign-in could not be completed.'); $('passkey-sign-in').disabled = false; }
   });
   if (new URLSearchParams(location.search).has('google_error')) showError('Google sign-in failed. Use an already linked account or contact your administrator.');
@@ -363,7 +368,7 @@ if (path === '/sign-in') {
     $('account-status').textContent = `Signed in as ${current.user.email}.`;
     $('methods-summary').textContent = accounts.map(item => item.providerId === 'credential' ? 'Password' :
       item.providerId === 'google' ? 'Google' : item.providerId).join(' · ') || 'Manage your connected accounts';
-    $('factor-summary').textContent = current.user.twoFactorEnabled ? 'Authenticator enabled' : 'Setup required';
+    $('factor-summary').textContent = current.user.twoFactorEnabled ? 'Authenticator enabled' : 'Authenticator optional';
     $('factor-description').textContent = current.user.twoFactorEnabled
       ? 'Your authenticator is connected. Keep your recovery codes somewhere safe.'
       : 'Connect an authenticator to protect your account and manage sign-in methods.';
@@ -421,7 +426,8 @@ if (path === '/sign-in') {
     }
     if (capabilities.passkeys) {
       $('passkeys').hidden = false;
-      if (!mfaFresh) $('passkey-status').textContent = 'Verify your identity again to view or change passkeys. Security verification is valid for 10 minutes.';
+      if (!current.user.twoFactorEnabled) $('passkey-status').textContent = 'To add or manage passkeys, first set up an authenticator app. You can keep using your current sign-in method without setting one up.';
+      else if (!mfaFresh) $('passkey-status').textContent = 'Verify your identity again to view or change passkeys. Security verification is valid for 10 minutes.';
       else if (!browserSupportsPasskeys()) $('passkey-status').textContent = 'This browser does not support passkeys. Use a supported browser to manage them.';
       else {
         try {

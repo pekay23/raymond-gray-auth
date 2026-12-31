@@ -8,25 +8,29 @@ import { base32 } from '@better-auth/utils/base32';
 import { createOTP } from '@better-auth/utils/otp';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { sharedAssets } from './asset-manifest.mjs';
+import { createManagedHandler } from './handler.mjs';
 import { createEvaluationAuth } from './auth.mjs';
 
 test('virtual authenticator registers, signs in, and removes a synthetic passkey', { timeout: 120000 }, async () => {
   const db = await PGlite.create();
   const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55441 });
-  let service, browser, origin, socketStarted = false;
+  let service, handler, browser, origin, socketStarted = false;
   const server = createServer(async (incoming, outgoing) => {
     try {
       const path = new URL(incoming.url, origin).pathname;
       if (path === '/') { outgoing.setHeader('content-type', 'text/html'); outgoing.end('<!doctype html><title>Local passkey fixture</title>'); return; }
-      if (path === '/assets/passkey-client.mjs') {
-        outgoing.setHeader('content-type', 'text/javascript');
-        outgoing.end(await readFile(new URL('./public/assets/passkey-client.mjs', import.meta.url))); return;
+      if (path === '/sign-in' || sharedAssets.has(path)) {
+        const [file, type] = sharedAssets.get(path) || ['web/index.html', 'text/html'];
+        outgoing.setHeader('content-type', type);
+        const source = path === '/assets/sign-in.js' ? 'web/client/sign-in.js' : file;
+        outgoing.end(await readFile(new URL(source, import.meta.url))); return;
       }
       if (!path.startsWith('/api/auth/')) { outgoing.writeHead(404).end(); return; }
       const chunks = [];
       for await (const chunk of incoming) chunks.push(chunk);
       const body = Buffer.concat(chunks);
-      const response = await service.auth.handler(new Request(new URL(incoming.url, origin), {
+      const response = await handler(new Request(new URL(incoming.url, origin), {
         method: incoming.method, headers: incoming.headers,
         ...(body.length ? { body } : {}),
       }));
@@ -44,7 +48,8 @@ test('virtual authenticator registers, signs in, and removes a synthetic passkey
     service = createEvaluationAuth({
       IDENTITY_EVALUATION_ORIGIN: origin,
       IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55441/identity_evaluation',
-    }, { includeOAuth: false });
+    }, { includeOAuth: false, requireMfa: true });
+    handler = createManagedHandler({ ...service, digestKey: 'synthetic' });
     const context = await service.auth.$context;
     await context.runMigrations();
     const user = await context.internalAdapter.createUser({ name: 'Synthetic', email: 'passkey@example.test', emailVerified: true });
@@ -66,14 +71,6 @@ test('virtual authenticator registers, signs in, and removes a synthetic passkey
       return response.status;
     });
     assert.equal(login, 200);
-    const registered = await page.evaluate(async () => {
-      const client = (await import('/assets/passkey-client.mjs')).default;
-      const result = await client.passkey.addPasskey({ name: 'Synthetic device' });
-      return { ok: Boolean(result.data), error: result.error?.code };
-    });
-    assert.equal(registered.ok, true, registered.error);
-    const credentials = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
-    assert.equal(credentials.credentials.length, 1);
     const enrollment = await page.evaluate(async () => {
       const response = await fetch('/api/auth/two-factor/enable', { method: 'POST',
         headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'synthetic-passkey-password' }) });
@@ -87,13 +84,60 @@ test('virtual authenticator registers, signs in, and removes a synthetic passkey
       return response.status;
     }, await createOTP(secret).totp());
     assert.equal(verification, 200);
-    await page.evaluate(() => fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }));
-    const signedIn = await page.evaluate(async () => {
+    const optionsResponse = page.waitForResponse(response => response.url().includes('/passkey/generate-register-options'));
+    const registered = await page.evaluate(async () => {
       const client = (await import('/assets/passkey-client.mjs')).default;
-      const result = await client.signIn.passkey({ autoFill: false });
-      return Boolean(result.data);
+      const result = await client.passkey.addPasskey({ name: 'Synthetic device' });
+      return { ok: Boolean(result.data), error: result.error?.code };
     });
-    assert.equal(signedIn, true);
+    assert.equal(registered.ok, true, registered.error);
+    const credentials = await cdp.send('WebAuthn.getCredentials', { authenticatorId });
+    assert.equal(credentials.credentials.length, 1);
+    assert.equal(credentials.credentials[0].isResidentCredential, true);
+    const options = await (await optionsResponse).json();
+    assert.equal(options.authenticatorSelection.residentKey, 'required');
+    assert.equal(options.authenticatorSelection.userVerification, 'required');
+    const logout = () => page.evaluate(async () => {
+      const response = await fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      return response.ok;
+    });
+    const sessionUser = () => page.evaluate(async () => (await (await fetch('/api/auth/get-session')).json())?.user?.id);
+    assert.ok(await logout());
+    assert.equal(await sessionUser(), undefined);
+    await page.goto(`${origin}/sign-in`);
+    const button = page.locator('#passkey-sign-in');
+    // Simulate dismissing the browser prompt once, then retry with WebAuthn.
+    await page.evaluate(() => {
+      const credentials = navigator.credentials;
+      const get = credentials.get.bind(credentials);
+      credentials.get = async options => {
+        if (!options.publicKey) return get(options);
+        delete credentials.get;
+        throw new DOMException('Cancelled', 'NotAllowedError');
+      };
+    });
+    await button.click();
+    await page.locator('#message').waitFor({ timeout: 5000 });
+    assert.equal(await sessionUser(), undefined);
+    assert.ok(await button.isEnabled());
+    assert.ok(await page.locator('#login').isVisible());
+    await button.click();
+    await page.getByRole('heading', { name: 'Sign-in complete' }).waitFor({ timeout: 5000 });
+    assert.equal(await sessionUser(), user.id);
+    assert.equal(await button.isVisible(), false);
+    assert.equal(await page.locator('#login').isVisible(), false);
+    // Sign-in alone does not grant fresh MFA for security settings.
+    assert.equal(await page.evaluate(async () => (await fetch('/api/auth/passkey/list-user-passkeys')).status), 403);
+    assert.ok(await logout());
+    const passwordChallenge = await page.evaluate(async () => {
+      const response = await fetch('/api/auth/sign-in/email', { method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email: 'passkey@example.test', password: 'synthetic-passkey-password' }) });
+      return (await response.json()).twoFactorRedirect;
+    });
+    assert.equal(passwordChallenge, true);
+    assert.equal(await sessionUser(), undefined);
+    assert.ok(await page.evaluate(async code => (await fetch('/api/auth/two-factor/verify-totp', { method: 'POST',
+      headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code }) })).ok, await createOTP(secret).totp()));
     const removed = await page.evaluate(async () => {
       const client = (await import('/assets/passkey-client.mjs')).default;
       const list = await client.passkey.listUserPasskeys();
@@ -106,13 +150,13 @@ test('virtual authenticator registers, signs in, and removes a synthetic passkey
       return (await client.passkey.listUserPasskeys()).data.length;
     });
     assert.equal(remaining, 0);
-    await page.evaluate(() => fetch('/api/auth/sign-out', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }));
-    const fallback = await page.evaluate(async () => {
-      const response = await fetch('/api/auth/sign-in/email', { method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email: 'passkey@example.test', password: 'synthetic-passkey-password' }) });
-      return response.status;
-    });
-    assert.equal(fallback, 200);
+    assert.ok(await logout());
+    await page.goto(`${origin}/sign-in`);
+    await button.click();
+    await page.locator('#message').waitFor({ timeout: 5000 });
+    assert.equal(await sessionUser(), undefined);
+    assert.ok(await button.isEnabled());
+    assert.ok(await page.locator('#login').isVisible());
     await cdp.send('WebAuthn.removeVirtualAuthenticator', { authenticatorId });
   } finally {
     if (browser) await browser.close();

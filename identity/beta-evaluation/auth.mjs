@@ -154,7 +154,7 @@ function createWithPool(config, pool, { clientPrivileges, includeOAuth, includeP
       admin({ adminRoles: [], adminUserIds: [] }),
       jwt({ disableSettingJwtHeader: true }),
       twoFactor({ allowPasswordless: true }),
-      ...(includePasskey ? [passkey({ rpID: new URL(config.origin).hostname, origin: config.origin, authenticatorSelection: { userVerification: 'required' } })] : []),
+      ...(includePasskey ? [passkey({ rpID: new URL(config.origin).hostname, origin: config.origin, authenticatorSelection: { residentKey: 'required', userVerification: 'required' } })] : []),
       ...additionalPlugins,
       ...(includeOAuth ? [oauthProvider({ loginPage: '/sign-in', consentPage: '/consent', allowDynamicClientRegistration: false, allowPublicClientPrelogin: true, scopes: ['openid', 'profile', 'email'], ...(clientPrivileges ? { clientPrivileges } : {}), ...(requireMfa ? {
         authenticationContext: { acrValuesSupported: ['0', mfaClass], resolve: ({ session, user }) => hasFreshMfa(session, user) ? { acr: mfaClass, amr: ['mfa'] } : { acr: '0' } },
