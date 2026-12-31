@@ -56,6 +56,27 @@ anonymous session and OIDC discovery through the restricted probe. See the
 Keep secrets in the provider's secret store and retain a reviewed rollback
 and database recovery plan.
 
+## Design principles
+
+Keep one shared issuer and explicit application realm memberships. The
+identity service owns authentication, sessions, factors, client registration
+and realm admission. Each product owns its account mapping and business
+permissions. A realm grant never grants access to product resources.
+
+Established identity providers illustrate the same separation of concerns.
+[Keycloak](https://www.keycloak.org/docs/latest/server_admin/index.html)
+organizes clients and session management within realms.
+[ZITADEL](https://zitadel.com/docs/guides/manage/console/projects-overview)
+groups application clients by project. Their authorization models differ
+from RG Auth, so neither model is copied wholesale.
+
+Use the maintained [Better Auth OAuth provider](https://github.com/better-auth/better-auth/blob/main/docs/content/docs/plugins/oauth-provider/index.mdx)
+for protocol handling. Keep the RG-specific layer limited to admission,
+administration and audit. Production runs on Cloudflare, with a dedicated
+identity database. Local evaluation uses loopback services and synthetic data.
+Retire obsolete hosted evaluation runners instead of maintaining a second
+path to a database.
+
 ## Deployment
 
 The production service runs on Cloudflare Workers with Neon PostgreSQL.
