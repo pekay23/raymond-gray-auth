@@ -187,3 +187,33 @@ runtime privilege checks, recovery time, and cleanup evidence in the restricted
 operations record. Never export identity data or credentials to CI logs.
 A restored branch must not be connected to a live application. Any temporary
 branch and its expiry require explicit owner approval.
+
+## December 31 operational readback
+
+The optional MFA enrollment and sign-in layout release at
+`ff645dddcf2ebe3f904ba24166204884f55bb556` passed
+[CI](https://github.com/pekay23/raymond-gray-auth/actions/runs/52861644184),
+[browser checks](https://github.com/pekay23/raymond-gray-auth/actions/runs/52861644148),
+[protected staging](https://github.com/pekay23/raymond-gray-auth/actions/runs/52861651195)
+and the [production release](https://github.com/pekay23/raymond-gray-auth/actions/runs/52861644335).
+The release recorded a previous version, deployed the Worker and passed
+protected health verification. The
+[independent monitor](https://github.com/pekay23/raymond-gray-auth/actions/runs/52865322834)
+also passed. The deployment gate was read back disabled.
+
+Subsequent changes to the rollback selector tests and post-rollback health
+verification do not change the Auth runtime. The protected workflow now
+checks internal health after a successful rollback. Synthetic tests exercise
+the exact rollback selector and verify the workflow ordering. A live rollback
+has not been exercised.
+
+The approved isolated restore expired and provider metadata confirmed the
+branch and its compute were absent. Watchdog analytics showed successful
+hourly invocations through 00:11 UTC. One approved informational Cloudflare
+policy test reached the designated mailbox. This verifies the policy's email
+delivery, without inducing a real watchdog incident. Restricted operational
+records retain the detailed evidence.
+
+Product-side cross-realm denial remains a separate integration acceptance
+check. The Auth synthetic denial tests and protected health checks do not
+establish that a particular live product account is denied.
