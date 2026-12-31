@@ -353,7 +353,7 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         let sessionRevocationWarning = null;
         if (result.revokeSessions) {
           try {
-            await revokeUserSessions(userId, request);
+            await revokeUserSessions(userId, request, actor.user.id);
           } catch {
             // Core revocation already committed; session revocation failure is non-fatal but should be logged
             console.error('Session revocation failed after membership change');

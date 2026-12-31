@@ -31,7 +31,9 @@ test('realm admin, invitation enrollment, and cross-realm isolation', { timeout:
     const session = { user: { id: 'owner', email: 'owner@example.test', emailVerified: true, twoFactorEnabled: true }, session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date(), token: 'synthetic-session' } };
     let currentSession = session;
     const revocationRequests = [];
-    const auth = { api: { getSession: async () => currentSession }, handler: async request => { revocationRequests.push({ path: new URL(request.url).pathname, cookie: request.headers.get('cookie'), body: await request.json() }); return Response.json({ ok: true }); } };
+    const auth = { api: { getSession: async () => currentSession }, $context: Promise.resolve({
+      internalAdapter: { deleteUserSessions: async userId => { revocationRequests.push(userId); } },
+    }) };
     const handler = createManagedHandler({ pool, auth, origin: 'https://auth.example.test', ownerEmail: 'owner@example.test' });
     const get = path => handler(new Request(`https://auth.example.test/api/auth/managed/admin${path}`));
     const post = (path, body, origin = 'https://auth.example.test') => handler(new Request(`https://auth.example.test/api/auth/managed/admin${path}`, { method: 'POST', headers: { origin, cookie: 'better-auth.session_token=synthetic', 'content-type': 'application/json' }, body: JSON.stringify(body) }));
@@ -156,7 +158,9 @@ test('realm admin, invitation enrollment, and cross-realm isolation', { timeout:
     await db.query('insert into "oauthRefreshToken" (id,token,"clientId","userId","expiresAt","createdAt",scopes) values ($1,$2,$3,$4,now()+interval \'1 hour\',now(),$5)', ['refresh-vmms', 'refresh-token-vmms', 'vmms-web-prod', 'tech-user', JSON.stringify(['openid'])]);
     await db.query('insert into "oauthAccessToken" (id,token,"clientId","userId","expiresAt","createdAt",scopes) values ($1,$2,$3,$4,now()+interval \'1 hour\',now(),$5)', ['access-vmms', 'access-token-vmms', 'vmms-web-prod', 'tech-user', JSON.stringify(['openid'])]);
     assert.equal((await post('/memberships', { userId: 'tech-user', realmId: vmms.id, action: 'revoke' })).status, 200);
-    assert.deepEqual(revocationRequests, [{ path: '/api/auth/managed/admin/revoke-user-sessions', cookie: 'better-auth.session_token=synthetic', body: { userId: 'tech-user' } }]);
+    assert.deepEqual(revocationRequests, ['tech-user']);
+    const sessionAudit = await db.query('select action from "managedIdentityAudit" where "targetId"=$1 and purpose=$2 order by action', ['tech-user', 'realm_membership']);
+    assert.deepEqual(sessionAudit.rows.map(row => row.action), ['user.sessions_revocation_requested', 'user.sessions_revoked']);
     assert.equal((await (await post('/memberships', { userId: 'tech-user', realmId: vmms.id, action: 'revoke' })).json()).changed, false);
     assert.equal(revocationRequests.length, 2);
     assert.equal(await realmAccessAllowed({ pool, clientId: 'vmms-web-prod', userId: 'tech-user' }), false);
