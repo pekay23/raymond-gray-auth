@@ -181,9 +181,76 @@ async function cleanup(env) {
   } catch { await db.query('rollback').catch(() => {}); throw Error(); }
   finally { db.release(); await pool.end(); await rm(stateFile(env), { force: true }); }
 }
+
+// The database owner separately grants this exact temporary administrator.
+// This runner never writes managedIdentityAdmin or uses a database-owner role.
+async function scopedProve(env) {
+  const pool = await poolFor(env);
+  let admin, attempted = false;
+  try {
+    const deadline = Date.now() + 180000;
+    while (!(await pool.query('select 1 from "managedIdentityAdmin" where "userId"=$1', [adminId])).rowCount) {
+      if (Date.now() > deadline) throw Error('administrator authorization timed out');
+      await new Promise(resolve => setTimeout(resolve, 3000));
+    }
+    const { password } = JSON.parse(await readFile(stateFile(env), 'utf8'));
+    admin = await loginMfa(env, adminEmail, password);
+    const targetPassword = randomBytes(32).toString('base64url');
+    const targetHash = await hashPassword(targetPassword);
+    const db = await pool.connect();
+    try {
+      await db.query('begin');
+      const target = await db.query('select id from "user" where id=$1 and email=$2 and banned=true and "banReason"=$3 for update',
+        [targetId, targetEmail, 'Synthetic employee pilot retired']);
+      const active = await db.query('select 1 from "managedRealmMembership" where "userId"=$1 and status=\'active\'', [targetId]);
+      if (target.rowCount !== 1 || active.rowCount) throw Error();
+      const credential = await db.query('update account set password=$3,"updatedAt"=now() where "userId"=$1 and "providerId"=$2',
+        [targetId, 'credential', targetHash]);
+      if (credential.rowCount !== 1) throw Error();
+      await db.query('delete from "session" where "userId"=$1', [targetId]);
+      await db.query('delete from "twoFactor" where "userId"=$1', [targetId]);
+      await db.query('update "user" set banned=false,"banReason"=null,"banExpires"=null,"twoFactorEnabled"=false where id=$1', [targetId]);
+      await db.query('commit');
+    } catch { await db.query('rollback').catch(()=>{}); throw Error(); }
+    finally { db.release(); }
+    const target = await loginMfa(env, targetEmail, targetPassword);
+    const session = async () => {
+      const response = await fetch(`${origin}/api/auth/get-session`, { headers: {
+        'x-rg-staging-token': env.AUTH_STAGING_ACCESS_TOKEN, cookie: target.header(),
+      } });
+      if (!response.ok) throw Error();
+      const value = await response.json();
+      if (value?.user?.id !== targetId || typeof value.session?.id !== 'string') throw Error();
+      return value.session.id;
+    };
+    const originalSession = await session();
+    const membership = action => post(env, 'managed/admin/memberships', { realmId:realm, userId:targetId, action }, admin);
+    attempted = true;
+    const grant = await membership('grant');
+    if (!grant.ok || !grant.changed) throw Error();
+    const revoke = await membership('revoke');
+    if (!revoke.ok || !revoke.changed || revoke.warning) throw Error();
+    attempted = false;
+    if (await session() !== originalSession) throw Error();
+    const until = Date.now()+150000;
+    let delivered = false;
+    while (Date.now() < until) {
+      const {rows:[event]} = await pool.query(`select status from "managedRealmLogoutOutbox"
+        where "realmId"=$1 and "userId"=$2 and "clientId"=$3 order by version desc limit 1`,
+      [realm,targetId,'rg-vmms-employee-pilot-oidc-v1']);
+      if (event?.status === 'delivered') { delivered = true; break; }
+      await new Promise(resolve=>setTimeout(resolve,3000));
+    }
+    if (!delivered) throw Error();
+    console.log('Synthetic fresh-MFA grant/revoke, signed delivery and central session preservation verified.');
+  } finally {
+    if (admin && attempted) await post(env,'managed/admin/memberships',{realmId:realm,userId:targetId,action:'revoke'},admin).catch(()=>{});
+    await pool.end();
+  }
+}
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const operation = { seed, prove, cleanup }[process.argv[2]];
+    const operation = { seed, prove, scopedProve, cleanup }[process.argv[2]];
     if (!operation) throw Error();
     await operation(process.env);
     console.log('Synthetic staging operation completed.');
