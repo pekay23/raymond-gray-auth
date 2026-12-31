@@ -45,13 +45,15 @@ export async function proveEmployeeOidc({cookie,gateToken,expectedSubject}){
     phase='authorization-response';
     const redirectUrl=async response=>{
       if(response.status>=300&&response.status<400) return new URL(response.headers.get('location'),origin);
-      assert.equal(response.status,200,'Provider request rejected');
+      if(response.status!==200) throw Error('Provider request rejected');
       const body=await response.json();
       assert.equal(body.redirect,true,'Provider did not redirect');
       assert.equal(typeof body.url,'string');
       return new URL(body.url);
     };
     const auth=await browser(authorize);
+    if(auth.status>=400) phase=`authorization-http-${String(auth.status)}`;
+    else if(auth.status===200) phase='authorization-body';
     let location=await redirectUrl(auth);
     if(location.origin===origin&&location.pathname==='/consent'){
       phase='consent';

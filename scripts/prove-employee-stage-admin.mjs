@@ -188,7 +188,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     await operation(process.env);
     console.log('Synthetic staging operation completed.');
   } catch (error) {
-    const safe = /^(oidc-(discovery|authorization-build|authorization-response|consent|callback-location|callback-exchange|logout|logout-confirmation)|membership-revoke-failed|membership-session-revocation-warning)$/;
+    const safe = /^(oidc-(discovery|authorization-build|authorization-response|authorization-body|authorization-http-[1-5][0-9][0-9]|consent|callback-location|callback-exchange|logout|logout-confirmation)|membership-revoke-failed|membership-session-revocation-warning)$/;
     console.error(safe.test(error.message) ? error.message : 'Synthetic staging operation failed; review protected cleanup state.');
     process.exitCode = 1;
   }
