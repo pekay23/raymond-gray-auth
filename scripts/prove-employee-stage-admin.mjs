@@ -104,7 +104,7 @@ async function loginMfa(env, email, password) {
 }
 async function prove(env) {
   const pool = await poolFor(env);
-  let admin, granted = false, grantAttempted = false;
+  let admin, proofError, granted = false, grantAttempted = false;
   try {
     const deadline = Date.now() + 180000;
     while (true) {
@@ -147,10 +147,16 @@ async function prove(env) {
     const active = await pool.query('select 1 from "managedRealmMembership" where "userId"=$1 and "realmId"=$2 and status=\'active\'', [targetId, realm]);
     if (active.rowCount) throw Error();
     console.log('Synthetic fresh-MFA grant, signed OIDC callback/logout and revoke verified.');
+  } catch (error) {
+    proofError = error;
+    throw error;
   } finally {
     if (admin && (granted || grantAttempted)) {
       const result = await post(env, 'managed/admin/memberships', { realmId: realm, userId: targetId, action: 'revoke' }, admin).catch(() => null);
-      if (!result?.ok || result.warning) { await pool.end(); throw Error('protected revocation requires review'); }
+      if (!result?.ok || result.warning) {
+        console.error('Membership session revocation requires review; synthetic cleanup follows.');
+        if (!proofError) { await pool.end(); throw Error('membership-session-revocation-warning'); }
+      }
     }
     await pool.end();
   }
