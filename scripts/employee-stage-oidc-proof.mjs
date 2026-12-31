@@ -39,6 +39,11 @@ export async function proveEmployeeOidc({cookie,gateToken,expectedSubject}){
     const browser=async(url,init={})=>{
       const u=new URL(url);assert.equal(u.origin,origin);
       const headers=new Headers(init.headers);headers.set('cookie',cookie);headers.set('origin',origin);
+      if (!init.method || init.method === 'GET') {
+        headers.set('accept','text/html');
+        headers.set('sec-fetch-mode','navigate');
+        headers.set('sec-fetch-dest','document');
+      } else headers.set('accept','application/json');
       return gateFetch(u,{...init,headers});
     };
     phase='authorization-response';
