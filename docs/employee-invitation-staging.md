@@ -104,3 +104,97 @@ test separately exercises Better Auth signing, credential grant and MFA.
 The Google signup test uses a loopback-only provider fixture with signed
 synthetic ID tokens and real OAuth state validation. No test proves hosted
 Google signup or external delivery.
+
+## Protected Worker pilot
+
+The Worker implementation is disabled by default. Production rejects all
+pilot bindings. The preview ingress token remains mandatory for every route,
+including the token endpoint and browser assets. Automated browser requests
+must attach the gate only to the exact staging origin. Do not send it to Google
+or any other origin.
+
+The pilot uses the existing Auth preview endpoint in Neon project
+`broad-hill-03193529`, branch `br-late-boat-bdmon37g`, database
+`identity_preview_runtime`. It creates no compute or branch. The separate
+`cloudflare_employee_pilot` schema and grants require approval before use.
+Apply `provisioning/employee-pilot.sql` only with that schema on the search
+path, in a transaction as the database owner. Grant schema USAGE to
+`identity_eval_runtime`, SELECT/INSERT/UPDATE on `employee_invitation` and
+`employee_synthetic_delivery`, SELECT/INSERT on `employee_invitation_action`,
+and INSERT on `employee_invitation_audit`. Do not alter existing grants or
+other schemas. Check the role is non-superuser and non-BYPASSRLS.
+
+Register a distinct confidential service client in the existing staging
+provider using client_credentials only, client_secret_post, exact scope
+`employee.invitations`, and the exact linked resource
+`https://raymond-gray-auth-staging.mazisiparkes.workers.dev/internal/v1/vmms/invitations`.
+The provider enforces a 300-second resource TTL. Retain the secret only in
+approved protected custody and transfer it directly to the private VMMS
+Worker binding without logging. Use a separate staff OIDC client with
+`subjectType=public`; verify its client-to-realm assignment and approved
+callback independently. The Worker checks the service grant and subject type.
+The existing staging gate and digest secrets remain in protected custody.
+
+After independent approval of capacity, schema, registration and custody,
+use the staging workflow's manual dispatch on `auth-staging-candidate` with
+the pilot flag and the two distinct nonsecret client IDs. No production
+workflow is invoked. Ordinary pushes deploy with the pilot off. The
+workflow's GitHub environment alone does not currently enforce a human
+reviewer. Require the owner's reviewed change record before dispatch.
+
+The synthetic inbox stores authenticated AES-GCM ciphertext under a
+purpose-separated key derived from the existing preview digest key. The
+outbox is inserted atomically with the invitation. An authenticated retry
+drains queued delivery, and cancelled or superseded entries cannot be read.
+The inbox endpoint is available only in the gated pilot and accepts only
+`.test` recipients. No external email provider is called.
+
+Verify the private VMMS Worker and Auth with synthetic records. Check
+unauthenticated access, wrong issuer/audience/scope, duplicate and replay,
+expiry, resend, cancellation, verified Google subject and fresh MFA.
+The hosted preview Google provider currently disables signup. Local signed
+Google fixture tests prove the callback path, but hosted new-Google signup
+requires a separately approved synthetic provider fixture. Do not use real
+Google credentials or claim this as hosted proof. Existing authorized Auth
+admins must separately grant and revoke the dedicated realm after VMMS
+Operator site approval. Head appointment remains a separate MFA-protected
+VMMS action. Verify denial before both approvals and after revocation.
+
+Rollback by deploying the same staging artifact with the pilot flag off,
+revoking the scoped service client, and preserving audit records for review.
+Retire synthetic identities and inbox ciphertext under the approved cleanup
+plan. Do not drop shared schemas or change production.
+
+Local checks include `bun run test:employee-workerd` for actual local Workerd
+routing and encryption, `bun run test:employee-browser`, and
+`bun run test:unit` for the SQL lifecycle and provider tests.
+
+### Protected bootstrap
+
+The approved pilot uses the existing Auth staging Worker and the private
+no-route `raymond-gray-vmms-employee-stage` Worker. The public staff client
+`rg-vmms-employee-pilot-oidc-v1` is registered with S256 and only
+`https://localhost:18443/api/v1/auth/oidc/callback` and
+`https://localhost:18443/api/v1/auth/oidc/logout/callback`. Its dedicated
+realm is `rg-vmms-employee-pilot`. The banned synthetic bootstrap actor has
+no login credentials or memberships.
+
+After the private VMMS Worker exists in its disabled state, manually dispatch
+the Auth staging workflow on `auth-staging-candidate` with
+`bootstrap_employee_pilot=true`, `employee_pilot=false` and confirmation
+`rg-vmms-employee-pilot-v1`. The bootstrap generates a 24-hour scoped
+service secret inside the protected runner, stores its hash in the exact
+preview database, and writes the secret and existing staging gate directly to
+the fixed private VMMS Worker through Cloudflare's write-only secret API.
+No secret is returned to the operator. The client stays disabled until both
+bindings succeed. A collision or partial failure stops the bootstrap; review
+the disabled client and binding metadata before any recovery. Do not rerun
+blindly or rotate unrelated credentials. The runner needs the existing
+`NEON_API_KEY`, `CLOUDFLARE_API_TOKEN` and staging gate secret. Restrict
+workflow dispatch and repository write access to the approved release owners.
+
+Then manually dispatch the same staging workflow with `employee_pilot=true`,
+service ID `rg-vmms-employee-pilot-v1` and staff ID
+`rg-vmms-employee-pilot-oidc-v1`. Leave bootstrap false. Run the separate
+synthetic VMMS proof and obtain the authorized Auth administrator's explicit
+realm grant/revoke. Neither workflow promotes production.

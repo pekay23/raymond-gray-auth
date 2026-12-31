@@ -9,11 +9,11 @@ export function employeeServiceVerifier({ issuer, audience, clientId, jwks }) {
     const token = authorization.slice(7);
     if (!token || token.length > 16384) throw Error('unauthorized');
     const { payload } = await jwtVerify(token, jwks, {
-      issuer, audience, algorithms: ['EdDSA', 'RS256'], clockTolerance: 5,
+      issuer, audience, algorithms: ['EdDSA', 'RS256'], typ: 'at+jwt', clockTolerance: 5,
       requiredClaims: ['sub', 'iat', 'exp', 'client_id', 'scope'],
     });
     if (payload.aud !== audience || payload.client_id !== clientId ||
-        typeof payload.sub !== 'string' || !payload.sub ||
+        payload.sub !== clientId ||
         !Number.isFinite(payload.iat) || !Number.isFinite(payload.exp) ||
         payload.exp <= payload.iat || payload.exp - payload.iat > 300 ||
         payload.iat > Date.now() / 1000 + 5 ||

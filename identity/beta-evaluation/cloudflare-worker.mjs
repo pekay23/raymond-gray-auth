@@ -1,3 +1,4 @@
+import { createEmployeePilot, createEmployeePilotPool } from '../../provisioning/src/employee-worker-pilot.mjs';
 import { schemaReady } from './schema-readiness.mjs';
 import { createCloudflareAuth } from './auth.mjs';
 import { createManagedHandler } from './handler.mjs';
@@ -43,7 +44,7 @@ async function boundedRequest(request) {
 }
 
 // Injection points are solely for local synthetic adapter tests; deployment uses real factories.
-export function createCloudflareWorker({ createService = createCloudflareAuth, createHandler = createManagedHandler } = {}) {
+export function createCloudflareWorker({ createService = createCloudflareAuth, createHandler = createManagedHandler, createPilotPool = createEmployeePilotPool, createPilot = createEmployeePilot } = {}) {
   return { async fetch(request,env,ctx) {
     const origin = new URL(request.url).origin;
     const path = new URL(request.url).pathname;
@@ -53,7 +54,10 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
     if(origin !== (preview?previewOrigin:productionOrigin)) return response(403);
     if(preview && !(await checkPreviewToken(request,env))) return response(404);
     if(preview && env.AUTH_CLOUDFLARE_PREVIEW_ORIGIN!==previewOrigin) return response(503);
-    if(production && env.AUTH_PUBLIC_URL!==productionOrigin) return response(503);
+    if(production && (env.AUTH_PUBLIC_URL!==productionOrigin || env.AUTH_EMPLOYEE_PILOT_ENABLED || env.AUTH_EMPLOYEE_PILOT_CLIENT_ID || env.AUTH_EMPLOYEE_PILOT_OIDC_CLIENT_ID)) return response(503);
+    const pilotRoute = path.startsWith('/internal/v1/vmms/invitations') || path.startsWith('/employee-invitations/') ||
+      ['/employee-invitation.js','/employee-invitation.css'].includes(path);
+    if (pilotRoute && (!preview || env.AUTH_EMPLOYEE_PILOT_ENABLED !== 'true')) return response(404);
     // Root is a fixed entry point to the existing sign-in surface; never forward user-controlled query parameters.
     if(path==='/' && ['GET','HEAD'].includes(request.method)) return boundedHeaders(Response.redirect(new URL('/sign-in',origin),302),preview);
     if(['GET','HEAD'].includes(request.method) && (pages.has(path) || /^\/assets\/[A-Za-z0-9_./-]+$/.test(path))) {
@@ -61,10 +65,10 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
       const asset = new URL(pages.get(path)||path,origin);
       return boundedHeaders(await env.ASSETS.fetch(new Request(asset,{method:request.method})),preview);
     }
-    if(!path.startsWith('/api/auth/') && !(preview&&['/evaluation/step-up','/evaluation/capabilities'].includes(path))) return response(404);
+    if(!pilotRoute && !path.startsWith('/api/auth/') && !(preview&&['/evaluation/step-up','/evaluation/capabilities'].includes(path))) return response(404);
     // TOTP QR is rendered in the browser; never accept a TOTP secret in an HTTP query.
     if(path==='/api/auth/managed/qr-code') return response(404);
-    let service;
+    let service, pilotPool;
     const background = [];
     // Better Auth can send reset mail outside the response path. Keep the
     // request-local pool alive until those tasks finish, using the Worker
@@ -76,6 +80,11 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
       // Request-local PostgreSQL pool and Better Auth instance: no cross-request I/O handles.
       service=createService(env,origin,{backgroundTask});
       if(service.verifyDatabaseScope) await service.verifyDatabaseScope();
+      if (pilotRoute) {
+        pilotPool = createPilotPool(env, origin);
+        const handler = await createPilot({ env, origin, service, pilotPool });
+        return boundedHeaders(await handler(safeRequest), true);
+      }
       if (path === '/api/auth/managed/readiness' && request.method === 'GET') {
         return response(await schemaReady(service.pool) ? 200 : 503);
       }
@@ -84,6 +93,7 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
       return production ? allowVmmsLogoutConfirmationRedirect(safeRequest,result) : result;
     } catch {return response(503,'Service unavailable');}
     finally {
+      if (pilotPool) await pilotPool.close().catch(()=>{});
       if (service) {
         if (background.length && ctx?.waitUntil) {
           ctx.waitUntil(Promise.allSettled(background).then(() => service.close()).catch(() => {}));

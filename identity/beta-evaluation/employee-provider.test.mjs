@@ -14,11 +14,11 @@ import pg from 'pg';
 
 test('maintained provider issues a bounded employee service token and validates a linked session', { timeout: 60000 }, async () => {
   const db = await PGlite.create();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55463 });
-  const pool = new pg.Pool({ connectionString: 'postgresql://synthetic:synthetic@127.0.0.1:55463/identity_evaluation', max: 1 });
+  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55470 });
+  const pool = new pg.Pool({ connectionString: 'postgresql://synthetic:synthetic@127.0.0.1:55470/identity_evaluation', max: 1 });
   try {
     await socket.start();
-    const origin = 'http://localhost:55463';
+    const origin = 'http://localhost:55470';
     const issuer = `${origin  }/api/auth`, audience = 'https://provisioning.example.test';
     const auth = betterAuth({
       baseURL: origin, database: pool, secret: 'synthetic-employee-provider-test-only-not-a-real-secret',

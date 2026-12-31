@@ -10,9 +10,9 @@ test('service tokens require exact issuer audience caller scope and short lifeti
   const verify = employeeServiceVerifier({ issuer, audience, clientId: 'vmms-worker', jwks: createLocalJWKSet({ keys: [key] }) });
   const sign = async (changes = {}, lifetime = 120) => new SignJWT({
     client_id: 'vmms-worker', scope: 'employee.invitations', ...changes,
-  }).setProtectedHeader({ alg: 'RS256', kid: 'test' }).setIssuer(issuer).setAudience(audience)
-    .setSubject('service-subject').setIssuedAt().setExpirationTime(Math.floor(Date.now() / 1000) + lifetime).sign(privateKey);
-  assert.deepEqual(await verify(`Bearer ${  await sign()}`), { subject: 'service-subject' });
+  }).setProtectedHeader({ alg: 'RS256', kid: 'test', typ: 'at+jwt' }).setIssuer(issuer).setAudience(audience)
+    .setSubject('vmms-worker').setIssuedAt().setExpirationTime(Math.floor(Date.now() / 1000) + lifetime).sign(privateKey);
+  assert.deepEqual(await verify(`Bearer ${  await sign()}`), { subject: 'vmms-worker' });
   for (const token of [await sign({ client_id: 'other' }), await sign({ scope: 'admin' }), await sign({}, 600)]) {
     await assert.rejects(verify(`Bearer ${  token}`));
   }

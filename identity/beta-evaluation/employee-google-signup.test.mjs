@@ -12,8 +12,8 @@ import { EmployeeStagingInvitations, employeeGoogleSignupBefore, createEmployeeS
 
 test('invited Google signup uses verified provider callback and rejects uninvited identities', { timeout: 60000 }, async () => {
   const db = await PGlite.create();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55465 });
-  const pool = new pg.Pool({ connectionString: 'postgresql://synthetic:synthetic@127.0.0.1:55465/identity_evaluation', max: 1 });
+  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55471 });
+  const pool = new pg.Pool({ connectionString: 'postgresql://synthetic:synthetic@127.0.0.1:55471/identity_evaluation', max: 1 });
   const { privateKey, publicKey } = await generateKeyPair('RS256');
   const jwk = { ...await exportJWK(publicKey), kid: 'synthetic-google', alg: 'RS256', use: 'sig' };
   let nonce, email = 'head@example.test', app;
@@ -31,7 +31,7 @@ test('invited Google signup uses verified provider callback and rejects uninvite
     await new Promise(resolve => provider.listen(0, '127.0.0.1', resolve));
     const endpoint = `http://127.0.0.1:${provider.address().port}`;
     await db.exec(await readFile(new URL('../../provisioning/employee-staging.sql', import.meta.url), 'utf8'));
-    const origin = 'http://localhost:55465';
+    const origin = 'http://localhost:55471';
     let message;
     // PGlite's socket supports a single connection. Use its in-process API for
     // the isolated invitation store while Better Auth owns the socket.

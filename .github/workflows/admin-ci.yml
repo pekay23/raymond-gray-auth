@@ -51,3 +51,6 @@ jobs:
 
       - name: Verify isolated employee invitation confirmation
         run: bun run test:employee-browser
+
+      - name: Verify isolated employee Worker in local Workerd
+        run: bun run test:employee-workerd
