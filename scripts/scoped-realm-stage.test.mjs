@@ -8,8 +8,9 @@ import { scopedRealmStage } from './scoped-realm-stage.mjs';
 test('protected scoped bootstrap, verification and retirement use only the isolated target', { timeout: 60000 }, async () => {
   const db = new PGlite();
   const env = { GITHUB_ACTIONS:'true', GITHUB_REF:'refs/heads/codex/employee-invite-staging',
-    CONFIRM_SCOPE:'rg-vmms-membership-read-pilot-v1', NEON_API_KEY:'synthetic', CLOUDFLARE_API_TOKEN:'synthetic' };
-  let secret, privateBinding = false;
+    CONFIRM_SCOPE:'rg-vmms-membership-read-pilot-v1', NEON_API_KEY:'synthetic', CLOUDFLARE_API_TOKEN:'synthetic',
+    AUTH_STAGING_ACCESS_TOKEN:'synthetic-gate' };
+  let secret, privateBinding = false, gateBinding = false;
   const fetcher = async (url, options = {}) => {
     const path = String(url);
     if (path.startsWith('https://console.neon.tech/api/v2/projects/broad-hill-03193529/connection_uri')) {
@@ -21,15 +22,20 @@ test('protected scoped bootstrap, verification and retirement use only the isola
     if (path.endsWith('/settings')) return Response.json({success:true,result:{bindings:[
       {name:'AUTH_EMPLOYEE_STAGE',type:'service',service:'raymond-gray-auth-staging'},
       {name:'VMMS_EMPLOYEE_STAGE_ENABLED',type:'plain_text',text:'disabled'},
-      {name:'AUTH_STAGING_ACCESS_TOKEN',type:'secret_text'},
+      ...(gateBinding ? [{name:'AUTH_STAGING_ACCESS_TOKEN',type:'secret_text'}] : []),
       ...(privateBinding ? [{name:'VMMS_REALM_STAGE_CLIENT_SECRET',type:'secret_text'}] : []),
     ]}});
     if (path.endsWith('/secrets') && options.method === 'PUT') {
-      const data = JSON.parse(options.body); assert.equal(data.name,'VMMS_REALM_STAGE_CLIENT_SECRET');
-      secret = data.text; privateBinding = true; return Response.json({success:true,result:{}});
+      const data = JSON.parse(options.body);
+      if (data.name === 'AUTH_STAGING_ACCESS_TOKEN') { assert.equal(data.text,env.AUTH_STAGING_ACCESS_TOKEN); gateBinding = true; }
+      else { assert.equal(data.name,'VMMS_REALM_STAGE_CLIENT_SECRET'); secret = data.text; privateBinding = true; }
+      return Response.json({success:true,result:{}});
     }
     if (path.endsWith('/secrets/VMMS_REALM_STAGE_CLIENT_SECRET') && options.method === 'DELETE') {
       privateBinding = false; secret = undefined; return Response.json({success:true,result:{}});
+    }
+    if (path.endsWith('/secrets/AUTH_STAGING_ACCESS_TOKEN') && options.method === 'DELETE') {
+      gateBinding = false; return Response.json({success:true,result:{}});
     }
     throw Error('unexpected target');
   };
@@ -60,6 +66,7 @@ test('protected scoped bootstrap, verification and retirement use only the isola
     await assert.rejects(scopedRealmStage(env,'bootstrap',{fetcher,makePool}));
     await scopedRealmStage(env,'retire',{fetcher,makePool});
     assert.equal(privateBinding,false);
+    assert.equal(gateBinding,false);
     assert.equal((await db.query('select disabled from "oauthClient" where "clientId"=$1',[env.CONFIRM_SCOPE])).rows[0].disabled,true);
   } finally { await db.close(); }
 });

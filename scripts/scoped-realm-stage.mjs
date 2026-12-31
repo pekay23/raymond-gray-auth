@@ -20,7 +20,8 @@ export async function scopedRealmStage(env, mode, { fetcher = fetch, makePool = 
   readMigration = () => readFile(new URL('../identity/beta-evaluation/migrations/008_scoped_realm_logout.sql', import.meta.url), 'utf8') } = {}) {
   if (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_REF !== 'refs/heads/codex/employee-invite-staging' ||
       !['bootstrap','verify','inspect','retire'].includes(mode) || env.CONFIRM_SCOPE !== service ||
-      !env.NEON_API_KEY || !env.CLOUDFLARE_API_TOKEN) throw Error('configuration rejected');
+      !env.NEON_API_KEY || !env.CLOUDFLARE_API_TOKEN ||
+      (mode === 'bootstrap' && !env.AUTH_STAGING_ACCESS_TOKEN)) throw Error('configuration rejected');
   const cfBase = `https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/${worker}`;
   async function cf(path, method = 'GET', body) {
     const result = await fetcher(cfBase + path, { method, headers: {
@@ -38,7 +39,8 @@ export async function scopedRealmStage(env, mode, { fetcher = fetch, makePool = 
       !bindings.some(b => b.name === 'AUTH_EMPLOYEE_STAGE' && b.type === 'service' && b.service === 'raymond-gray-auth-staging') ||
       !bindings.some(b => b.name === 'VMMS_EMPLOYEE_STAGE_ENABLED' && b.type === 'plain_text' && b.text === 'disabled') ||
       bindings.some(b => b.name === 'VMMS_REALM_STAGE_ENABLED' && b.text !== 'disabled') ||
-      !bindings.some(b => b.name === 'AUTH_STAGING_ACCESS_TOKEN' && b.type === 'secret_text') ||
+      (mode === 'bootstrap' && bindings.some(b => b.name === 'AUTH_STAGING_ACCESS_TOKEN')) ||
+      (['verify','retire'].includes(mode) && !bindings.some(b => b.name === 'AUTH_STAGING_ACCESS_TOKEN' && b.type === 'secret_text')) ||
       (mode === 'bootstrap' && bindings.some(b => b.name === secretName)) ||
       (['verify','retire'].includes(mode) && !bindings.some(b => b.name === secretName && b.type === 'secret_text'))) {
     throw Error('private worker scope rejected');
@@ -69,7 +71,8 @@ export async function scopedRealmStage(env, mode, { fetcher = fetch, makePool = 
         exists(select 1 from "oauthClient" where "clientId"=$2) as reader_exists,
         exists(select 1 from "oauthResource" where identifier=$4) as resource_exists`,
       [staff,service,scopedStageConfig.backchannelUri,audience]);
-      return {...state, reader_binding:bindings.some(b=>b.name===secretName && b.type==='secret_text')};
+      return {...state, reader_binding:bindings.some(b=>b.name===secretName && b.type==='secret_text'),
+        gate_binding:bindings.some(b=>b.name==='AUTH_STAGING_ACCESS_TOKEN' && b.type==='secret_text')};
     } else if (mode === 'bootstrap') {
       phase = 'registration-preflight';
       const { rows:[staffRow] } = await db.query(`select "subjectType",disabled,"backchannelLogoutUri",
@@ -97,6 +100,7 @@ export async function scopedRealmStage(env, mode, { fetcher = fetch, makePool = 
       await db.query('insert into "oauthClientResource"(id,"clientId","resourceId","createdAt") values($1,$2,$3,now())', [randomUUID(),service,audience]);
       await db.query('commit'); committed = true;
       phase = 'binding';
+      await cf('/secrets','PUT',{ name:'AUTH_STAGING_ACCESS_TOKEN', type:'secret_text', text:env.AUTH_STAGING_ACCESS_TOKEN });
       await cf('/secrets','PUT',{ name:secretName, type:'secret_text', text:secret });
       phase = 'enable';
       await db.query('begin');
@@ -129,6 +133,7 @@ export async function scopedRealmStage(env, mode, { fetcher = fetch, makePool = 
       await db.query('update "oauthResource" set disabled=true,"updatedAt"=now() where identifier=$1',[audience]);
       await db.query('commit'); committed = true;
       await cf(`/secrets/${secretName}`,'DELETE');
+      await cf('/secrets/AUTH_STAGING_ACCESS_TOKEN','DELETE');
     }
   } catch (error) {
     if (db) await db.query('rollback').catch(()=>{});
