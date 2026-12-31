@@ -30,6 +30,7 @@
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "eslint": "^10",
+    "openid-client": "6.8.9",
     "playwright": "^1.66.1",
     "typescript": "^7"
   },

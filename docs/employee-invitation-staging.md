@@ -198,3 +198,22 @@ service ID `rg-vmms-employee-pilot-v1` and staff ID
 `rg-vmms-employee-pilot-oidc-v1`. Leave bootstrap false. Run the separate
 synthetic VMMS proof and obtain the authorized Auth administrator's explicit
 realm grant/revoke. Neither workflow promotes production.
+
+### Temporary administrator proof
+
+The separately approved synthetic administrator proof runs only on the isolated
+feature branch through the protected `auth-staging` environment. The Auth
+staging pilot and private VMMS worker must both be disabled first. Dispatch
+`prove_employee_admin=true` with confirmation
+`da248254-cc80-53e0-858b-f824b79177fe`; leave other operations off.
+
+The runner creates one temporary synthetic identity and waits at most three
+minutes for the database owner to assign its explicit administrator record.
+The owner must verify the exact synthetic identity, record the grant, and
+remove that administrator record after the run. No existing identity is used.
+The runner enrolls MFA through Better Auth, grants the dedicated realm through
+the protected administrator API, exercises signed public PKCE OIDC over a
+loopback HTTPS callback, then revokes through the same API. It retires the
+synthetic credentials and sessions in an always-run cleanup step. Review
+cleanup and audit results even if the job fails. The OIDC callback harness is
+a protocol proof, with VMMS application behavior covered by its separate tests.
