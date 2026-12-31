@@ -6,6 +6,8 @@
     "test:passkey": "node scripts/smoke-local-passkey.mjs",
     "test:theme": "node scripts/smoke-login-theme.mjs",
     "test:persistence": "node scripts/smoke-local-persistence.mjs",
+    "test:employee-workerd": "node provisioning/workerd/run-employee-workerd.mjs",
+    "test:employee-browser": "node --test provisioning/browser/employee-invitation.test.mjs",
     "test:provisioning": "node --test provisioning/test/*.test.mjs",
     "test:provisioning:postgres": "node provisioning/test/run-postgres-integration.mjs",
     "test:provisioning:staging": "node provisioning/test/real-services-stage.mjs",
@@ -21,13 +23,14 @@
     "lint": "eslint . --max-warnings 0",
     "test": "bun test",
     "audit:repository": "node scripts/audit-repository-size.mjs",
-    "test:unit": "node --test identity/beta-evaluation/managed-rate-limit.test.mjs identity/beta-evaluation/durable-rate-limit.test.mjs identity/beta-evaluation/central-suspension.test.mjs identity/beta-evaluation/recovery-code-lifecycle.test.mjs identity/beta-evaluation/session-revocation-audit.test.mjs identity/beta-evaluation/identity-restore.test.mjs identity/beta-evaluation/identity-restore-auth.test.mjs identity/beta-evaluation/redirect-handoff.test.mjs identity/beta-evaluation/release-rehearsal.test.mjs identity/beta-evaluation/schema-readiness.test.mjs identity/beta-evaluation/client-operations.test.mjs identity/beta-evaluation/reset-availability.test.mjs identity/beta-evaluation/password-reset.test.mjs identity/beta-evaluation/password-reset-mail.test.mjs identity/beta-evaluation/sign-in-landing.test.mjs identity/beta-evaluation/logout-confirmation-csp.test.mjs identity/src/evaluation-config.test.mjs identity/beta-evaluation/auth.test.mjs identity/beta-evaluation/preview-guard.test.mjs identity/beta-evaluation/production-guard.test.mjs identity/beta-evaluation/control-plane.test.mjs identity/beta-evaluation/mfa-assurance.test.mjs identity/beta-evaluation/mfa-oidc-assurance.test.mjs identity/beta-evaluation/mfa.test.mjs identity/beta-evaluation/tests/client-editor.test.mjs provisioning/test/app.test.mjs provisioning/test/domain.test.mjs provisioning/test/service-auth.test.mjs provisioning/test/worker.test.mjs",
+    "test:unit": "node --test scripts/bootstrap-employee-pilot.test.mjs scripts/seed-employee-pilot-fixture.test.mjs scripts/retire-employee-pilot-fixture.test.mjs identity/beta-evaluation/employee-pilot-config.test.mjs identity/beta-evaluation/employee-google-signup.test.mjs identity/beta-evaluation/employee-provider.test.mjs identity/beta-evaluation/managed-rate-limit.test.mjs identity/beta-evaluation/durable-rate-limit.test.mjs identity/beta-evaluation/central-suspension.test.mjs identity/beta-evaluation/recovery-code-lifecycle.test.mjs identity/beta-evaluation/session-revocation-audit.test.mjs identity/beta-evaluation/identity-restore.test.mjs identity/beta-evaluation/identity-restore-auth.test.mjs identity/beta-evaluation/redirect-handoff.test.mjs identity/beta-evaluation/release-rehearsal.test.mjs identity/beta-evaluation/schema-readiness.test.mjs identity/beta-evaluation/client-operations.test.mjs identity/beta-evaluation/reset-availability.test.mjs identity/beta-evaluation/password-reset.test.mjs identity/beta-evaluation/password-reset-mail.test.mjs identity/beta-evaluation/sign-in-landing.test.mjs identity/beta-evaluation/logout-confirmation-csp.test.mjs identity/src/evaluation-config.test.mjs identity/beta-evaluation/auth.test.mjs identity/beta-evaluation/preview-guard.test.mjs identity/beta-evaluation/production-guard.test.mjs identity/beta-evaluation/control-plane.test.mjs identity/beta-evaluation/scoped-realm-logout.test.mjs identity/beta-evaluation/mfa-assurance.test.mjs identity/beta-evaluation/mfa-oidc-assurance.test.mjs identity/beta-evaluation/mfa.test.mjs identity/beta-evaluation/tests/client-editor.test.mjs provisioning/test/app.test.mjs provisioning/test/domain.test.mjs provisioning/test/service-auth.test.mjs provisioning/test/worker.test.mjs provisioning/test/employee-staging.test.mjs provisioning/test/employee-trust.test.mjs provisioning/test/employee-worker.test.mjs",
     "test:ui": "node identity/beta-evaluation/scripts/build-ui.mjs && node --test identity/beta-evaluation/tests/redesign-shell.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1",
     "@types/node": "^26.6.12",
     "eslint": "^10",
+    "openid-client": "6.8.9",
     "playwright": "^1.66.1",
     "typescript": "^7"
   },
