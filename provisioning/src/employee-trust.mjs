@@ -1,4 +1,5 @@
 import { jwtVerify } from 'jose';
+import { hasFreshMfa } from '../../identity/beta-evaluation/mfa-assurance.mjs';
 
 // Verification only. Token issuance must use the maintained provider's
 // client-credentials flow after a separately reviewed client registration.
@@ -8,7 +9,7 @@ export function employeeServiceVerifier({ issuer, audience, clientId, jwks }) {
     const token = authorization.slice(7);
     if (!token || token.length > 16384) throw Error('unauthorized');
     const { payload } = await jwtVerify(token, jwks, {
-      issuer, audience, algorithms: ['RS256'], clockTolerance: 5,
+      issuer, audience, algorithms: ['EdDSA', 'RS256'], clockTolerance: 5,
       requiredClaims: ['sub', 'iat', 'exp', 'client_id', 'scope'],
     });
     if (payload.aud !== audience || payload.client_id !== clientId ||
@@ -27,6 +28,7 @@ export function employeeVerifiedSession({ auth, issuer, resolveSubject, hasGoogl
   return async request => {
     const current = await auth.api.getSession({ headers: new Headers(request.headers) });
     if (!current?.user?.id || current.user.emailVerified !== true ||
+        !hasFreshMfa(current.session, current.user) ||
         !await hasGoogleAccount(current.user.id)) return null;
     const subject = await resolveSubject(current);
     if (typeof subject !== 'string' || !subject) return null;

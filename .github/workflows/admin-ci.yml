@@ -6,12 +6,14 @@ on:
     branches: [main, develop]
     paths:
       - 'identity/beta-evaluation/**'
+      - 'provisioning/**'
       - 'package.json'
       - '.github/workflows/admin-ci.yml'
   pull_request:
     branches: [main, develop]
     paths:
       - 'identity/beta-evaluation/**'
+      - 'provisioning/**'
       - 'package.json'
       - '.github/workflows/admin-ci.yml'
 
@@ -46,3 +48,6 @@ jobs:
 
       - name: Verify isolated browser OIDC and realm denial
         run: node --test identity/beta-evaluation/web-oidc-flow.test.mjs
+
+      - name: Verify isolated employee invitation confirmation
+        run: bun run test:employee-browser

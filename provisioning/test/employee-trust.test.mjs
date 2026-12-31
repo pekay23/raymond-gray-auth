@@ -20,11 +20,12 @@ test('service tokens require exact issuer audience caller scope and short lifeti
 });
 
 test('verified session requires Google linkage and explicit subject mapping', async () => {
-  const auth = { api: { getSession: async () => ({ user: { id: 'user', email: 'head@example.test', emailVerified: true } }) } };
+  const auth = { api: { getSession: async () => ({ session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date() }, user: { id: 'user', email: 'head@example.test', emailVerified: true, twoFactorEnabled: true } }) } };
   const options = { auth, issuer: 'https://auth.example.test/api/auth', resolveSubject: async () => 'oidc-subject', hasGoogleAccount: async () => true };
   assert.deepEqual(await employeeVerifiedSession(options)({ headers: {} }), {
     issuer: options.issuer, subject: 'oidc-subject', email: 'head@example.test', emailVerified: true,
   });
+  assert.equal(await employeeVerifiedSession({ ...options, auth: { api: { getSession: async () => ({ user: { id: 'user', emailVerified: true, twoFactorEnabled: false } }) } } })({ headers: {} }), null);
   assert.equal(await employeeVerifiedSession({ ...options, hasGoogleAccount: async () => false })({ headers: {} }), null);
   assert.equal(await employeeVerifiedSession({ ...options, resolveSubject: async () => null })({ headers: {} }), null);
 });

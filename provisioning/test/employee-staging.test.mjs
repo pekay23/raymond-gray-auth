@@ -49,10 +49,10 @@ test('isolated employee invitation lifecycle and service boundary', async () => 
     assert.equal((await post(resend, {}, { ...headers, 'idempotency-key': randomUUID() })).statusCode, 409);
     const claim = `/employee-invitations/${  id  }/claim`;
     const browserHeaders = { origin: 'https://auth.example.test', cookie: 'synthetic-session' };
-    assert.equal((await post(claim, { token: messages[0].token }, browserHeaders)).statusCode, 403);
-    assert.equal((await post(claim, { token: messages[1].token }, { ...browserHeaders, cookie: '' })).statusCode, 403);
-    assert.equal((await post(claim, { token: messages[1].token }, browserHeaders)).statusCode, 200);
-    assert.equal((await post(claim, { token: messages[1].token }, browserHeaders)).statusCode, 403);
+    assert.equal((await post(claim, { consent: true, token: messages[0].token }, browserHeaders)).statusCode, 403);
+    assert.equal((await post(claim, { consent: true, token: messages[1].token }, { ...browserHeaders, cookie: '' })).statusCode, 403);
+    assert.equal((await post(claim, { consent: true, token: messages[1].token }, browserHeaders)).statusCode, 200);
+    assert.equal((await post(claim, { consent: true, token: messages[1].token }, browserHeaders)).statusCode, 403);
     const status = await app.inject({ url: `${base  }/${  id}`, headers });
     assert.deepEqual(status.json().identity, { issuer: session.issuer, subject: session.subject });
     const id2 = randomUUID();

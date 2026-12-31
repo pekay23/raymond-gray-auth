@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accept employee invitation · Raymond Gray</title>
+<link rel="stylesheet" href="/employee-invitation.css">
+<script type="module" src="/employee-invitation.js"></script>
+</head>
+<body>
+<main>
+<p class="brand">Raymond Gray Identity</p>
+<section aria-labelledby="title">
+<h1 id="title">Accept your invitation</h1>
+<p>Sign in with the Google account that received this invitation and complete your authenticator verification.</p>
+<button type="button" id="google">Continue with Google</button>
+<p>After signing in, <a href="/account#methods" target="_blank" rel="noopener noreferrer">set up or verify your authenticator</a> if needed, then return to this page. Your application will confirm your access separately.</p>
+<form id="accept">
+<label><input type="checkbox" required> I confirm that I want to accept this invitation.</label>
+<button type="submit">Accept invitation</button>
+</form>
+<p id="status" role="status" aria-live="polite"></p>
+</section>
+</main>
+</body>
+</html>

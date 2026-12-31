@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -114,6 +115,17 @@ export class EmployeeStagingInvitations {
     if (result.fresh && action === 'resend') await this.send(id, token, result.email);
     return this.status(id, actor);
   }
+  async validProof(id, token, email) {
+    if (!uuid.test(id) || typeof token !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(token)) return false;
+    const result = await this.pool.connect();
+    try {
+      const { rows } = await result.query('SELECT email,state,expires_at,claim_digest FROM employee_invitation WHERE operation_id=$1', [id]);
+      const row = rows[0];
+      return Boolean(row && ['invitation_sent', 'delivery_uncertain'].includes(row.state) &&
+        new Date(row.expires_at) > this.now() && matches(row.claim_digest, digest(token)) &&
+        (email === undefined || row.email === String(email).trim().toLowerCase()));
+    } finally { result.release(); }
+  }
   async claim(id, token, session) {
     // session must come from a verified Better Auth server session, never request JSON.
     if (typeof session?.subject !== 'string' || !session.subject || session.issuer !== this.issuer || session.emailVerified !== true ||
@@ -130,6 +142,26 @@ export class EmployeeStagingInvitations {
       return publicStatus({ ...row, state: 'enrolled', issuer: session.issuer, subject: session.subject });
     });
   }
+}
+
+const proofCookie = '__Host-rg-employee-invite';
+export function employeeInvitationProof(headers) {
+  const cookie = new Headers(headers).get('cookie') || '';
+  const value = cookie.split(';').map(part => part.trim()).find(part => part.startsWith(`${proofCookie}=`))?.slice(proofCookie.length + 1);
+  if (!value) return null;
+  const [id, token, extra] = value.split('.');
+  return !extra && uuid.test(id) && /^[A-Za-z0-9_-]{43}$/.test(token || '') ? { id, token } : null;
+}
+
+// Compose ahead of the existing signup policy only in a reviewed staging integration.
+// Better Auth validates OAuth state and Google identity before invoking the user hook.
+export function employeeGoogleSignupBefore(invitations) {
+  return async (user, context) => {
+    if (!user?.emailVerified || context?.path !== '/callback/:id' || context?.params?.id !== 'google') return false;
+    const proof = employeeInvitationProof(context.request?.headers || context.headers);
+    if (!proof || !await invitations.validProof(proof.id, proof.token, user.email)) return false;
+    return { data: user };
+  };
 }
 
 export async function createEmployeeStagingApp({ invitations, verifyService, getVerifiedSession, origin }) {
@@ -156,10 +188,39 @@ export async function createEmployeeStagingApp({ invitations, verifyService, get
     app.post(`${base  }/:id/${  action}`, async request =>
       invitations.action(request.params.id, action, request.headers['idempotency-key'], await actor(request)));
   }
-  app.post('/employee-invitations/:id/claim', async request => {
-    if (request.headers.origin !== origin) throw failure(403, 'claim_denied');
+  const securityHeaders = {
+    'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
+    'content-security-policy': 'default-src \'none\'; script-src \'self\'; style-src \'self\'; connect-src \'self\'; base-uri \'none\'; form-action \'self\'; frame-ancestors \'none\'',
+    'x-content-type-options': 'nosniff',
+  };
+  for (const [route, file, type] of [
+    ['/employee-invitations/:id', 'employee-invitation.html', 'text/html; charset=utf-8'],
+    ['/employee-invitation.js', 'employee-invitation.js', 'text/javascript; charset=utf-8'],
+    ['/employee-invitation.css', 'employee-invitation.css', 'text/css; charset=utf-8'],
+  ]) {
+    app.get(route, async (request, reply) => {
+      if (request.params?.id && !uuid.test(request.params.id)) throw failure(404, 'not_found');
+      return reply.headers(securityHeaders).type(type).send(await readFile(new URL(`../web/${  file}`, import.meta.url)));
+    });
+  }
+  app.post('/employee-invitations/:id/start', async (request, reply) => {
+    if (request.headers.origin !== origin || !await invitations.validProof(request.params.id, request.body?.token)) throw failure(403, 'claim_denied');
+    const value = `${request.params.id}.${request.body.token}`;
+    return reply.header('set-cookie', `${proofCookie}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=600`)
+      .header('cache-control', 'no-store').send({ ok: true });
+  });
+  app.get('/employee-invitations/:id/proof', async (request, reply) => {
+    const proof = employeeInvitationProof(request.headers);
+    return reply.header('cache-control', 'no-store').send({ available: Boolean(proof && proof.id === request.params.id &&
+      await invitations.validProof(proof.id, proof.token)) });
+  });
+  app.post('/employee-invitations/:id/claim', async (request, reply) => {
+    if (request.headers.origin !== origin || request.body?.consent !== true) throw failure(403, 'claim_denied');
     const session = await getVerifiedSession(request);
-    const result = await invitations.claim(request.params.id, request.body?.token, session);
+    const proof = employeeInvitationProof(request.headers);
+    const token = request.body?.token || (proof?.id === request.params.id ? proof.token : undefined);
+    const result = await invitations.claim(request.params.id, token, session);
+    if (proof?.id === request.params.id) reply.header('set-cookie', `${proofCookie}=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0`);
     return { state: result.state };
   });
   return app;
