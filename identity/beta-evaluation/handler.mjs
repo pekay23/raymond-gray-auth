@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { validateClientRegistration } from './client-registration-policy.mjs';
 import { verifySessionTotpStepUp } from './step-up.mjs';
 import { hasFreshMfa } from './mfa-assurance.mjs';
@@ -60,16 +59,13 @@ function getActorId(request) {
 export function createManagedHandler({ auth, pool, origin, digestKey, durableRateLimit = false, ownerEmail, availableProviders = [], availablePasskeys = false, passwordResetAvailable = false, includeEvaluationRoutes = false, resendApiKey, emailFrom }) {
   const normalizedOrigin = new URL(origin).origin;
   const durableLimits = durableRateLimit ? createDurableRateLimitStorage(pool, digestKey) : null;
-  const controlPlane = createControlPlane({ auth, pool, origin: normalizedOrigin, ownerEmail, resendApiKey, emailFrom, revokeUserSessions: async (userId, _request, actorId) => {
-    // Called only after the membership route has checked fresh MFA and administrator authority.
-    const audit = action => pool.query(
-      'insert into "managedIdentityAudit"(id,"actorId",action,"targetType","targetId",purpose,outcome) values($1,$2,$3,$4,$5,$6,$7)',
-      [randomUUID(), actorId, action, 'user', userId, 'realm_membership', 'success'],
-    );
-    await audit('user.sessions_revocation_requested');
-    const context = await auth.$context;
-    await context.internalAdapter.deleteUserSessions(userId);
-    await audit('user.sessions_revoked');
+  const controlPlane = createControlPlane({ auth, pool, origin: normalizedOrigin, ownerEmail, resendApiKey, emailFrom, revokeUserSessions: async (userId, request) => {
+    const headers = new Headers(request.headers);
+    headers.set('origin', normalizedOrigin);
+    headers.set('content-type', 'application/json');
+    headers.delete('content-length');
+    const response = await auth.handler(new Request(`${normalizedOrigin}/api/auth/managed/admin/revoke-user-sessions`, { method: 'POST', headers, body: JSON.stringify({ userId }) }));
+    if (!response.ok) throw new Error('Could not revoke the user sessions.');
   } });
   return async request => {
     const url = new URL(request.url);
