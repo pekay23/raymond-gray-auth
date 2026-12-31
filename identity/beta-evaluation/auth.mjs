@@ -17,17 +17,6 @@ export function createEvaluationAuth(env = process.env, { clientPrivileges, incl
   return { ...createWithPool(config, pool, { clientPrivileges, includeOAuth, requireMfa, sendResetPassword, backgroundTask, additionalPlugins, secret: 'synthetic-local-evaluation-only-not-a-production-secret' }), origin: config.origin, availablePasskeys: true };
 }
 
-// A separate, empty Neon branch exists solely for synthetic evaluation.
-export function createBranchEvaluationAuth(connectionString, { clientPrivileges, includeOAuth = true, requireMfa = false } = {}) {
-  const url = new URL(connectionString);
-  if (url.protocol !== 'postgresql:' || url.hostname !== 'ep-raspy-grass-bdzmtr7w-pooler.c-8.us-east-2.aws.neon.tech' || !['/identity_evaluation', '/identity_preview_runtime'].includes(url.pathname) || url.searchParams.get('sslmode') !== 'require') {
-    throw new Error('Only the isolated identity evaluation branch is permitted.');
-  }
-  url.searchParams.set('sslmode', 'verify-full');
-  const config = readEvaluationConfig({});
-  return { ...createWithPool(config, new pg.Pool({ connectionString: url.href, max: 4, connectionTimeoutMillis: 10000 }), { clientPrivileges, includeOAuth, requireMfa, secret: 'synthetic-local-evaluation-only-not-a-production-secret' }), origin: config.origin, availablePasskeys: true };
-}
-
 export function createProtectedPreviewAuth(env = process.env, { clientPrivileges } = {}) {
   if (env.VERCEL_ENV !== 'preview' || !/^raymond-gray-auth-[a-z0-9-]+\.vercel\.app$/.test(env.VERCEL_URL || '') || !env.AUTH_PREVIEW_PROJECT_ID || env.VERCEL_PROJECT_ID !== env.AUTH_PREVIEW_PROJECT_ID) throw new Error('Protected synthetic preview configuration required.');
   return createPreviewAuthForOrigin(env, `https://${env.VERCEL_URL}`, { clientPrivileges });
