@@ -18,82 +18,91 @@ const random=()=>randomBytes(32).toString('base64url');
 
 export async function proveEmployeeOidc({cookie,gateToken,expectedSubject}){
   assert.ok(cookie&&gateToken&&expectedSubject,'Protected synthetic session required');
-  const gateFetch=async(input,init={})=>{
-    const req=new Request(input,init);
-    assert.equal(new URL(req.url).origin,origin,'Unexpected provider origin');
-    const headers=new Headers(req.headers);headers.set('x-rg-staging-token',gateToken);
-    return fetch(new Request(req,{headers,redirect:'manual'}));
-  };
-  const config=await oidc.discovery(new URL(issuer),clientId,undefined,oidc.None(),{[oidc.customFetch]:gateFetch});
-  assert.equal(config.serverMetadata().issuer,issuer);
-  oidc.enableNonRepudiationChecks(config);
-  const verifier=oidc.randomPKCECodeVerifier(),state=oidc.randomState(),nonce=oidc.randomNonce();
-  const authorize=oidc.buildAuthorizationUrl(config,{
-    redirect_uri:callback,response_type:'code',scope:'openid',state,nonce,
-    code_challenge:await oidc.calculatePKCECodeChallenge(verifier),code_challenge_method:'S256',
-    acr_values:'urn:raymond-gray:auth:mfa',max_age:'300'
-  });
-  const browser=async(url,init={})=>{
-    const u=new URL(url);assert.equal(u.origin,origin);
-    const headers=new Headers(init.headers);headers.set('cookie',cookie);headers.set('origin',origin);
-    return gateFetch(u,{...init,headers});
-  };
-  const auth=await browser(authorize);
-  assert.ok(auth.status>=300&&auth.status<400,'Authorization did not redirect');
-  let location=new URL(auth.headers.get('location'),origin);
-  if(location.origin===origin&&location.pathname==='/consent'){
-    const consent=await browser(`${origin}/api/auth/oauth2/consent`,{method:'POST',
-      headers:{'content-type':'application/json'},body:JSON.stringify({accept:true,oauth_query:location.search.slice(1)})});
-    assert.equal(consent.status,200,'Consent rejected');
-    location=new URL((await consent.json()).url);
-  }
-  assert.equal(location.origin+location.pathname,callback,'Unexpected authorization callback');
-  assert.equal(location.searchParams.get('state'),state);
-  assert.ok(location.searchParams.get('code'));
-  const dir=await mkdtemp(join(tmpdir(),'vmms-pilot-oidc-'));
-  let server,claims,logoutState;
-  try{
-    execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',join(dir,'key.pem'),
-      '-out',join(dir,'cert.pem'),'-days','1','-subj','/CN=localhost'],{stdio:'ignore'});
-    const key=await readFile(join(dir,'key.pem')),cert=await readFile(join(dir,'cert.pem'));
-    server=createServer({key,cert},async(req,res)=>{
-      try{
-        const url=new URL(req.url,'https://localhost:18443');
-        if(url.pathname===new URL(callback).pathname){
-          const tokens=await oidc.authorizationCodeGrant(config,url,{expectedState:state,expectedNonce:nonce,pkceCodeVerifier:verifier});
-          claims=tokens.claims();
-          assert.equal(claims.iss,issuer);assert.equal(claims.sub,expectedSubject);
-          assert.equal(claims.acr,'urn:raymond-gray:auth:mfa');
-          assert.ok(claims.amr?.includes('mfa'));
-        }else if(url.pathname===new URL(logoutCallback).pathname){
-          assert.equal(url.searchParams.get('state'),logoutState);
-        }else throw Error('Unexpected callback');
-        res.writeHead(200,{'content-type':'text/plain','cache-control':'no-store'});res.end('verified');
-      }catch{res.writeHead(400);res.end('rejected');}
+  let phase='discovery';
+  try {
+    const gateFetch=async(input,init={})=>{
+      const req=new Request(input,init);
+      assert.equal(new URL(req.url).origin,origin,'Unexpected provider origin');
+      const headers=new Headers(req.headers);headers.set('x-rg-staging-token',gateToken);
+      return fetch(new Request(req,{headers,redirect:'manual'}));
+    };
+    const config=await oidc.discovery(new URL(issuer),clientId,undefined,oidc.None(),{[oidc.customFetch]:gateFetch});
+    assert.equal(config.serverMetadata().issuer,issuer);
+    oidc.enableNonRepudiationChecks(config);
+    const verifier=oidc.randomPKCECodeVerifier(),state=oidc.randomState(),nonce=oidc.randomNonce();
+    phase='authorization-build';
+    const authorize=oidc.buildAuthorizationUrl(config,{
+      redirect_uri:callback,response_type:'code',scope:'openid',state,nonce,
+      code_challenge:await oidc.calculatePKCECodeChallenge(verifier),code_challenge_method:'S256',
+      acr_values:'urn:raymond-gray:auth:mfa',max_age:'300'
     });
-    await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(18443,'127.0.0.1',resolve);});
-    const visit=url=>new Promise((resolve,reject)=>{
-      const u=new URL(url);assert.equal(u.origin,'https://localhost:18443');
-      const req=httpsRequest({hostname:'127.0.0.1',port:18443,servername:'localhost',path:u.pathname+u.search,
-        headers:{host:'localhost:18443'},rejectUnauthorized:false},res=>{res.resume();res.on('end',()=>resolve(res.statusCode));});
-      req.on('error',reject);req.end();
-    });
-    assert.equal(await visit(location),200,'OIDC callback rejected');
-    assert.ok(claims);
-    logoutState=random();
-    const logout=oidc.buildEndSessionUrl(config,{client_id:clientId,post_logout_redirect_uri:logoutCallback,state:logoutState});
-    const end=await browser(logout);
-    if(end.status===200){
-      // Some providers require interactive logout confirmation. Never silently bypass it.
-      return {callback:true,logout:'confirmation-required'};
+    const browser=async(url,init={})=>{
+      const u=new URL(url);assert.equal(u.origin,origin);
+      const headers=new Headers(init.headers);headers.set('cookie',cookie);headers.set('origin',origin);
+      return gateFetch(u,{...init,headers});
+    };
+    phase='authorization-response';
+    const auth=await browser(authorize);
+    assert.ok(auth.status>=300&&auth.status<400,'Authorization did not redirect');
+    let location=new URL(auth.headers.get('location'),origin);
+    if(location.origin===origin&&location.pathname==='/consent'){
+      phase='consent';
+      const consent=await browser(`${origin}/api/auth/oauth2/consent`,{method:'POST',
+        headers:{'content-type':'application/json'},body:JSON.stringify({accept:true,oauth_query:location.search.slice(1)})});
+      assert.equal(consent.status,200,'Consent rejected');
+      location=new URL((await consent.json()).url);
     }
-    assert.ok(end.status>=300&&end.status<400,'Logout did not redirect');
-    const after=new URL(end.headers.get('location'),origin);
-    assert.equal(after.origin+after.pathname,logoutCallback,'Unexpected logout callback');
-    assert.equal(await visit(after),200,'Logout callback rejected');
-    return {callback:true,logout:true};
-  }finally{
-    if(server?.listening)await new Promise(resolve=>server.close(resolve));
-    await rm(dir,{recursive:true,force:true});
-  }
+    phase='callback-location';
+    assert.equal(location.origin+location.pathname,callback,'Unexpected authorization callback');
+    assert.equal(location.searchParams.get('state'),state);
+    assert.ok(location.searchParams.get('code'));
+    const dir=await mkdtemp(join(tmpdir(),'vmms-pilot-oidc-'));
+    let server,claims,logoutState;
+    try{
+      execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',join(dir,'key.pem'),
+        '-out',join(dir,'cert.pem'),'-days','1','-subj','/CN=localhost'],{stdio:'ignore'});
+      const key=await readFile(join(dir,'key.pem')),cert=await readFile(join(dir,'cert.pem'));
+      server=createServer({key,cert},async(req,res)=>{
+        try{
+          const url=new URL(req.url,'https://localhost:18443');
+          if(url.pathname===new URL(callback).pathname){
+            const tokens=await oidc.authorizationCodeGrant(config,url,{expectedState:state,expectedNonce:nonce,pkceCodeVerifier:verifier});
+            claims=tokens.claims();
+            assert.equal(claims.iss,issuer);assert.equal(claims.sub,expectedSubject);
+            assert.equal(claims.acr,'urn:raymond-gray:auth:mfa');
+            assert.ok(claims.amr?.includes('mfa'));
+          }else if(url.pathname===new URL(logoutCallback).pathname){
+            assert.equal(url.searchParams.get('state'),logoutState);
+          }else throw Error('Unexpected callback');
+          res.writeHead(200,{'content-type':'text/plain','cache-control':'no-store'});res.end('verified');
+        }catch{res.writeHead(400);res.end('rejected');}
+      });
+      await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(18443,'127.0.0.1',resolve);});
+      const visit=url=>new Promise((resolve,reject)=>{
+        const u=new URL(url);assert.equal(u.origin,'https://localhost:18443');
+        const req=httpsRequest({hostname:'127.0.0.1',port:18443,servername:'localhost',path:u.pathname+u.search,
+          headers:{host:'localhost:18443'},rejectUnauthorized:false},res=>{res.resume();res.on('end',()=>resolve(res.statusCode));});
+        req.on('error',reject);req.end();
+      });
+      phase='callback-exchange';
+      assert.equal(await visit(location),200,'OIDC callback rejected');
+      assert.ok(claims);
+      phase='logout';
+      logoutState=random();
+      const logout=oidc.buildEndSessionUrl(config,{client_id:clientId,post_logout_redirect_uri:logoutCallback,state:logoutState});
+      const end=await browser(logout);
+      if(end.status===200){
+      // Some providers require interactive logout confirmation. Never silently bypass it.
+        return {callback:true,logout:'confirmation-required'};
+      }
+      assert.ok(end.status>=300&&end.status<400,'Logout did not redirect');
+      const after=new URL(end.headers.get('location'),origin);
+      assert.equal(after.origin+after.pathname,logoutCallback,'Unexpected logout callback');
+      assert.equal(await visit(after),200,'Logout callback rejected');
+      return {callback:true,logout:true};
+    }finally{
+      if(server?.listening)await new Promise(resolve=>server.close(resolve));
+      await rm(dir,{recursive:true,force:true});
+    }
+  } catch { throw Error(`oidc-${phase}`); }
 }

@@ -47,11 +47,20 @@ async function seed(env) {
   try {
     await db.query('begin');
     const { rows: [collision] } = await db.query('select count(*)::int as n from "user" where id=$1 or lower(email)=$2', [adminId, adminEmail]);
-    if (collision.n) throw Error();
-    await db.query('insert into "user"(id,name,email,"emailVerified",banned,"twoFactorEnabled") values($1,$2,$3,true,false,false)',
-      [adminId, 'Synthetic staging pilot administrator', adminEmail]);
-    await db.query('insert into account(id,"accountId","providerId","userId",password,"updatedAt") values($1,$2,$3,$2,$4,now())',
-      [randomUUID(), adminId, 'credential', hash]);
+    if (collision.n) {
+      const reusable = await db.query('select 1 from "user" where id=$1 and email=$2 and banned=true', [adminId, adminEmail]);
+      const privileges = await db.query('select 1 from "managedIdentityAdmin" where "userId"=$1', [adminId]);
+      const sessions = await db.query('select 1 from "session" where "userId"=$1', [adminId]);
+      if (reusable.rowCount !== 1 || privileges.rowCount || sessions.rowCount) throw Error();
+      await db.query('update "user" set banned=false,"banReason"=null,"banExpires"=null,"twoFactorEnabled"=false where id=$1', [adminId]);
+      const updated = await db.query('update account set password=$3,"updatedAt"=now() where "userId"=$1 and "providerId"=$2', [adminId, 'credential', hash]);
+      if (updated.rowCount !== 1) throw Error();
+    } else {
+      await db.query('insert into "user"(id,name,email,"emailVerified",banned,"twoFactorEnabled") values($1,$2,$3,true,false,false)',
+        [adminId, 'Synthetic staging pilot administrator', adminEmail]);
+      await db.query('insert into account(id,"accountId","providerId","userId",password,"updatedAt") values($1,$2,$3,$2,$4,now())',
+        [randomUUID(), adminId, 'credential', hash]);
+    }
     await writeFile(stateFile(env), JSON.stringify({ password }), { mode: 0o600, flag: 'wx' });
     await db.query('commit');
   } catch { await db.query('rollback').catch(() => {}); throw Error(); }
@@ -111,7 +120,7 @@ async function prove(env) {
     const db = await pool.connect();
     try {
       await db.query('begin');
-      const target = await db.query('select id from "user" where id=$1 and email=$2 for update', [targetId, targetEmail]);
+      const target = await db.query('select id from "user" where id=$1 and email=$2 and banned=true and "banReason"=$3 for update', [targetId, targetEmail, 'Synthetic employee pilot retired']);
       const active = await db.query('select 1 from "managedRealmMembership" where "userId"=$1 and status=\'active\'', [targetId]);
       if (target.rowCount !== 1 || active.rowCount) throw Error();
       const credential = await db.query('update account set password=$3,"updatedAt"=now() where "userId"=$1 and "providerId"=$2',
@@ -119,7 +128,7 @@ async function prove(env) {
       if (credential.rowCount !== 1) throw Error();
       await db.query('delete from "session" where "userId"=$1', [targetId]);
       await db.query('delete from "twoFactor" where "userId"=$1', [targetId]);
-      await db.query('update "user" set "twoFactorEnabled"=false where id=$1', [targetId]);
+      await db.query('update "user" set banned=false,"banReason"=null,"banExpires"=null,"twoFactorEnabled"=false where id=$1', [targetId]);
       await db.query('commit');
     } catch { await db.query('rollback').catch(() => {}); throw Error(); } finally { db.release(); }
     const target = await loginMfa(env, targetEmail, targetPassword);
@@ -170,5 +179,5 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!operation) throw Error();
     await operation(process.env);
     console.log('Synthetic staging operation completed.');
-  } catch { console.error('Synthetic staging operation failed; review protected cleanup state.'); process.exitCode = 1; }
+  } catch (error) { console.error(/^oidc-(discovery|authorization-build|authorization-response|consent|callback-location|callback-exchange|logout)$/.test(error.message) ? error.message : 'Synthetic staging operation failed; review protected cleanup state.'); process.exitCode = 1; }
 }
