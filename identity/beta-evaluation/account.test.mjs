@@ -77,6 +77,19 @@ test('factor removal, recovery-code rotation, and passkey changes require fresh 
   assert.equal(crossOrigin.calls(), 0);
 });
 
+test('unenrolled accounts can manage passkeys after a recent login', async () => {
+  for (const path of ['/api/auth/passkey/generate-register-options', '/api/auth/passkey/list-user-passkeys', '/api/auth/passkey/verify-registration', '/api/auth/passkey/delete-passkey', '/api/auth/passkey/update-passkey']) {
+    const method = path.endsWith('options') || path.endsWith('passkeys') ? 'GET' : 'POST';
+    const headers = { origin };
+    const recent = fixture({ twoFactorEnabled: false, fresh: false });
+    assert.equal((await recent.handler(new Request(`${origin}${path}`, { method, headers }))).status, 200);
+    const stale = fixture({ twoFactorEnabled: false, fresh: false, recentLogin: false });
+    assert.equal((await stale.handler(new Request(`${origin}${path}`, { method, headers }))).status, 403);
+    const missing = fixture({ authenticated: false });
+    assert.equal((await missing.handler(new Request(`${origin}${path}`, { method, headers }))).status, 403);
+  }
+});
+
 test('initial MFA enrollment remains available but re-enrollment requires fresh MFA', async () => {
   const initial = fixture({ authenticated: true, twoFactorEnabled: false, fresh: false });
   assert.equal((await initial.handler(new Request(`${origin}/api/auth/two-factor/enable`, { method: 'POST', headers: { origin } }))).status, 200);
