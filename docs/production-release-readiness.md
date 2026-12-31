@@ -217,3 +217,20 @@ records retain the detailed evidence.
 Product-side cross-realm denial remains a separate integration acceptance
 check. The Auth synthetic denial tests and protected health checks do not
 establish that a particular live product account is denied.
+
+## Adapter retirement release
+
+Commit `0070973474752df05bfb237acef3d22e53cb979b` removed the retired
+Vercel adapters and retained the Cloudflare identity boundary. The
+[protected staging deployment](https://github.com/pekay23/raymond-gray-auth/actions/runs/52926980156)
+passed its binding and smoke checks. The
+[production release](https://github.com/pekay23/raymond-gray-auth/actions/runs/52926720454/attempts/2)
+deployed that exact commit and passed protected health and watchdog checks.
+The [independent monitor](https://github.com/pekay23/raymond-gray-auth/actions/runs/52927475391)
+passed afterward. The production gate was disabled again.
+
+The subsequent removal of unused hosted credential-check scripts does not
+change the Worker bundle. Its
+[main CI](https://github.com/pekay23/raymond-gray-auth/actions/runs/52927899642)
+and [browser checks](https://github.com/pekay23/raymond-gray-auth/actions/runs/52927899625)
+passed. Supported synthetic and protected Cloudflare checks remain.
