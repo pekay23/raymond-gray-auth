@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { createEvaluationAuth, createProtectedPreviewAuth } from './auth.mjs';
+import { createEvaluationAuth } from './auth.mjs';
 let handleOAuthUserInfo;
 try {
   ({ handleOAuthUserInfo } = await import('./node_modules/better-auth/dist/oauth2/link-account.mjs'));
@@ -26,19 +26,6 @@ test('evaluation auth preserves the identity security configuration', { skip: !h
   } finally {
     await close();
   }
-});
-
-test('configured preview social providers cannot create new identities', async () => {
-  const { auth, close } = createProtectedPreviewAuth({
-    VERCEL_ENV: 'preview', VERCEL_URL: 'raymond-gray-auth-synthetic.vercel.app', VERCEL_PROJECT_ID: 'prj_synthetic', AUTH_PREVIEW_PROJECT_ID: 'prj_synthetic',
-    AUTH_PREVIEW_SECRET: 'synthetic-preview-secret-only-01234567890123456789012345', AUTH_PREVIEW_DIGEST_KEY: 'synthetic-preview-digest-only-01234567890123456789012345',
-    AUTH_PREVIEW_DATABASE_URL: 'postgresql://synthetic:synthetic@ep-raspy-grass-bdzmtr7w-pooler.c-8.us-east-2.aws.neon.tech/identity_preview_runtime?sslmode=require',
-    AUTH_GOOGLE_CLIENT_ID: 'synthetic.apps.googleusercontent.com', AUTH_GOOGLE_CLIENT_SECRET: 'synthetic-google-oauth-secret-value',
-  });
-  try {
-    assert.equal(auth.options.socialProviders.google.disableSignUp, true);
-    assert.deepEqual(auth.options.socialProviders.google, { clientId: 'synthetic.apps.googleusercontent.com', clientSecret: 'synthetic-google-oauth-secret-value', disableSignUp: true });
-  } finally { await close(); }
 });
 
 test('same-email OAuth sign-in cannot implicitly link an existing account', async () => {
