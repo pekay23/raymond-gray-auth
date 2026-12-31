@@ -60,3 +60,15 @@ test('rollback version selection rejects ambiguous or invalid deployments', asyn
     }
   }
 });
+
+test('a successful rollback verifies restored production health', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const workflow = await readFile(new URL('../.github/workflows/auth-cloudflare-production.yml', import.meta.url), 'utf8');
+  const steps = workflow.split('\n      - ');
+  const restore = steps.findIndex(step => step.startsWith('name: Restore previous Worker'));
+  const verify = steps.findIndex(step => step.startsWith('name: Verify restored production health'));
+  assert.ok(restore > 0 && verify > restore);
+  assert.match(steps[restore], /id: restore/u);
+  assert.match(steps[verify], /if: always\(\) && steps\.restore\.outcome == 'success'/u);
+  assert.match(steps[verify], /run: node scripts\/check-auth-internal-health\.mjs/u);
+});
