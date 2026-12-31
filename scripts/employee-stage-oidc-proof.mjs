@@ -39,17 +39,20 @@ export async function proveEmployeeOidc({cookie,gateToken,expectedSubject}){
     const browser=async(url,init={})=>{
       const u=new URL(url);assert.equal(u.origin,origin);
       const headers=new Headers(init.headers);headers.set('cookie',cookie);headers.set('origin',origin);
-      if (!init.method || init.method === 'GET') {
-        headers.set('accept','text/html');
-        headers.set('sec-fetch-mode','navigate');
-        headers.set('sec-fetch-dest','document');
-      } else headers.set('accept','application/json');
+      headers.set('accept','application/json');
       return gateFetch(u,{...init,headers});
     };
     phase='authorization-response';
+    const redirectUrl=async response=>{
+      if(response.status>=300&&response.status<400) return new URL(response.headers.get('location'),origin);
+      assert.equal(response.status,200,'Provider request rejected');
+      const body=await response.json();
+      assert.equal(body.redirect,true,'Provider did not redirect');
+      assert.equal(typeof body.url,'string');
+      return new URL(body.url);
+    };
     const auth=await browser(authorize);
-    assert.ok(auth.status>=300&&auth.status<400,'Authorization did not redirect');
-    let location=new URL(auth.headers.get('location'),origin);
+    let location=await redirectUrl(auth);
     if(location.origin===origin&&location.pathname==='/consent'){
       phase='consent';
       const consent=await browser(`${origin}/api/auth/oauth2/consent`,{method:'POST',
@@ -98,12 +101,11 @@ export async function proveEmployeeOidc({cookie,gateToken,expectedSubject}){
       logoutState=random();
       const logout=oidc.buildEndSessionUrl(config,{client_id:clientId,id_token_hint:idToken,post_logout_redirect_uri:logoutCallback,state:logoutState});
       const end=await browser(logout);
-      if(end.status===200){
+      if(end.status===200&&end.headers.get('content-type')?.includes('text/html')){
       // Some providers require interactive logout confirmation. Never silently bypass it.
         return {callback:true,logout:'confirmation-required'};
       }
-      assert.ok(end.status>=300&&end.status<400,'Logout did not redirect');
-      const after=new URL(end.headers.get('location'),origin);
+      const after=await redirectUrl(end);
       assert.equal(after.origin+after.pathname,logoutCallback,'Unexpected logout callback');
       assert.equal(await visit(after),200,'Logout callback rejected');
       return {callback:true,logout:true};
