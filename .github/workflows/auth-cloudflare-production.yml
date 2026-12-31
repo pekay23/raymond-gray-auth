@@ -140,8 +140,13 @@ jobs:
 
       - name: Restore previous Worker on failed verification
         if: failure() && steps.deploy.outcome == 'success' && steps.rollback.outputs.version != ''
+        id: restore
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           PREVIOUS_VERSION: ${{ steps.rollback.outputs.version }}
         run: bunx wrangler@4.176.2 rollback "$PREVIOUS_VERSION" --config wrangler.auth-production.json --yes --message "Release health verification failed"
+
+      - name: Verify restored production health
+        if: always() && steps.restore.outcome == 'success'
+        run: node scripts/check-auth-internal-health.mjs
