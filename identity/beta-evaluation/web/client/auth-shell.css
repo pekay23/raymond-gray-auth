@@ -61,6 +61,7 @@ body:not(.portal) .panel {
 .wordmark img,.logo img { display: block; object-fit: contain; max-width: 100%; margin: auto }
 body:not(.portal) :is(h1,#intro,#help) { text-align: center }
 body:not(.portal) h1 { margin-bottom: 8px }
+body:not(.portal) #account-status { text-align: center }
 #intro { margin-bottom: 24px }
 #handoff-pause { margin-top: 10px }
 body:not(.portal) button { width: 100% }
