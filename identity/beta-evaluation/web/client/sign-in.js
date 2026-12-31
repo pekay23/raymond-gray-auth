@@ -426,8 +426,9 @@ if (path === '/sign-in') {
     }
     if (capabilities.passkeys) {
       $('passkeys').hidden = false;
-      if (!current.user.twoFactorEnabled) $('passkey-status').textContent = 'To add or manage passkeys, first set up an authenticator app. You can keep using your current sign-in method without setting one up.';
-      else if (!mfaFresh) $('passkey-status').textContent = 'Verify your identity again to view or change passkeys. Security verification is valid for 10 minutes.';
+      const recentLogin = Number.isFinite(Date.parse(current.session?.createdAt || '')) && Date.parse(current.session.createdAt) <= Date.now() + 30_000 && Date.parse(current.session.createdAt) >= Date.now() - 15 * 60_000;
+      if (!current.user.twoFactorEnabled && !recentLogin) $('passkey-status').textContent = 'Sign in again to add or manage passkeys. Security verification is valid for 15 minutes.';
+      else if (current.user.twoFactorEnabled && !mfaFresh) $('passkey-status').textContent = 'Verify your identity again to view or change passkeys. Security verification is valid for 10 minutes.';
       else if (!browserSupportsPasskeys()) $('passkey-status').textContent = 'This browser does not support passkeys. Use a supported browser to manage them.';
       else {
         try {

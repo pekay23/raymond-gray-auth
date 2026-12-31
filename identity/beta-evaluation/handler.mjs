@@ -223,7 +223,10 @@ export function createManagedHandler({ auth, pool, origin, digestKey, durableRat
       if (enabledFactorReconfiguration && current && current.user?.twoFactorEnabled !== true && !hasRecentLogin(current.session)) return new Response(null, { status: 403 });
       // First-time MFA enrollment remains available. Once enrolled, every route
       // that can remove or replace an account factor needs a recent MFA check.
-      if (accountSecurityPaths.has(url.pathname) || current?.user?.twoFactorEnabled) {
+      const passkeyRoute = url.pathname.startsWith('/api/auth/passkey/');
+      if (passkeyRoute && current?.user?.twoFactorEnabled !== true) {
+        if (!current || !hasRecentLogin(current.session)) return new Response(null, { status: 403 });
+      } else if (accountSecurityPaths.has(url.pathname) || current?.user?.twoFactorEnabled) {
         if (!hasFreshMfa(current?.session, current?.user)) return new Response(null, { status: 403 });
       }
     }
