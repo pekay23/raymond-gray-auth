@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { signJWT } from 'better-auth/plugins';
@@ -30,7 +31,7 @@ test('scoped revoke is durable, signed, retried, versioned and preserves shared 
       await db.exec(await readFile(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
     }
     await socket.start(); started = true;
-    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55474/identity_evaluation' }, { includeOAuth: false, requireMfa: true });
+    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55474/identity_evaluation' }, { includeOAuth: true, requireMfa: true, scopedRealm: config });
     const context = await service.auth.$context;
     await query(`insert into "user"(id,name,email,"emailVerified",banned,"twoFactorEnabled") values
       ('admin','Admin','admin@example.test',true,false,true),('target','Target','target@example.test',true,false,true)`);
@@ -61,6 +62,25 @@ test('scoped revoke is durable, signed, retried, versioned and preserves shared 
       received = verified.payload;
       return new Response(null, { status: fail ? 503 : 204 });
     } });
+    const secret = 'synthetic-only-scoped-reader';
+    await query('update "oauthClient" set "clientSecret"=$1,"applicationType"=\'web\' where "clientId"=\'svc-vmms\'',
+      [createHash('sha256').update(secret).digest('base64url')]);
+    await query(`insert into "oauthResource"(id,identifier,name,"accessTokenTtl","accessTokenFormat","allowedScopes",disabled)
+      values('resource', $1,'Synthetic',300,'jwt','["realm.membership.read"]',false)
+      on conflict(identifier) do update set "accessTokenTtl"=300,"accessTokenFormat"='jwt',"allowedScopes"=excluded."allowedScopes",disabled=false`, [config.audience]);
+    await query(`insert into "oauthClientResource"(id,"clientId","resourceId","createdAt")
+      values('link','svc-vmms',$1,now())`, [config.audience]);
+    const tokenResponse = await service.auth.handler(new Request(`${service.origin}/api/auth/oauth2/token`, {
+      method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type:'client_credentials', client_id:'svc-vmms', client_secret:secret,
+        scope:'realm.membership.read', resource:config.audience }),
+    }));
+    assert.equal(tokenResponse.status, 200);
+    const { access_token } = await tokenResponse.json();
+    const localScoped = createScopedRealmLogout({ pool, auth, config: { ...config, issuer: `${service.origin}/api/auth` } });
+    const verified = await localScoped.checkRequest(new Request(config.audience, { method:'POST',
+      headers: { authorization:`Bearer ${access_token}`, 'content-type':'application/json' }, body:'{"subject":"target"}' }));
+    assert.equal(verified.status, 200);
     const handler = createManagedHandler({ auth, pool, origin: 'https://auth.example.test', ownerEmail: 'admin@example.test', scopedRealmLogout: scoped });
     const membership = action => handler(new Request('https://auth.example.test/api/auth/managed/admin/memberships', {
       method: 'POST', headers: { origin: 'https://auth.example.test', 'content-type': 'application/json' },

@@ -1,4 +1,5 @@
 import { employeePilotEnabled, employeePilotProviderOptions } from '../../provisioning/src/employee-pilot-policy.mjs';
+import { scopedRealmConfig } from './scoped-realm-logout.mjs';
 import { betterAuth } from 'better-auth';
 import { admin, jwt, twoFactor } from 'better-auth/plugins';
 import { oauthProvider } from '@better-auth/oauth-provider';
@@ -11,16 +12,17 @@ import { createPasswordResetMailer } from './password-reset-mail.mjs';
 import { createInvitationSignupHooks, createSessionRevocationPlugin } from './control-plane.mjs';
 
 // Evaluation only: the configuration guard rejects non-loopback services.
-export function createEvaluationAuth(env = process.env, { clientPrivileges, includeOAuth = true, requireMfa = false, sendResetPassword, sessionRevocationOwnerEmail, backgroundTask } = {}) {
+export function createEvaluationAuth(env = process.env, { clientPrivileges, includeOAuth = true, requireMfa = false, sendResetPassword, sessionRevocationOwnerEmail, backgroundTask, scopedRealm = null } = {}) {
   const config = readEvaluationConfig(env);
   const pool = new pg.Pool({ connectionString: config.databaseUrl, max: 1, connectionTimeoutMillis: 10000 });
   const additionalPlugins = sessionRevocationOwnerEmail ? [createSessionRevocationPlugin({ ownerEmail: sessionRevocationOwnerEmail, pool })] : [];
-  return { ...createWithPool(config, pool, { clientPrivileges, includeOAuth, requireMfa, sendResetPassword, backgroundTask, additionalPlugins, secret: 'synthetic-local-evaluation-only-not-a-production-secret' }), origin: config.origin, availablePasskeys: true };
+  return { ...createWithPool(config, pool, { clientPrivileges, includeOAuth, requireMfa, sendResetPassword, backgroundTask, additionalPlugins, scopedRealm, secret: 'synthetic-local-evaluation-only-not-a-production-secret' }), origin: config.origin, availablePasskeys: true };
 }
 
 const fixtureSchema = 'cloudflare_migration_fixture';
 function createStagingAuth(env, origin, { clientPrivileges, backgroundTask } = {}) {
   const employeePilot = employeePilotEnabled(env, origin);
+  const scopedRealm = scopedRealmConfig(env.AUTH_SCOPED_REALM_REVOCATION, origin);
   if (!env.AUTH_PREVIEW_SECRET || env.AUTH_PREVIEW_SECRET.length < 48 || !env.AUTH_PREVIEW_DIGEST_KEY || env.AUTH_PREVIEW_DIGEST_KEY.length < 48) throw new Error('Synthetic preview secrets are required.');
   const database = new URL(env.AUTH_PREVIEW_DATABASE_URL || '');
   const expectedHost = 'ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech';
@@ -38,7 +40,7 @@ function createStagingAuth(env, origin, { clientPrivileges, backgroundTask } = {
     const {rows:[scope]} = await pool.query('select current_user as role, current_database() as db, current_schema() as schema, array_to_json(current_schemas(false)) as schemas, to_regclass(\'"user"\') = to_regclass(\'cloudflare_migration_fixture."user"\') as user_isolated, to_regclass(\'"jwks"\') = to_regclass(\'cloudflare_migration_fixture."jwks"\') as jwks_isolated');
     if (!scope || scope.role !== 'identity_eval_runtime' || scope.db !== 'identity_preview_runtime' || scope.schema !== fixtureSchema || scope.schemas?.length !== 1 || scope.schemas[0] !== fixtureSchema || scope.user_isolated !== true || scope.jwks_isolated !== true) throw new Error('Cloudflare fixture schema scope invalid.');
   };
-  return { ...createWithPool({ origin }, pool, { clientPrivileges: previewAdminClientPrivileges, includeOAuth: true, requireMfa: true, secret: env.AUTH_PREVIEW_SECRET, backgroundTask, socialProviders, employeePilot, durableRateLimitKey: env.AUTH_PREVIEW_DIGEST_KEY }), origin, digestKey: env.AUTH_PREVIEW_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys: true, verifyDatabaseScope };
+  return { ...createWithPool({ origin }, pool, { clientPrivileges: previewAdminClientPrivileges, includeOAuth: true, requireMfa: true, secret: env.AUTH_PREVIEW_SECRET, backgroundTask, socialProviders, employeePilot, scopedRealm, durableRateLimitKey: env.AUTH_PREVIEW_DIGEST_KEY }), origin, digestKey: env.AUTH_PREVIEW_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys: true, verifyDatabaseScope };
 }
 
 export function createManagedAdminClientPrivileges(pool) {
@@ -84,7 +86,7 @@ export function createCloudflareAuth(env, requestOrigin, options = {}) {
     return createStagingAuth(env, origin, options);
   }
   if (env.RG_AUTH_MODE === 'production') {
-    if (env.AUTH_EMPLOYEE_PILOT_ENABLED || env.AUTH_EMPLOYEE_PILOT_CLIENT_ID || env.AUTH_EMPLOYEE_PILOT_OIDC_CLIENT_ID) throw new Error('Employee pilot is forbidden in production.');
+    if (env.AUTH_EMPLOYEE_PILOT_ENABLED || env.AUTH_EMPLOYEE_PILOT_CLIENT_ID || env.AUTH_EMPLOYEE_PILOT_OIDC_CLIENT_ID || env.AUTH_SCOPED_REALM_REVOCATION) throw new Error('Employee pilot is forbidden in production.');
     const origin = 'https://auth.raymond-gray.org';
     if (requestOrigin !== origin || env.AUTH_PUBLIC_URL !== origin) throw new Error('Canonical Cloudflare production identity origin required.');
     if (['AUTH_PREVIEW_DATABASE_URL', 'AUTH_PREVIEW_SECRET', 'AUTH_PREVIEW_DIGEST_KEY', 'AUTH_CLOUDFLARE_FIXTURE_SCHEMA', 'AUTH_CLOUDFLARE_PREVIEW_ORIGIN', 'STAGING_ACCESS_TOKEN'].some(name => env[name])) throw new Error('Synthetic identity settings are forbidden in production.');
@@ -105,7 +107,7 @@ function normalizeEmail(value) {
   return typeof value === 'string' ? value.trim().toLowerCase() : '';
 }
 
-function createWithPool(config, pool, { clientPrivileges, includeOAuth, includePasskey = true, requireMfa, secret, sendResetPassword, backgroundTask, socialProviders = {}, ownerBootstrapHooks = {}, additionalPlugins = [], durableRateLimitKey, employeePilot = false }) {
+function createWithPool(config, pool, { clientPrivileges, includeOAuth, includePasskey = true, requireMfa, secret, sendResetPassword, backgroundTask, socialProviders = {}, ownerBootstrapHooks = {}, additionalPlugins = [], durableRateLimitKey, employeePilot = false, scopedRealm = null }) {
   const mfaClass = 'urn:raymond-gray:auth:mfa';
   const auth = betterAuth({
     baseURL: config.origin,
@@ -145,8 +147,12 @@ function createWithPool(config, pool, { clientPrivileges, includeOAuth, includeP
       twoFactor({ allowPasswordless: true }),
       ...(includePasskey ? [passkey({ rpID: new URL(config.origin).hostname, origin: config.origin, authenticatorSelection: { residentKey: 'required', userVerification: 'required' } })] : []),
       ...additionalPlugins,
-      ...(includeOAuth ? [oauthProvider({ loginPage: '/sign-in', consentPage: '/consent', allowDynamicClientRegistration: false, allowPublicClientPrelogin: true, scopes: ['openid', 'profile', 'email', ...(employeePilot ? ['employee.invitations'] : [])],
+      ...(includeOAuth ? [oauthProvider({ loginPage: '/sign-in', consentPage: '/consent', allowDynamicClientRegistration: false, allowPublicClientPrelogin: true, scopes: ['openid', 'profile', 'email', ...(employeePilot ? ['employee.invitations'] : []), ...(scopedRealm ? ['realm.membership.read'] : [])],
         ...employeePilotProviderOptions(config.origin, employeePilot),
+        ...(scopedRealm ? { resources: [
+          ...(employeePilot ? employeePilotProviderOptions(config.origin, employeePilot).resources : []),
+          { identifier: scopedRealm.audience, allowedScopes: ['realm.membership.read'], accessTokenTtl: 300 },
+        ] } : {}),
         ...(clientPrivileges ? { clientPrivileges } : {}), ...(requireMfa ? {
           authenticationContext: { acrValuesSupported: ['0', mfaClass], resolve: ({ session, user }) => hasFreshMfa(session, user) ? { acr: mfaClass, amr: ['mfa'] } : { acr: '0' } },
         } : {}) })] : []),

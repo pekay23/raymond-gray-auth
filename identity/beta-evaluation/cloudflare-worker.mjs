@@ -20,7 +20,8 @@ function previewScopedRealmLogout(env, service, origin) {
   const config = scopedRealmConfig(env.AUTH_SCOPED_REALM_REVOCATION, origin);
   return createScopedRealmLogout({
     pool: service.pool, auth: service.auth, config,
-    fetcher: (url, init) => receiver.fetch(new Request(url, init)),
+    fetcher: (url, init) => Number.isSafeInteger(config.expiresAt) && config.expiresAt <= Math.floor(Date.now()/1000)
+      ? Promise.resolve(new Response(null, {status:503})) : receiver.fetch(new Request(url, init)),
   });
 }
 
@@ -123,6 +124,8 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
   }, async scheduled(_event, env, ctx) {
     if (env.RG_AUTH_MODE !== 'preview' || !env.AUTH_SCOPED_REALM_REVOCATION ||
         env.AUTH_CLOUDFLARE_PREVIEW_ORIGIN !== previewOrigin) return;
+    const scheduledConfig = scopedRealmConfig(env.AUTH_SCOPED_REALM_REVOCATION, previewOrigin);
+    if (!Number.isSafeInteger(scheduledConfig.expiresAt) || scheduledConfig.expiresAt <= Math.floor(Date.now()/1000)) return;
     const task = (async () => {
       const service = createService(env, previewOrigin);
       try {

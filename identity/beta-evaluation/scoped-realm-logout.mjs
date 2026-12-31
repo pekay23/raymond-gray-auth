@@ -19,6 +19,7 @@ export function scopedRealmConfig(value, origin) {
   const config = typeof value === 'string' ? JSON.parse(value) : value;
   if (!config || !['realmId','clientId','serviceClientId'].every(k => safeId(config[k])) ||
       config.clientId === config.serviceClientId || !httpsEndpoint(config.backchannelUri) ||
+      (config.expiresAt !== undefined && !Number.isSafeInteger(config.expiresAt)) ||
       new URL(origin).protocol !== 'https:' || new URL(origin).origin !== origin) throw Error('Invalid scoped realm configuration');
   return Object.freeze({ ...config, origin, issuer: `${origin}/api/auth`, audience: `${origin}${checkPath}` });
 }

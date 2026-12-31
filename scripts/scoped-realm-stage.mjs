@@ -1,0 +1,127 @@
+// Protected CI only. No database URLs or credential values leave this process.
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
+import pg from 'pg';
+
+const account = 'b92155512e8604bae644ef0e55f94749';
+const worker = 'raymond-gray-vmms-employee-stage';
+const staff = 'rg-vmms-employee-pilot-oidc-v1';
+const service = 'rg-vmms-membership-read-pilot-v1';
+const realm = 'rg-vmms-employee-pilot';
+const origin = 'https://raymond-gray-auth-staging.mazisiparkes.workers.dev';
+export const scopedStageConfig = {
+  realmId: realm, clientId: staff, serviceClientId: service,
+  backchannelUri: 'https://raymond-gray-vmms-employee-stage.workers.dev/api/v1/auth/oidc/backchannel-logout',
+};
+const audience = `${origin  }/internal/v1/realm-memberships/check`;
+
+export async function scopedRealmStage(env, mode, { fetcher = fetch, makePool = options => new pg.Pool(options),
+  readMigration = () => readFile(new URL('../identity/beta-evaluation/migrations/008_scoped_realm_logout.sql', import.meta.url), 'utf8') } = {}) {
+  if (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_REF !== 'refs/heads/codex/employee-invite-staging' ||
+      !['bootstrap','verify','retire'].includes(mode) || env.CONFIRM_SCOPE !== service ||
+      !env.NEON_API_KEY || !env.CLOUDFLARE_API_TOKEN) throw Error('configuration rejected');
+  const cfBase = `https://api.cloudflare.com/client/v4/accounts/${account}/workers/scripts/${worker}`;
+  async function cf(path, method = 'GET', body) {
+    const result = await fetcher(cfBase + path, { method, headers: {
+      authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}`, 'content-type': 'application/json',
+    }, ...(body ? { body: JSON.stringify(body) } : {}) });
+    if (!result.ok) throw Error('private binding operation rejected');
+    const data = await result.json();
+    if (!data.success) throw Error('private binding operation rejected');
+    return data.result;
+  }
+  const subdomain = await cf('/subdomain');
+  const bindings = (await cf('/settings'))?.bindings || [];
+  const secretName = 'VMMS_REALM_STAGE_CLIENT_SECRET';
+  if (subdomain?.enabled !== false || subdomain.previews_enabled === true ||
+      !bindings.some(b => b.name === 'AUTH_EMPLOYEE_STAGE' && b.type === 'service' && b.service === 'raymond-gray-auth-staging') ||
+      !bindings.some(b => b.name === 'VMMS_EMPLOYEE_STAGE_ENABLED' && b.type === 'plain_text' && b.text === 'disabled') ||
+      bindings.some(b => b.name === 'VMMS_REALM_STAGE_ENABLED' && b.text !== 'disabled') ||
+      !bindings.some(b => b.name === 'AUTH_STAGING_ACCESS_TOKEN' && b.type === 'secret_text') ||
+      (mode === 'bootstrap' && bindings.some(b => b.name === secretName)) ||
+      (mode !== 'bootstrap' && !bindings.some(b => b.name === secretName && b.type === 'secret_text'))) {
+    throw Error('private worker scope rejected');
+  }
+  const url = new URL('https://console.neon.tech/api/v2/projects/broad-hill-03193529/connection_uri');
+  url.search = new URLSearchParams({ branch_id:'br-late-boat-bdmon37g', endpoint_id:'ep-raspy-grass-bdzmtr7w',
+    database_name:'identity_preview_runtime', role_name:'identity_eval_runtime', pooled:'false' }).toString();
+  const response = await fetcher(url, { headers: { authorization: `Bearer ${env.NEON_API_KEY}`, accept:'application/json' } });
+  if (!response.ok) throw Error('preview connection unavailable');
+  const uri = new URL((await response.json()).uri);
+  if (uri.protocol !== 'postgresql:' || uri.hostname !== 'ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech' ||
+      decodeURIComponent(uri.username) !== 'identity_eval_runtime' || uri.pathname !== '/identity_preview_runtime' ||
+      uri.port || uri.searchParams.has('options')) throw Error('preview connection scope rejected');
+  uri.search = ''; uri.searchParams.set('sslmode','verify-full');
+  const pool = makePool({ connectionString:uri.href, max:1, connectionTimeoutMillis:10000,
+    options:'-c search_path=cloudflare_migration_fixture' });
+  let db, committed = false;
+  try {
+    db = await pool.connect();
+    const { rows:[scope] } = await db.query('select current_user as role,current_database() as db,current_schema() as schema');
+    if (scope?.role !== 'identity_eval_runtime' || scope.db !== 'identity_preview_runtime' ||
+        scope.schema !== 'cloudflare_migration_fixture') throw Error('database scope rejected');
+    if (mode === 'bootstrap') {
+      const { rows:[staffRow] } = await db.query(`select "subjectType",disabled,"backchannelLogoutUri",
+        "tokenEndpointAuthMethod" from "oauthClient" where "clientId"=$1`, [staff]);
+      const { rows: links } = await db.query('select "clientId" from "managedRealmClient" where "realmId"=$1', [realm]);
+      const { rows:[existing] } = await db.query(`select
+        (select count(*)::int from "oauthClient" where "clientId"=$1) as clients,
+        (select count(*)::int from "oauthResource" where identifier=$2) as resources,
+        (select count(*)::int from "managedIdentitySchemaMigration" where version=8) as migrations`, [service,audience]);
+      if (!staffRow?.disabled || staffRow.subjectType !== 'public' || staffRow.tokenEndpointAuthMethod !== 'none' ||
+          staffRow.backchannelLogoutUri || links.length !== 1 || links[0].clientId !== staff ||
+          existing.clients || existing.resources || existing.migrations) throw Error('registration collision');
+      await db.query(await readMigration());
+      const secret = randomBytes(32).toString('base64url');
+      const hash = createHash('sha256').update(secret).digest('base64url');
+      await db.query('begin');
+      await db.query(`insert into "oauthResource"(id,identifier,name,"accessTokenTtl","accessTokenFormat","allowedScopes",disabled,"createdAt","updatedAt")
+        values($1,$2,'Synthetic VMMS membership check',300,'jwt','["realm.membership.read"]',false,now(),now())`, [randomUUID(),audience]);
+      await db.query(`insert into "oauthClient"(id,"clientId","clientSecret",name,disabled,scopes,"clientCredentialsScopes","redirectUris",
+        "tokenEndpointAuthMethod","applicationType","grantTypes","createdAt","updatedAt","expiresAt")
+        values($1,$2,$3,'Synthetic VMMS membership reader',true,'[]','["realm.membership.read"]','[]','client_secret_post','web',
+        '["client_credentials"]',now(),now(),now()+interval '24 hours')`, [randomUUID(),service,hash]);
+      await db.query('insert into "oauthClientResource"(id,"clientId","resourceId","createdAt") values($1,$2,$3,now())', [randomUUID(),service,audience]);
+      await db.query('commit'); committed = true;
+      await cf('/secrets','PUT',{ name:secretName, type:'secret_text', text:secret });
+      await db.query('begin');
+      const update = await db.query(`update "oauthClient" set "backchannelLogoutUri"=$2,
+        "backchannelLogoutSessionRequired"=false,disabled=false,"updatedAt"=now() where "clientId"=$1 and disabled=true`,
+      [staff,scopedStageConfig.backchannelUri]);
+      const enabled = await db.query('update "oauthClient" set disabled=false,"updatedAt"=now() where "clientId"=$1 and disabled=true',[service]);
+      if (update.rowCount !== 1 || enabled.rowCount !== 1) throw Error('enable rejected');
+      await db.query('commit');
+    } else if (mode === 'verify') {
+      const { rows:[state] } = await db.query(`select
+        exists(select 1 from "managedIdentitySchemaMigration" where version=8) as migrated,
+        exists(select 1 from "oauthClient" where "clientId"=$1 and disabled=false and "backchannelLogoutUri"=$3
+          and "backchannelLogoutSessionRequired"=false and "subjectType"='public') as staff,
+        exists(select 1 from "oauthClient" where "clientId"=$2 and disabled=false and "tokenEndpointAuthMethod"='client_secret_post'
+          and "grantTypes"='["client_credentials"]'::jsonb and "clientCredentialsScopes"='["realm.membership.read"]'::jsonb) as reader,
+        exists(select 1 from "oauthResource" where identifier=$4 and disabled=false and "accessTokenTtl"=300
+          and "accessTokenFormat"='jwt' and "allowedScopes"='["realm.membership.read"]'::jsonb) as resource,
+        exists(select 1 from "oauthClientResource" where "clientId"=$2 and "resourceId"=$4) as link`,
+      [staff,service,scopedStageConfig.backchannelUri,audience]);
+      if (!state || !Object.values(state).every(value => value === true)) throw Error('stage verification rejected');
+    } else {
+      await db.query('begin');
+      const reader = await db.query(`update "oauthClient" set disabled=true,"updatedAt"=now() where "clientId"=$1
+        and "tokenEndpointAuthMethod"='client_secret_post' and "clientCredentialsScopes"='["realm.membership.read"]'::jsonb`, [service]);
+      const client = await db.query(`update "oauthClient" set disabled=true,"backchannelLogoutUri"=null,
+        "backchannelLogoutSessionRequired"=null,"updatedAt"=now() where "clientId"=$1 and "backchannelLogoutUri"=$2`,
+      [staff,scopedStageConfig.backchannelUri]);
+      if (reader.rowCount !== 1 || client.rowCount !== 1) throw Error('retirement scope rejected');
+      await db.query('update "oauthResource" set disabled=true,"updatedAt"=now() where identifier=$1',[audience]);
+      await db.query('commit'); committed = true;
+      await cf(`/secrets/${secretName}`,'DELETE');
+    }
+  } catch {
+    if (db) await db.query('rollback').catch(()=>{});
+    throw Error(committed ? 'protected operation partially completed; review staging state' : 'protected operation rejected');
+  } finally { db?.release(); await pool.end(); }
+}
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  try { await scopedRealmStage(process.env,process.argv[2]); console.log('Scoped staging operation completed.'); }
+  catch { console.error('Scoped staging operation failed safely; review protected state.'); process.exitCode=1; }
+}

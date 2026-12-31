@@ -8,6 +8,16 @@ on:
     branches: [auth-staging-candidate]
   workflow_dispatch:
     inputs:
+      scoped_realm_operation:
+        description: "Approved isolated scoped-revocation operation"
+        type: choice
+        options: [none, bootstrap, deploy, retire]
+        default: none
+        required: true
+      confirm_scoped_sha:
+        description: "Exact reviewed commit for scoped-revocation operations"
+        type: string
+        required: false
       prove_employee_admin:
         description: "Run the approved synthetic administrator and OIDC proof"
         type: boolean
@@ -87,6 +97,8 @@ jobs:
           ! grep -Eq 'AUTH_(DATABASE|SECRET|GOOGLE_CLIENT_SECRET)|DATABASE_URL|OIDC_CLIENT_SECRET' "$WRANGLER_CONFIG"
       - name: Run Cloudflare worker synthetic tests
         run: bun test identity/beta-evaluation/cloudflare-worker.test.mjs identity/beta-evaluation/cloudflare-loopback-fixture.test.mjs
+      - name: Verify scoped staging bootstrap with synthetic services
+        run: node --test scripts/scoped-realm-stage.test.mjs
       - name: Run core tests
         run: bun run test:unit
       - name: Build staging assets
@@ -100,7 +112,7 @@ jobs:
 
   deploy-staging:
     name: Deploy verified artifact to Auth staging
-    if: (github.event_name != 'workflow_dispatch' || (!inputs.bootstrap_employee_pilot && !inputs.seed_employee_fixture && !inputs.prove_employee_admin && !inputs.retire_employee_fixture)) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/auth-staging-candidate' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/auth-staging-candidate'))) && github.repository == 'pekay23/raymond-gray-auth'
+    if: (github.event_name != 'workflow_dispatch' || (inputs.scoped_realm_operation == 'none' && !inputs.bootstrap_employee_pilot && !inputs.seed_employee_fixture && !inputs.prove_employee_admin && !inputs.retire_employee_fixture)) && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/auth-staging-candidate' || (github.event_name == 'workflow_dispatch' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/auth-staging-candidate'))) && github.repository == 'pekay23/raymond-gray-auth'
     needs: verify
     runs-on: ubuntu-latest
     environment: auth-staging
@@ -334,3 +346,71 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           AUTH_STAGING_ACCESS_TOKEN: ${{ secrets.AUTH_STAGING_ACCESS_TOKEN }}
         run: node scripts/prove-employee-stage-admin.mjs cleanup
+
+  scoped-realm-stage:
+    name: Protected isolated scoped-revocation stage
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/employee-invite-staging' && github.repository == 'pekay23/raymond-gray-auth' && inputs.scoped_realm_operation != 'none' && !inputs.bootstrap_employee_pilot && !inputs.seed_employee_fixture && !inputs.prove_employee_admin && !inputs.retire_employee_fixture && !inputs.employee_pilot
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: auth-staging
+    concurrency: auth-scoped-realm-stage
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618ae5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Require exact reviewed revision
+        env:
+          CONFIRM_SHA: ${{ inputs.confirm_scoped_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRM_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$CONFIRM_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: bun install --frozen-lockfile --linker isolated
+      - name: Bootstrap isolated migration and scoped reader
+        if: inputs.scoped_realm_operation == 'bootstrap'
+        env:
+          CONFIRM_SCOPE: rg-vmms-membership-read-pilot-v1
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/scoped-realm-stage.mjs bootstrap
+      - name: Verify scoped registration and protected custody
+        if: inputs.scoped_realm_operation == 'deploy'
+        env:
+          CONFIRM_SCOPE: rg-vmms-membership-read-pilot-v1
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/scoped-realm-stage.mjs verify
+      - name: Build staging assets
+        if: inputs.scoped_realm_operation == 'deploy' || inputs.scoped_realm_operation == 'retire'
+        run: bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
+      - name: Deploy or disable scoped staging binding and retry schedule
+        if: inputs.scoped_realm_operation == 'deploy' || inputs.scoped_realm_operation == 'retire'
+        env:
+          OPERATION: ${{ inputs.scoped_realm_operation }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test "$CLOUDFLARE_ACCOUNT_ID" = "b92155512e8604bae644ef0e55f94749"
+          test -n "$CLOUDFLARE_API_TOKEN"
+          mode=disabled
+          if [ "$OPERATION" = deploy ]; then mode=enabled; fi
+          config=wrangler.auth-scoped-temporary.json
+          trap 'unlink "$config" 2>/dev/null || true' EXIT
+          node scripts/scoped-realm-stage-config.mjs "$mode" > "$config"
+          bunx "wrangler@$WRANGLER_VERSION" deploy --config "$config"
+      - name: Retire scoped reader and protected binding
+        if: inputs.scoped_realm_operation == 'retire'
+        env:
+          CONFIRM_SCOPE: rg-vmms-membership-read-pilot-v1
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/scoped-realm-stage.mjs retire
