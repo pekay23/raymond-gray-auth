@@ -138,10 +138,12 @@ async function prove(env) {
     if (!grant.ok || !grant.changed) throw Error('grant rejected');
     granted = true;
     const proof = await proveEmployeeOidc({ cookie: target.header(), gateToken: env.AUTH_STAGING_ACCESS_TOKEN, expectedSubject: targetId });
-    if (proof.callback !== true || proof.logout !== true) throw Error('OIDC logout confirmation or callback incomplete');
+    if (proof.callback !== true || proof.logout !== true) throw Error('oidc-logout-confirmation');
+    console.log('Signed synthetic OIDC callback and logout verified.');
     const revoke = await membership('revoke');
-    if (!revoke.ok || !revoke.changed || revoke.warning) throw Error('revoke incomplete');
+    if (!revoke.ok || !revoke.changed) throw Error('membership-revoke-failed');
     granted = false; grantAttempted = false;
+    if (revoke.warning) throw Error('membership-session-revocation-warning');
     const active = await pool.query('select 1 from "managedRealmMembership" where "userId"=$1 and "realmId"=$2 and status=\'active\'', [targetId, realm]);
     if (active.rowCount) throw Error();
     console.log('Synthetic fresh-MFA grant, signed OIDC callback/logout and revoke verified.');
@@ -179,5 +181,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     if (!operation) throw Error();
     await operation(process.env);
     console.log('Synthetic staging operation completed.');
-  } catch (error) { console.error(/^oidc-(discovery|authorization-build|authorization-response|consent|callback-location|callback-exchange|logout)$/.test(error.message) ? error.message : 'Synthetic staging operation failed; review protected cleanup state.'); process.exitCode = 1; }
+  } catch (error) {
+    const safe = /^(oidc-(discovery|authorization-build|authorization-response|consent|callback-location|callback-exchange|logout|logout-confirmation)|membership-revoke-failed|membership-session-revocation-warning)$/;
+    console.error(safe.test(error.message) ? error.message : 'Synthetic staging operation failed; review protected cleanup state.');
+    process.exitCode = 1;
+  }
 }

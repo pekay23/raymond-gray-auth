@@ -57,7 +57,7 @@ export async function proveEmployeeOidc({cookie,gateToken,expectedSubject}){
     assert.equal(location.searchParams.get('state'),state);
     assert.ok(location.searchParams.get('code'));
     const dir=await mkdtemp(join(tmpdir(),'vmms-pilot-oidc-'));
-    let server,claims,logoutState;
+    let server,claims,logoutState,idToken;
     try{
       execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-keyout',join(dir,'key.pem'),
         '-out',join(dir,'cert.pem'),'-days','1','-subj','/CN=localhost'],{stdio:'ignore'});
@@ -68,6 +68,8 @@ export async function proveEmployeeOidc({cookie,gateToken,expectedSubject}){
           if(url.pathname===new URL(callback).pathname){
             const tokens=await oidc.authorizationCodeGrant(config,url,{expectedState:state,expectedNonce:nonce,pkceCodeVerifier:verifier});
             claims=tokens.claims();
+            idToken=tokens.id_token;
+            assert.ok(idToken);
             assert.equal(claims.iss,issuer);assert.equal(claims.sub,expectedSubject);
             assert.equal(claims.acr,'urn:raymond-gray:auth:mfa');
             assert.ok(claims.amr?.includes('mfa'));
@@ -89,7 +91,7 @@ export async function proveEmployeeOidc({cookie,gateToken,expectedSubject}){
       assert.ok(claims);
       phase='logout';
       logoutState=random();
-      const logout=oidc.buildEndSessionUrl(config,{client_id:clientId,post_logout_redirect_uri:logoutCallback,state:logoutState});
+      const logout=oidc.buildEndSessionUrl(config,{client_id:clientId,id_token_hint:idToken,post_logout_redirect_uri:logoutCallback,state:logoutState});
       const end=await browser(logout);
       if(end.status===200){
       // Some providers require interactive logout confirmation. Never silently bypass it.
