@@ -20,7 +20,7 @@ function parseCursor(cursorParam) {
   return cursorParam || null;
 }
 
-export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserSessions = async () => {}, resendApiKey = process.env.RESEND_API_KEY, emailFrom = process.env.EMAIL_FROM }) {
+export function createControlPlane({ pool, auth, origin, ownerEmail, scopedRealmLogout, revokeUserSessions = async () => {}, resendApiKey = process.env.RESEND_API_KEY, emailFrom = process.env.EMAIL_FROM }) {
   const owner = String(ownerEmail || '').trim().toLowerCase();
 
   async function sendInvitationEmail({ email, name, realmNames }) {
@@ -170,9 +170,13 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         }
         if (body.userId === actor.user.id) return json({ error: 'The identity owner cannot change their own status.' }, 403);
         const result = await transaction(async db => {
+          if (!body.suspended && scopedRealmLogout) {
+            await db.query('select id from "managedRealm" where id=$1 for update', [scopedRealmLogout.config.realmId]);
+          }
           const target = await db.query('select id,banned from "user" where id=$1 for update', [body.userId]);
           if (!target.rowCount) return null;
           if (Boolean(target.rows[0].banned) === body.suspended) return { changed: false };
+          if (!body.suspended && scopedRealmLogout) await scopedRealmLogout.suspendMembers(db, actor.user.id, body.userId);
           await db.query('update "user" set banned=$2,"banReason"=$3,"banExpires"=null,"updatedAt"=now() where id=$1',
             [body.userId, body.suspended, body.suspended ? body.reason : null]);
           if (body.suspended) {
@@ -314,6 +318,9 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         const status = body.status;
         if (!id || typeof status !== 'string' || !['active', 'suspended'].includes(status)) return json({ error: 'Invalid realm status.' }, 400);
         const changed = await transaction(async db => {
+          if (scopedRealmLogout?.config.realmId === id && status === 'suspended') {
+            await scopedRealmLogout.suspendMembers(db, actor.user.id);
+          }
           const realm = await db.query('update "managedRealm" set status=$2,"updatedAt"=now() where id=$1 returning id', [id, status]);
           if (!realm.rowCount) return false;
           if (status === 'suspended') {
@@ -331,9 +338,12 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         const action = body.action;
         if (!realmId || !userId || typeof action !== 'string' || !['grant', 'revoke'].includes(action)) return json({ error: 'Invalid membership request.' }, 400);
         const result = await transaction(async db => {
+          const scoped = scopedRealmLogout?.config.realmId === realmId;
           const realm = await db.query('select id from "managedRealm" where id=$1 and status=$2 for update', [realmId, 'active']);
-          const user = await db.query('select id from "user" where id=$1 and "emailVerified"=true for update', [userId]);
-          if (!realm.rowCount || !user.rowCount) return false;
+          if (!realm.rowCount) return false;
+          if (scoped) await scopedRealmLogout.verifyRegistration(db, { allowDisabled: action === 'revoke' });
+          const user = await db.query('select id,banned from "user" where id=$1 and "emailVerified"=true for update', [userId]);
+          if (!user.rowCount || (scoped && action === 'grant' && user.rows[0].banned)) return false;
           const membership = await db.query('select status from "managedRealmMembership" where "realmId"=$1 and "userId"=$2 for update', [realmId, userId]);
           if (action === 'grant') {
             if (membership.rows[0]?.status === 'active') return { changed: false, revokeSessions: false };
@@ -341,13 +351,14 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
           }
           else {
             if (!membership.rowCount) return false;
-            if (membership.rows[0].status === 'suspended') return { changed: false, revokeSessions: true };
+            if (membership.rows[0].status === 'suspended') return { changed: false, revokeSessions: !scoped };
             await db.query('update "managedRealmMembership" set status=$3,"updatedAt"=now() where "realmId"=$1 and "userId"=$2', [realmId, userId, 'suspended']);
             await db.query('update "oauthRefreshToken" set revoked=coalesce(revoked,now()) where "userId"=$1 and "clientId" in (select "clientId" from "managedRealmClient" where "realmId"=$2)', [userId, realmId]);
             await db.query('update "oauthAccessToken" set revoked=coalesce(revoked,now()) where "userId"=$1 and "clientId" in (select "clientId" from "managedRealmClient" where "realmId"=$2)', [userId, realmId]);
+            if (scoped) await scopedRealmLogout.enqueue(db, { userId, actorId: actor.user.id });
           }
           await log(db, actor.user.id, `membership.${action}`, 'realm', `${realmId}:${userId}`);
-          return { changed: true, revokeSessions: action === 'revoke' };
+          return { changed: true, revokeSessions: action === 'revoke' && !scoped };
         });
         if (!result) return json({ error: 'Active realm and verified account required.' }, 404);
         let sessionRevocationWarning = null;
@@ -411,6 +422,7 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         const realmId = String(body.realmId || '');
         const clientId = String(body.clientId || '');
         if (!realmId || !clientId) return json({ error: 'Realm and client ID required.' }, 400);
+        if (scopedRealmLogout?.config.realmId === realmId) return json({ error: 'Scoped realm client binding is fixed by configuration.' }, 409);
         const result = await transaction(async db => {
           const realm = await db.query('select id from "managedRealm" where id=$1 and status=$2 for update', [realmId, 'active']);
           const client = await db.query('select "clientId" from "oauthClient" where "clientId"=$1 and coalesce(disabled,false)=false for update', [clientId]);
@@ -451,13 +463,15 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         const backchannel = body.backchannel || null;
         if (!name || name.length > 100 || !Array.isArray(redirects) || !redirects.length || !redirects.every(validUrl) ||
           !Array.isArray(logout) || !logout.every(validUrl) || (backchannel && !validUrl(backchannel))) return json({ error: 'Enter a name and exact valid redirect URLs.' }, 400);
+        const scopedClient = scopedRealmLogout?.config.clientId === clientId;
+        if (scopedClient && backchannel !== scopedRealmLogout.config.backchannelUri) return json({ error: 'The scoped client requires its configured backchannel URI.' }, 400);
         if (!logout.length && assigned.rows[0].postLogoutRedirectUris?.length) return json({ error: 'The provider cannot clear existing logout URLs through this editor. Enter at least one URL.' }, 400);
         const operationId = await startClientOperation(actor.user.id, clientId, 'update');
         if (!operationId) return json({ error: 'A previous client operation needs review before another change.' }, 409);
         try {
           await auth.api.adminUpdateOAuthClient({ headers: request.headers, body: { client_id: clientId, update: {
             client_name: name, redirect_uris: redirects, ...(logout.length ? { post_logout_redirect_uris: logout } : {}),
-            backchannel_logout_uri: backchannel, backchannel_logout_session_required: Boolean(backchannel)
+            backchannel_logout_uri: backchannel, backchannel_logout_session_required: scopedClient ? false : Boolean(backchannel)
           } } });
         } catch { return json({ error: 'Update outcome is uncertain. Review the pending operation before retrying.', operationId }, 502); }
         try { await completeClientOperation(operationId, actor.user.id, 'client.updated', clientId); }
@@ -469,6 +483,9 @@ export function createControlPlane({ pool, auth, origin, ownerEmail, revokeUserS
         const disabled = body.disabled;
         if (!clientId || typeof disabled !== 'boolean') return json({ error: 'Invalid client status.' }, 400);
         const changed = await transaction(async db => {
+          if (scopedRealmLogout?.config.clientId === clientId && disabled) {
+            await scopedRealmLogout.suspendMembers(db, actor.user.id);
+          }
           const client = await db.query('update "oauthClient" set disabled=$2,"updatedAt"=now() where "clientId"=$1 and exists (select 1 from "managedRealmClient" where "clientId"=$1) returning "clientId"', [clientId, disabled]);
           if (!client.rowCount) return false;
           if (disabled) {
@@ -515,7 +532,11 @@ export async function acceptPendingInvitation(pool, userId) {
     await db.query('begin');
     const invite = await db.query('select i.id,i."invitedBy" from "managedIdentityInvitation" i join "user" u on lower(u.email)=i.email and u."emailVerified"=true where u.id=$1 and i.status=$2 and i."expiresAt">now() order by i."createdAt" limit 1 for update', [userId, 'pending']);
     if (!invite.rowCount) { await db.query('commit'); return false; }
-    await db.query('insert into "managedRealmMembership" ("realmId","userId",status,"createdBy") select ir."realmId",$2,$3,i."invitedBy" from "managedInvitationRealm" ir join "managedRealm" r on r.id=ir."realmId" and r.status=$4 join "managedIdentityInvitation" i on i.id=ir."invitationId" where ir."invitationId"=$1 on conflict ("realmId","userId") do update set status=excluded.status,"updatedAt"=now()', [invite.rows[0].id, userId, 'active', 'active']);
+    await db.query('select id from "user" where id=$1 for update', [userId]);
+    const suspended = await db.query(`select 1 from "managedRealmMembership" m join "managedInvitationRealm" ir
+      on ir."realmId"=m."realmId" where ir."invitationId"=$1 and m."userId"=$2 and m.status='suspended'`, [invite.rows[0].id, userId]);
+    if (suspended.rowCount) { await db.query('commit'); return false; }
+    await db.query('insert into "managedRealmMembership" ("realmId","userId",status,"createdBy") select ir."realmId",$2,$3,i."invitedBy" from "managedInvitationRealm" ir join "managedRealm" r on r.id=ir."realmId" and r.status=$4 join "managedIdentityInvitation" i on i.id=ir."invitationId" where ir."invitationId"=$1 on conflict ("realmId","userId") do nothing', [invite.rows[0].id, userId, 'active', 'active']);
     await db.query('update "managedIdentityInvitation" set status=$2,"acceptedUserId"=$3,"acceptedAt"=now() where id=$1', [invite.rows[0].id, 'accepted', userId]);
     await db.query('insert into "managedIdentityAudit" (id,"actorId",action,"targetType","targetId",outcome) values ($1,$2,$3,$4,$5,$6)', [randomUUID(), userId, 'invitation.accepted', 'invitation', invite.rows[0].id, 'success']);
     await db.query('commit');

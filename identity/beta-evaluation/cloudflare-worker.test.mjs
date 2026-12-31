@@ -10,6 +10,24 @@ const previewEnv={RG_AUTH_MODE:'preview',AUTH_CLOUDFLARE_PREVIEW_ORIGIN:preview,
 const prodEnv={RG_AUTH_MODE:'production',AUTH_PUBLIC_URL:prod,AUTH_GOOGLE_CLIENT_ID:'synthetic-google-id',AUTH_GOOGLE_CLIENT_SECRET:'synthetic-google-secret',AUTH_OAUTH_CLIENT_ADMIN_EMAIL:'owner@example.test',AUTH_OWNER_BOOTSTRAP_EMAIL:'owner@example.test',RESEND_API_KEY:'synthetic-resend-token',EMAIL_FROM:'owner@example.test',AUTH_SECRET:'synthetic-production-secret-012345678901234567890123456789',AUTH_DIGEST_KEY:'synthetic-production-digest-012345678901234567890123456789',AUTH_DATABASE_URL:'postgresql://raymond_auth_managed_runtime:synthetic@ep-dry-feather-bdqi9rwi-pooler.c-8.us-east-2.aws.neon.tech/raymond_gray_auth_managed?sslmode=require'};
 const req=(path,{origin=preview,auth=true,method='GET',body,extra={}}={})=>new Request(origin+path,{method,headers:{...(auth?{'x-rg-staging-token':token}:{}),...extra},...(body!==undefined?{body}:{})});
 
+test('scoped logout requires a private preview binding and is rejected in production', async () => {
+  const config = JSON.stringify({realmId:'pilot',clientId:'oidc',serviceClientId:'reader',
+    backchannelUri:'https://receiver.example.test/api/v1/auth/oidc/backchannel-logout'});
+  const worker = createCloudflareWorker({
+    createService: () => ({origin:preview, pool:{}, auth:{}, close:async()=>{}}),
+    createHandler: ({scopedRealmLogout}) => async () => new Response(scopedRealmLogout ? 'enabled' : 'disabled'),
+  });
+  const path = '/api/auth/synthetic';
+  assert.equal((await worker.fetch(req(path), {...previewEnv,AUTH_SCOPED_REALM_REVOCATION:config})).status,503);
+  let calls=0;
+  const env = {...previewEnv,AUTH_SCOPED_REALM_REVOCATION:config,VMMS_SCOPED_LOGOUT_RECEIVER:{
+    fetch:async()=>{calls++;return new Response(null,{status:204});}
+  }};
+  assert.equal(await (await worker.fetch(req(path),env)).text(),'enabled');
+  assert.equal(calls,0);
+  assert.equal((await worker.fetch(req('/',{origin:prod,auth:false}),{...prodEnv,AUTH_SCOPED_REALM_REVOCATION:config})).status,503);
+});
+
 test('Cloudflare guard isolates synthetic and production hosts/credentials without Vercel flags',async()=>{
   for(const change of [{RG_AUTH_MODE:'invalid'},{AUTH_CLOUDFLARE_PREVIEW_ORIGIN:prod},{AUTH_DATABASE_URL:prodEnv.AUTH_DATABASE_URL},{AUTH_GOOGLE_CLIENT_ID:'fake'},{RESEND_API_KEY:'fake'},{AUTH_PREVIEW_DATABASE_URL:prodEnv.AUTH_DATABASE_URL},{AUTH_PREVIEW_SECRET:'short'},{AUTH_CLOUDFLARE_FIXTURE_SCHEMA:'public'},{AUTH_CLOUDFLARE_FIXTURE_SCHEMA:undefined},{AUTH_PREVIEW_DATABASE_URL:previewEnv.AUTH_PREVIEW_DATABASE_URL.replace('identity_eval_runtime','neondb_owner')},{AUTH_PREVIEW_DATABASE_URL:`${previewEnv.AUTH_PREVIEW_DATABASE_URL}&options=-c%20search_path%3Dpublic`}])assert.throws(()=>createCloudflareAuth({...previewEnv,...change},preview));
   assert.throws(()=>createCloudflareAuth(previewEnv,prod));
