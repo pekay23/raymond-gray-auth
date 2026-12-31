@@ -68,5 +68,9 @@ test('protected scoped bootstrap, verification and retirement use only the isola
     assert.equal(privateBinding,false);
     assert.equal(gateBinding,false);
     assert.equal((await db.query('select disabled from "oauthClient" where "clientId"=$1',[env.CONFIRM_SCOPE])).rows[0].disabled,true);
+    await scopedRealmStage(env,'bootstrap',{fetcher,makePool});
+    await scopedRealmStage(env,'verify',{fetcher,makePool});
+    await scopedRealmStage(env,'retire',{fetcher,makePool});
+    assert.equal(privateBinding,false); assert.equal(gateBinding,false);
   } finally { await db.close(); }
 });

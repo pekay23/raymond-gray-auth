@@ -83,21 +83,42 @@ export async function scopedRealmStage(env, mode, { fetcher = fetch, makePool = 
         (select count(*)::int from "oauthResource" where identifier=$2) as resources,
         (select count(*)::int from "managedIdentitySchemaMigration" where version=8) as migrations`, [service,audience]);
       if (!staffRow?.disabled || staffRow.subjectType !== 'public' || staffRow.tokenEndpointAuthMethod !== 'none' ||
-          staffRow.backchannelLogoutUri || links.length !== 1 || links[0].clientId !== staff ||
-          existing.clients || existing.resources || existing.migrations) throw Error('registration collision');
-      phase = 'migration';
-      await db.query(await readMigration());
+          staffRow.backchannelLogoutUri || links.length !== 1 || links[0].clientId !== staff) throw Error('registration collision');
+      const fresh = !existing.clients && !existing.resources && !existing.migrations;
+      const retired = existing.clients === 1 && existing.resources === 1 && existing.migrations === 1;
+      if (!fresh && !retired) throw Error('registration collision');
+      if (retired) {
+        const {rows:[safe]} = await db.query(`select
+          exists(select 1 from "oauthClient" where "clientId"=$1 and disabled=true and
+            "tokenEndpointAuthMethod"='client_secret_post' and "grantTypes"='["client_credentials"]'::jsonb and
+            "clientCredentialsScopes"='["realm.membership.read"]'::jsonb) as reader,
+          exists(select 1 from "oauthResource" where identifier=$2 and disabled=true and "accessTokenTtl"=300
+            and "accessTokenFormat"='jwt' and "allowedScopes"='["realm.membership.read"]'::jsonb) as resource,
+          exists(select 1 from "oauthClientResource" where "clientId"=$1 and "resourceId"=$2) as link,
+          not exists(select 1 from "managedRealmLogoutOutbox" where "realmId"=$3 and status='pending') as drained`,
+        [service,audience,realm]);
+        if (!safe || !Object.values(safe).every(value=>value===true)) throw Error('retired scope rejected');
+      } else {
+        phase = 'migration';
+        await db.query(await readMigration());
+      }
       const secret = randomBytes(32).toString('base64url');
       const hash = createHash('sha256').update(secret).digest('base64url');
       phase = 'registration';
       await db.query('begin');
-      await db.query(`insert into "oauthResource"(id,identifier,name,"accessTokenTtl","accessTokenFormat","allowedScopes",disabled,"createdAt","updatedAt")
+      if (fresh) {
+        await db.query(`insert into "oauthResource"(id,identifier,name,"accessTokenTtl","accessTokenFormat","allowedScopes",disabled,"createdAt","updatedAt")
         values($1,$2,'Synthetic VMMS membership check',300,'jwt','["realm.membership.read"]',false,now(),now())`, [randomUUID(),audience]);
-      await db.query(`insert into "oauthClient"(id,"clientId","clientSecret",name,disabled,scopes,"clientCredentialsScopes","redirectUris",
+        await db.query(`insert into "oauthClient"(id,"clientId","clientSecret",name,disabled,scopes,"clientCredentialsScopes","redirectUris",
         "tokenEndpointAuthMethod","applicationType","grantTypes","createdAt","updatedAt","expiresAt")
         values($1,$2,$3,'Synthetic VMMS membership reader',true,'[]','["realm.membership.read"]','[]','client_secret_post','web',
         '["client_credentials"]',now(),now(),now()+interval '24 hours')`, [randomUUID(),service,hash]);
-      await db.query('insert into "oauthClientResource"(id,"clientId","resourceId","createdAt") values($1,$2,$3,now())', [randomUUID(),service,audience]);
+        await db.query('insert into "oauthClientResource"(id,"clientId","resourceId","createdAt") values($1,$2,$3,now())', [randomUUID(),service,audience]);
+      } else {
+        await db.query('update "oauthResource" set disabled=false,"updatedAt"=now() where identifier=$1 and disabled=true',[audience]);
+        await db.query(`update "oauthClient" set "clientSecret"=$2,"expiresAt"=now()+interval '1 hour',"updatedAt"=now()
+          where "clientId"=$1 and disabled=true`,[service,hash]);
+      }
       await db.query('commit'); committed = true;
       phase = 'binding';
       await cf('/secrets','PUT',{ name:'AUTH_STAGING_ACCESS_TOKEN', type:'secret_text', text:env.AUTH_STAGING_ACCESS_TOKEN });
