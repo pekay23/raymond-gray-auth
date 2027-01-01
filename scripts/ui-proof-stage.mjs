@@ -23,14 +23,28 @@ const employeeAudience=`${uiProof.authOrigin}/internal/v1/vmms/invitations`;
 const employeeBinding='VMMS_EMPLOYEE_STAGE_CLIENT_SECRET';
 const hash = value => createHash('sha256').update(value).digest('base64url');
 
-export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>new pg.Pool(options)}={}) {
+class UiProofGuardFailure extends Error {
+  constructor(stage){super(`UI staging guard failed at ${stage}`);this.stage=stage;}
+}
+
+// Only fixed stage names may reach CI output. Never expose provider errors,
+// connection strings, query parameters or secret values.
+export async function uiProofStage(env, mode, options={}) {
+  const progress={stage:'configuration'};
+  try{return await runUiProofStage(env,mode,options,progress);}
+  catch{throw new UiProofGuardFailure(progress.stage);}
+}
+
+async function runUiProofStage(env, mode, {fetcher=fetch, makePool=options=>new pg.Pool(options)}={}, progress) {
   if (env.GITHUB_ACTIONS!=='true' || env.GITHUB_REF!=='refs/heads/codex/ui-proof-auth-bridge' ||
       !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA||'') || env.CONFIRM_UI_SHA!==env.GITHUB_SHA ||
       env.CONFIRM_SCOPE!==uiProof.client || !['preflight','bootstrap','verify','retire'].includes(mode) ||
       !env.NEON_API_KEY || !env.CLOUDFLARE_API_TOKEN ||
       (['preflight','bootstrap'].includes(mode) && !env.AUTH_STAGING_ACCESS_TOKEN)) throw Error('configuration rejected');
   const hyperdriveId=uiHyperdriveId(env);
+  progress.stage='hyperdrive-metadata';
   await verifyUiHyperdrive(env,fetcher);
+  progress.stage='ui-worker-metadata';
   const cfBase=`https://api.cloudflare.com/client/v4/accounts/b92155512e8604bae644ef0e55f94749/workers/scripts/${uiProof.worker}`;
   async function cf(path,method='GET',body) {
     const res=await fetcher(cfBase+path,{method,headers:{authorization:`Bearer ${env.CLOUDFLARE_API_TOKEN}`,
@@ -50,6 +64,7 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
       (mode==='verify' && !['OIDC_CLIENT_SECRET','REALM_CLIENT_SECRET','AUTH_STAGING_ACCESS_TOKEN',employeeBinding].every(n=>has(n,'secret_text'))))
     throw Error('worker scope rejected');
   if(mode!=='verify'){
+    progress.stage='auth-baseline';
     const authBase='https://api.cloudflare.com/client/v4/accounts/b92155512e8604bae644ef0e55f94749/workers/scripts/raymond-gray-auth-staging';
     const readAuth=async path=>{
       const response=await fetcher(authBase+path,{headers:{authorization:`Bearer ${env.CLOUDFLARE_API_TOKEN}`}});
@@ -65,6 +80,7 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
         'AUTH_EMPLOYEE_PILOT_ENABLED','AUTH_EMPLOYEE_PILOT_UNTIL'].includes(b.name)))
       throw Error('Auth scoped deployment must be disabled');
   }
+  progress.stage='private-worker-baseline';
   const privateBase='https://api.cloudflare.com/client/v4/accounts/b92155512e8604bae644ef0e55f94749/workers/scripts/raymond-gray-vmms-employee-stage';
   const readPrivate=async path=>{
     const res=await fetcher(privateBase+path,{headers:{authorization:`Bearer ${env.CLOUDFLARE_API_TOKEN}`}});
@@ -76,6 +92,7 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
   if(privateDomain?.enabled!==false||privateDomain.previews_enabled===true||!Array.isArray(privateBindings)||
     !privateBindings.some(b=>b.name==='VMMS_EMPLOYEE_STAGE_ENABLED'&&b.type==='plain_text'&&b.text==='disabled')||
     privateBindings.some(b=>b.name===employeeBinding)) throw Error('private pilot must be disabled');
+  progress.stage='neon-connection-scope';
   const url=new URL('https://console.neon.tech/api/v2/projects/broad-hill-03193529/connection_uri');
   url.search=new URLSearchParams({branch_id:'br-late-boat-bdmon37g',endpoint_id:'ep-raspy-grass-bdzmtr7w',
     database_name:'identity_preview_runtime',role_name:'identity_eval_runtime',pooled:'false'});
@@ -89,13 +106,16 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
   const pool=makePool({connectionString:uri.href,max:1,connectionTimeoutMillis:10000,options:'-c search_path=cloudflare_migration_fixture'});
   let db, committed=false;
   try {
+    progress.stage='database-scope';
     db=await pool.connect();
     const {rows:[scope]}=await db.query('select current_user as role,current_database() as db,current_schema() as schema');
     if(scope?.role!=='identity_eval_runtime'||scope.db!=='identity_preview_runtime'||scope.schema!=='cloudflare_migration_fixture')
       throw Error('database scope rejected');
     await db.query(mode==='preflight'?'begin read only':'begin');
+    progress.stage='administrator-pregrant';
     if(mode==='preflight') await requireUiPregrantAbsent(db);
     if(mode==='bootstrap'||mode==='verify') await requireUiPregrant(db);
+    progress.stage='schema-and-resource-scope';
     const {rows:[safe]}=await db.query(`select
       exists(select 1 from "managedIdentitySchemaMigration" where version=8) as migrated,
       exists(select 1 from "user" where id=$1 and banned=true and email like '%@example.test') as actor,
@@ -105,6 +125,7 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
         where r."resourceId"=$2 and c.disabled=false and ($3::boolean or c."clientId"<>$4)) as no_active_reader`,
     [uiProof.actor,audience,['preflight','bootstrap'].includes(mode),uiProof.reader]);
     if(!safe || !Object.values(safe).every(v=>v===true)) throw Error('preview preflight rejected');
+    progress.stage='employee-client-scope';
     const {rows:[employee]}=await db.query(`select
       exists(select 1 from "oauthClient" where "clientId"=$1 and "tokenEndpointAuthMethod"='client_secret_post'
         and "grantTypes"='["client_credentials"]'::jsonb and "clientCredentialsScopes"='["employee.invitations"]'::jsonb
@@ -117,6 +138,7 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
     [uiProof.employeeClient,employeeAudience,mode==='retire'?null:['preflight','bootstrap'].includes(mode)]);
     if(!employee||!Object.values(employee).every(v=>v===true)) throw Error('employee client scope rejected');
     if(['preflight','bootstrap'].includes(mode)) {
+      progress.stage='retired-registration';
       const {rows:[collision]}=await db.query(`select
         exists(select 1 from "managedRealm" where id=$1 or slug=$1) as realm,
         exists(select 1 from "oauthClient" where "clientId" in ($2,$3)) as client`,[uiProof.realm,uiProof.client,uiProof.reader]);
@@ -145,6 +167,7 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
         if(!retired || !Object.values(retired).every(v=>v===true)) throw Error('registration collision');
       }
       if(mode==='preflight'){await db.query('rollback');return;}
+      progress.stage='registration-and-transfer';
       const clientSecret=randomBytes(32).toString('base64url'), readerSecret=randomBytes(32).toString('base64url'),
         employeeSecret=randomBytes(32).toString('base64url');
       const rotated=await db.query(`update "oauthClient" set "clientSecret"=$2,"expiresAt"=now()+interval '20 minutes',
@@ -194,6 +217,7 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
       if(enabled.rowCount!==2 || employeeEnabled.rowCount!==1 || resource.rowCount!==1) throw Error('enable rejected');
       await db.query('commit');committed=false;
     } else {
+      progress.stage='registration-verification-or-retirement';
       // The existing shared resource must not have any other active client.
       const {rows:[state]}=await db.query(`select
         exists(select 1 from "managedRealm" where id=$1 and slug=$1) as realm,
@@ -242,5 +266,5 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {await uiProofStage(process.env,process.argv[2]);console.log('UI staging operation completed.');}
-  catch {console.error('UI staging operation failed safely.');process.exitCode=1;}
+  catch (error) {console.error(error instanceof UiProofGuardFailure?error.message:'UI staging operation failed safely.');process.exitCode=1;}
 }

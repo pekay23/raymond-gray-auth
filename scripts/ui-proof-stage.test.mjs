@@ -10,6 +10,17 @@ import {guardUiDeployment} from './ui-proof-deployment-guard.mjs';
 import {makeUiStageConfig} from './ui-proof-stage-config.mjs';
 import {seedUiProofFixtures,retireUiProofFixtures} from './ui-proof-runner.mjs';
 
+test('guard failures expose only a fixed stage name',async()=>{
+  const env={GITHUB_ACTIONS:'true',GITHUB_REF:'refs/heads/codex/ui-proof-auth-bridge',
+    GITHUB_SHA:'a'.repeat(40),CONFIRM_UI_SHA:'a'.repeat(40),
+    UI_PROOF_HYPERDRIVE_ID:reviewedUiHyperdriveId,CONFIRM_SCOPE:uiProof.client,
+    NEON_API_KEY:'synthetic',CLOUDFLARE_API_TOKEN:'synthetic',AUTH_STAGING_ACCESS_TOKEN:'synthetic'};
+  await assert.rejects(uiProofStage(env,'preflight',{fetcher:async()=>{throw Error('sensitive provider detail');}}),
+    error=>error.stage==='hyperdrive-metadata'&&error.message==='UI staging guard failed at hyperdrive-metadata');
+  await assert.rejects(uiProofStage({},'preflight'),
+    error=>error.stage==='configuration'&&error.message==='UI staging guard failed at configuration');
+});
+
 test('isolated UI bootstrap, registration, secret custody and retirement', {timeout:60000},async()=>{
   const db=new PGlite(), bindings=new Map();
   let authBindings=[],schedules=[],uiEnabled=false;
