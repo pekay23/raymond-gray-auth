@@ -47,7 +47,10 @@ export default {
       }),
     });
     const env = { RG_AUTH_MODE: 'preview', AUTH_CLOUDFLARE_PREVIEW_ORIGIN: pilotOrigin,
-      AUTH_EMPLOYEE_PILOT_ENABLED: 'true', STAGING_ACCESS_TOKEN: 'synthetic-gate' };
+      AUTH_EMPLOYEE_PILOT_ENABLED: 'true', AUTH_EMPLOYEE_PILOT_CLIENT_ID: 'synthetic-service-client',
+      AUTH_EMPLOYEE_PILOT_OIDC_CLIENT_ID: 'synthetic-staff-client',
+      AUTH_EMPLOYEE_PILOT_UNTIL: String(Math.floor(Date.now() / 1000) + 1200),
+      STAGING_ACCESS_TOKEN: 'synthetic-gate' };
     const headers = { 'x-rg-staging-token': 'synthetic-gate', authorization: 'Bearer synthetic',
       'idempotency-key': id, 'content-type': 'application/json' };
     const path = '/internal/v1/vmms/invitations';
@@ -55,6 +58,7 @@ export default {
     const result = await worker.fetch(new Request(`${pilotOrigin}${path}`, { method: 'POST', headers,
       body: JSON.stringify({ operationId: id, email: row.email, displayName: 'Synthetic' }) }), env);
     const inbox = await worker.fetch(new Request(`${pilotOrigin}${path}/${id}/synthetic-inbox`, { headers }), env);
+    if (result.status !== 202 || inbox.status !== 200) throw Error('Synthetic worker route rejected');
     const payload = await inbox.json();
     const blocked = await worker.fetch(new Request(`${pilotOrigin}${path}`), env);
     return Response.json({ create: result.status, inbox: inbox.status, encrypted: !JSON.stringify([...records.values()]).includes(payload.token),
