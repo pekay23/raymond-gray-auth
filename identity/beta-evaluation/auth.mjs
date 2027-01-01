@@ -1,5 +1,6 @@
 import { employeePilotEnabled, employeePilotProviderOptions } from '../../provisioning/src/employee-pilot-policy.mjs';
 import { scopedRealmConfig } from './scoped-realm-logout.mjs';
+import { APIError } from 'better-auth/api';
 import { betterAuth } from 'better-auth';
 import { admin, jwt, twoFactor } from 'better-auth/plugins';
 import { oauthProvider } from '@better-auth/oauth-provider';
@@ -9,7 +10,7 @@ import { readEvaluationConfig } from './evaluation-config.mjs';
 import { hasFreshMfa } from './mfa-assurance.mjs';
 import { createDurableRateLimitStorage } from './durable-rate-limit.mjs';
 import { createPasswordResetMailer } from './password-reset-mail.mjs';
-import { createInvitationSignupHooks, createSessionRevocationPlugin } from './control-plane.mjs';
+import { realmAccessAllowed, createInvitationSignupHooks, createSessionRevocationPlugin } from './control-plane.mjs';
 
 // Evaluation only: the configuration guard rejects non-loopback services.
 export function createEvaluationAuth(env = process.env, { clientPrivileges, includeOAuth = true, requireMfa = false, sendResetPassword, sessionRevocationOwnerEmail, backgroundTask, scopedRealm = null } = {}) {
@@ -154,6 +155,14 @@ function createWithPool(config, pool, { clientPrivileges, includeOAuth, includeP
           { identifier: scopedRealm.audience, allowedScopes: ['realm.membership.read'], accessTokenTtl: 300 },
         ] } : {}),
         ...(clientPrivileges ? { clientPrivileges } : {}), ...(requireMfa ? {
+          // Session creation can resume a signed request inside the provider,
+        // before the browser makes a separate /oauth2/continue request.
+          beforeAuthorization: async ({ ctx, session, query }) => {
+            if (!session || !ctx.body?.oauth_query) return;
+            if (!await realmAccessAllowed({ pool, clientId: query.client_id, userId: session.user.id })) {
+              throw APIError.from('FORBIDDEN', { message: 'This account has not been granted access to this application.' });
+            }
+          },
           authenticationContext: { acrValuesSupported: ['0', mfaClass], resolve: ({ session, user }) => hasFreshMfa(session, user) ? { acr: mfaClass, amr: ['mfa'] } : { acr: '0' } },
         } : {}) })] : []),
     ],
