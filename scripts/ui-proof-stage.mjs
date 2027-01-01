@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
-import {uiHyperdriveId,verifyUiHyperdrive} from './ui-proof-hyperdrive.mjs';
+import {uiHyperdriveId,verifyUiHyperdrive,UiHyperdriveGuardError} from './ui-proof-hyperdrive.mjs';
 import {requireUiPregrant,requireUiPregrantAbsent} from './ui-proof-pregrant.mjs';
 
 export const uiProof = Object.freeze({
@@ -32,7 +32,7 @@ class UiProofGuardFailure extends Error {
 export async function uiProofStage(env, mode, options={}) {
   const progress={stage:'configuration'};
   try{return await runUiProofStage(env,mode,options,progress);}
-  catch{throw new UiProofGuardFailure(progress.stage);}
+  catch(error){throw new UiProofGuardFailure(error instanceof UiHyperdriveGuardError?error.code:progress.stage);}
 }
 
 async function runUiProofStage(env, mode, {fetcher=fetch, makePool=options=>new pg.Pool(options)}={}, progress) {

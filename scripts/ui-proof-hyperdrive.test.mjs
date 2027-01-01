@@ -18,6 +18,12 @@ test('UI Hyperdrive pin requires exact isolated origin and disabled caching',asy
   await assert.rejects(verifyUiHyperdrive({...env,UI_PROOF_HYPERDRIVE_ID:'54f1c13d23104bb09218dae6e4c2d6d9'},fetcher));
   assert.equal(calls,0);
   assert.equal(await verifyUiHyperdrive(env,fetcher),env.UI_PROOF_HYPERDRIVE_ID);
+  await assert.rejects(verifyUiHyperdrive(env,async()=>new Response('private detail',{status:403})),
+    error=>error.code==='hyperdrive-http-403'&&error.message==='hyperdrive-http-403');
+  await assert.rejects(verifyUiHyperdrive(env,async()=>new Response('private detail')),
+    error=>error.code==='hyperdrive-response');
+  await assert.rejects(verifyUiHyperdrive(env,async()=>Response.json({success:true,result:{...valid,origin:{...valid.origin,host:'other.example.test'}}})),
+    error=>error.code==='hyperdrive-host');
   for(const changed of [{id:'b'.repeat(32)},{name:'other'},{caching:{disabled:false}},
     {origin:{...valid.origin,database:'other'}},{origin:{...valid.origin,user:'other'}},
     {origin:{...valid.origin,host:'other.example.test'}}]){

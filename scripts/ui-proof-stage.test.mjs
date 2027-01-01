@@ -16,7 +16,7 @@ test('guard failures expose only a fixed stage name',async()=>{
     UI_PROOF_HYPERDRIVE_ID:reviewedUiHyperdriveId,CONFIRM_SCOPE:uiProof.client,
     NEON_API_KEY:'synthetic',CLOUDFLARE_API_TOKEN:'synthetic',AUTH_STAGING_ACCESS_TOKEN:'synthetic'};
   await assert.rejects(uiProofStage(env,'preflight',{fetcher:async()=>{throw Error('sensitive provider detail');}}),
-    error=>error.stage==='hyperdrive-metadata'&&error.message==='UI staging guard failed at hyperdrive-metadata');
+    error=>error.stage==='hyperdrive-network'&&error.message==='UI staging guard failed at hyperdrive-network');
   await assert.rejects(uiProofStage({},'preflight'),
     error=>error.stage==='configuration'&&error.message==='UI staging guard failed at configuration');
 });
@@ -95,7 +95,7 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
     // Replay each protected preflight boundary using only the synthetic
     // provider responses and in-memory database. No network requests occur.
     const boundaries=[
-      ['hyperdrive-metadata','/hyperdrive/configs/'],
+      ['hyperdrive-network','/hyperdrive/configs/'],
       ['ui-worker-metadata',`/workers/scripts/${uiProof.worker}/settings`],
       ['auth-baseline','/raymond-gray-auth-staging/settings'],
       ['private-worker-baseline','/raymond-gray-vmms-employee-stage/subdomain'],
