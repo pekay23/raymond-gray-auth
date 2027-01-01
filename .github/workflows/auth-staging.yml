@@ -11,7 +11,7 @@ on:
       ui_proof_operation:
         description: "Approved isolated UI proof registration operation"
         type: choice
-        options: [none, preflight, bootstrap, verify, deploy, proof, disable, retire]
+        options: [none, inspect-hyperdrive, preflight, bootstrap, verify, deploy, proof, disable, retire]
         default: none
         required: true
       confirm_ui_sha:
@@ -118,7 +118,7 @@ jobs:
       - name: Verify scoped staging bootstrap with synthetic services
         run: node --test scripts/scoped-realm-stage.test.mjs
       - name: Verify isolated UI proof bootstrap and browser gate
-        run: node --test scripts/ui-proof-stage.test.mjs scripts/ui-proof-hyperdrive.test.mjs scripts/ui-proof-browser-gate.test.mjs scripts/ui-proof-runner.test.mjs scripts/ui-proof-fixtures.test.mjs
+        run: node --test scripts/ui-proof-stage.test.mjs scripts/ui-proof-hyperdrive.test.mjs scripts/inspect-employee-hyperdrive.test.mjs scripts/ui-proof-browser-gate.test.mjs scripts/ui-proof-runner.test.mjs scripts/ui-proof-fixtures.test.mjs
       - name: Run core tests
         run: bun run test:unit
       - name: Build staging assets
@@ -462,9 +462,37 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node scripts/scoped-realm-stage.mjs retire
 
+  inspect-ui-hyperdrive:
+    name: Read-only existing staging Hyperdrive diagnostic
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/ui-proof-auth-bridge' && github.repository == 'pekay23/raymond-gray-auth' && inputs.ui_proof_operation == 'inspect-hyperdrive' && inputs.scoped_realm_operation == 'none' && !inputs.bootstrap_employee_pilot && !inputs.seed_employee_fixture && !inputs.prove_employee_admin && !inputs.retire_employee_fixture && !inputs.employee_pilot
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: auth-staging
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Inspect exact existing staging Hyperdrive
+        env:
+          CONFIRM_UI_SHA: ${{ inputs.confirm_ui_sha }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRM_UI_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$CONFIRM_UI_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          node scripts/inspect-employee-hyperdrive.mjs
+
   ui-proof-registration:
     name: Protected isolated UI proof registration
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/ui-proof-auth-bridge' && github.repository == 'pekay23/raymond-gray-auth' && inputs.ui_proof_operation != 'none' && inputs.scoped_realm_operation == 'none' && !inputs.bootstrap_employee_pilot && !inputs.seed_employee_fixture && !inputs.prove_employee_admin && !inputs.retire_employee_fixture && !inputs.employee_pilot
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/ui-proof-auth-bridge' && github.repository == 'pekay23/raymond-gray-auth' && inputs.ui_proof_operation != 'none' && inputs.ui_proof_operation != 'inspect-hyperdrive' && inputs.scoped_realm_operation == 'none' && !inputs.bootstrap_employee_pilot && !inputs.seed_employee_fixture && !inputs.prove_employee_admin && !inputs.retire_employee_fixture && !inputs.employee_pilot
     needs: verify
     runs-on: ubuntu-latest
     timeout-minutes: 20
