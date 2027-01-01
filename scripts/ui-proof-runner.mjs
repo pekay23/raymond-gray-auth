@@ -5,7 +5,7 @@ import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import pg from 'pg';
 import {uiProof} from './ui-proof-stage.mjs';
-import {verifyUiHyperdrive} from './ui-proof-hyperdrive.mjs';
+import {requireUiHyperdriveAttestation} from './ui-proof-hyperdrive.mjs';
 import {requireUiPregrant} from './ui-proof-pregrant.mjs';
 import {proveUi} from './ui-proof-browser.mjs';
 const require=createRequire(new URL('../identity/beta-evaluation/package.json',import.meta.url));
@@ -26,7 +26,7 @@ async function poolFor(env){
     env.CONFIRM_UI_SHA===env.GITHUB_SHA && /^[a-f0-9]{40}$/.test(env.GITHUB_SHA||'') &&
     env.UI_PROOF_ENABLED==='synthetic-only' && env.UI_PROOF_MEMBERSHIP_APPROVED==='synthetic-only' &&
     env.NEON_API_KEY && env.CLOUDFLARE_API_TOKEN && env.AUTH_STAGING_ACCESS_TOKEN);
-  const hyperdriveId=await verifyUiHyperdrive(env);
+  const hyperdriveId=requireUiHyperdriveAttestation(env);
   const cfBase='https://api.cloudflare.com/client/v4/accounts/b92155512e8604bae644ef0e55f94749/workers/scripts/';
   async function settings(worker){
     const res=await fetch(`${cfBase+worker}/settings`,{headers:{authorization:`Bearer ${env.CLOUDFLARE_API_TOKEN}`}});

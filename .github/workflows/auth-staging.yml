@@ -482,7 +482,7 @@ jobs:
       - name: Inspect exact existing staging Hyperdrive
         env:
           CONFIRM_UI_SHA: ${{ inputs.confirm_ui_sha }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_HYPERDRIVE_READ_TOKEN: ${{ secrets.CLOUDFLARE_HYPERDRIVE_READ_TOKEN }}
         run: |
           set -euo pipefail
           [[ "$CONFIRM_UI_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -520,6 +520,14 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           [[ "$UI_PROOF_HYPERDRIVE_ID" =~ ^[0-9a-f]{32}$ ]]
       - run: bun install --frozen-lockfile --linker isolated
+      - name: Install protected browser runtime
+        if: inputs.ui_proof_operation == 'proof'
+        run: bunx playwright install --with-deps chromium
+      - name: Verify exact Hyperdrive with read-only credential
+        env:
+          CONFIRM_UI_SHA: ${{ inputs.confirm_ui_sha }}
+          CLOUDFLARE_HYPERDRIVE_READ_TOKEN: ${{ secrets.CLOUDFLARE_HYPERDRIVE_READ_TOKEN }}
+        run: node scripts/verify-ui-hyperdrive.mjs
       - name: Execute reviewed staging registration operation
         if: inputs.ui_proof_operation == 'preflight' || inputs.ui_proof_operation == 'bootstrap' || inputs.ui_proof_operation == 'verify' || inputs.ui_proof_operation == 'retire'
         env:
@@ -556,9 +564,6 @@ jobs:
           trap 'unlink "$config" 2>/dev/null || true' EXIT
           node scripts/ui-proof-stage-config.mjs "$mode" > "$config"
           bunx "wrangler@$WRANGLER_VERSION" deploy --config "$config"
-      - name: Install protected browser runtime
-        if: inputs.ui_proof_operation == 'proof'
-        run: bunx playwright install --with-deps chromium
       - name: Run protected synthetic UI proof
         if: inputs.ui_proof_operation == 'proof'
         env:

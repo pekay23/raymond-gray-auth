@@ -100,3 +100,38 @@ registration and binding metadata in protected custody and use the guarded
 retirement operation after reconciliation. Do not rerun bootstrap over a
 collision. Escalate unexpected state for review. No production changes are
 included.
+
+## Separate Hyperdrive metadata credential
+
+The existing Auth staging upload token received HTTP 403 on the Hyperdrive
+GET endpoint in run 53162132088. Do not change that token. The Cloudflare
+[Get Hyperdrive API](https://developers.cloudflare.com/api/hyperdrive/methods/get/)
+accepts Hyperdrive Read or Write. Request only Hyperdrive Read.
+
+For a separately approved diagnostic, an account owner can create a
+short-lived token restricted to the Raymond Gray Cloudflare account
+`b92155512e8604bae644ef0e55f94749`. Set an expiry no more than 60 minutes
+after creation. Select only Hyperdrive Read, with no Write, Worker, zone,
+database or other permissions. Use an individual configuration restriction
+if the dashboard offers one. The documented endpoint is account-scoped, and
+the code restricts requests to the exact reviewed configuration ID.
+
+Save the value directly as the `CLOUDFLARE_HYPERDRIVE_READ_TOKEN`
+**auth-staging environment secret** in the Auth repository. Never place it
+in a dispatch input, log, local file or chat. The existing
+`CLOUDFLARE_API_TOKEN` remains unchanged. The metadata step receives only
+the read token and performs an exact GET. Later steps receive a five-minute
+attestation bound to the configuration, commit and workflow run. They retain
+their existing credentials and never receive the read token.
+
+The owner should verify the token policy lists Hyperdrive Read only and the
+single account before saving it. This policy review establishes the absence
+of write permission without sending a write request. The code tests that
+the diagnostic makes only a GET and never falls back to the upload token.
+No credential has been created by this change.
+
+After the separately approved diagnostic, delete the environment secret and
+revoke the token immediately. A future pilot needs separate approval and
+enough token lifetime for its entire bounded cleanup. If the token is
+revoked or expires before cleanup, stop activation and have the staging
+owner reconcile the exact resources under the rollback plan.

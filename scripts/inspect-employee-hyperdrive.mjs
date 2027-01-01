@@ -7,12 +7,12 @@ const id='54f1c13d23104bb09218dae6e4c2d6d9';
 export async function inspectEmployeeHyperdrive(env,fetcher=fetch){
   if(env.GITHUB_ACTIONS!=='true'||env.GITHUB_REF!=='refs/heads/codex/ui-proof-auth-bridge'||
     !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA||'')||env.CONFIRM_UI_SHA!==env.GITHUB_SHA||
-    !env.CLOUDFLARE_API_TOKEN) throw Error('diagnostic configuration rejected');
+    !env.CLOUDFLARE_HYPERDRIVE_READ_TOKEN) throw Error('diagnostic configuration rejected');
   let response;
   try{
     response=await fetcher(`https://api.cloudflare.com/client/v4/accounts/${uiHyperdriveAccount}/hyperdrive/configs/${id}`,{
       method:'GET',redirect:'error',signal:AbortSignal.timeout(15000),
-      headers:{authorization:`Bearer ${env.CLOUDFLARE_API_TOKEN}`}});
+      headers:{authorization:`Bearer ${env.CLOUDFLARE_HYPERDRIVE_READ_TOKEN}`}});
   }catch{return {result:'network-failed'};}
   if(!response.ok) return {result:'http-failed',status:response.status};
   let body;

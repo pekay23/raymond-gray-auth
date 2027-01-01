@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {PGlite} from '../identity/beta-evaluation/node_modules/@electric-sql/pglite/dist/index.js';
 import {uiProof,uiProofStage} from './ui-proof-stage.mjs';
-import {reviewedUiHyperdriveId} from './ui-proof-hyperdrive.mjs';
+import {reviewedUiHyperdriveId,verifyUiHyperdrive} from './ui-proof-hyperdrive.mjs';
 import {requireUiPregrant} from './ui-proof-pregrant.mjs';
 import {guardUiDeployment} from './ui-proof-deployment-guard.mjs';
 import {makeUiStageConfig} from './ui-proof-stage-config.mjs';
@@ -14,11 +14,15 @@ test('guard failures expose only a fixed stage name',async()=>{
   const env={GITHUB_ACTIONS:'true',GITHUB_REF:'refs/heads/codex/ui-proof-auth-bridge',
     GITHUB_SHA:'a'.repeat(40),CONFIRM_UI_SHA:'a'.repeat(40),
     UI_PROOF_HYPERDRIVE_ID:reviewedUiHyperdriveId,CONFIRM_SCOPE:uiProof.client,
-    NEON_API_KEY:'synthetic',CLOUDFLARE_API_TOKEN:'synthetic',AUTH_STAGING_ACCESS_TOKEN:'synthetic'};
-  await assert.rejects(uiProofStage(env,'preflight',{fetcher:async()=>{throw Error('sensitive provider detail');}}),
+    NEON_API_KEY:'synthetic',CLOUDFLARE_API_TOKEN:'synthetic',CLOUDFLARE_HYPERDRIVE_READ_TOKEN:'synthetic-read',AUTH_STAGING_ACCESS_TOKEN:'synthetic'};
+  await assert.rejects(uiProofStage(env,'preflight',{verifyHyperdrive:verifyUiHyperdrive,fetcher:async()=>{throw Error('sensitive provider detail');}}),
     error=>error.stage==='hyperdrive-network'&&error.message==='UI staging guard failed at hyperdrive-network');
   await assert.rejects(uiProofStage({},'preflight'),
     error=>error.stage==='configuration'&&error.message==='UI staging guard failed at configuration');
+  let calls=0;
+  await assert.rejects(uiProofStage(env,'preflight',{fetcher:async()=>{calls++;throw Error();}}),
+    error=>error.stage==='hyperdrive-attestation');
+  assert.equal(calls,0);
 });
 
 test('isolated UI bootstrap, registration, secret custody and retirement', {timeout:60000},async()=>{
@@ -26,9 +30,12 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
   let authBindings=[],schedules=[],uiEnabled=false;
   const env={GITHUB_ACTIONS:'true',GITHUB_REF:'refs/heads/codex/ui-proof-auth-bridge',
     GITHUB_SHA:'a'.repeat(40),CONFIRM_UI_SHA:'a'.repeat(40),
+    GITHUB_RUN_ID:'123',UI_HYPERDRIVE_VERIFIED_ID:reviewedUiHyperdriveId,
+    UI_HYPERDRIVE_VERIFIED_SHA:'a'.repeat(40),UI_HYPERDRIVE_VERIFIED_RUN:'123',
+    UI_HYPERDRIVE_VERIFIED_AT:String(Math.floor(Date.now()/1000)),
     UI_PROOF_HYPERDRIVE_ID:reviewedUiHyperdriveId,
     CONFIRM_SCOPE:uiProof.client,NEON_API_KEY:'synthetic',CLOUDFLARE_API_TOKEN:'synthetic',
-    AUTH_STAGING_ACCESS_TOKEN:'synthetic-gate'};
+    CLOUDFLARE_HYPERDRIVE_READ_TOKEN:'synthetic-read',AUTH_STAGING_ACCESS_TOKEN:'synthetic-gate'};
   const fetcher=async(input,options={})=>{
     const url=String(input);
     if(url.endsWith(`/hyperdrive/configs/${env.UI_PROOF_HYPERDRIVE_ID}`)) return Response.json({success:true,result:{
@@ -64,7 +71,7 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
     const result=await db.query(sql,params);return {...result,rowCount:result.affectedRows||result.rows.length};
   };
   const makePool=()=>({connect:async()=>({query,release(){}}),end:async()=>{}});
-  const options={fetcher,makePool};
+  const options={fetcher,makePool,verifyHyperdrive:verifyUiHyperdrive};
   try{
     await db.exec('create role raymond_auth_managed_runtime');
     for(const file of ['000_better_auth_schema.sql','001_auth_step_up_attempts.sql','002_identity_control_plane.sql',

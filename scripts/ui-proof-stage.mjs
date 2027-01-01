@@ -2,7 +2,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
-import {uiHyperdriveId,verifyUiHyperdrive,UiHyperdriveGuardError} from './ui-proof-hyperdrive.mjs';
+import {uiHyperdriveId,requireUiHyperdriveAttestation,UiHyperdriveGuardError} from './ui-proof-hyperdrive.mjs';
 import {requireUiPregrant,requireUiPregrantAbsent} from './ui-proof-pregrant.mjs';
 
 export const uiProof = Object.freeze({
@@ -35,7 +35,7 @@ export async function uiProofStage(env, mode, options={}) {
   catch(error){throw new UiProofGuardFailure(error instanceof UiHyperdriveGuardError?error.code:progress.stage);}
 }
 
-async function runUiProofStage(env, mode, {fetcher=fetch, makePool=options=>new pg.Pool(options)}={}, progress) {
+async function runUiProofStage(env, mode, {fetcher=fetch, makePool=options=>new pg.Pool(options),verifyHyperdrive=requireUiHyperdriveAttestation}={}, progress) {
   if (env.GITHUB_ACTIONS!=='true' || env.GITHUB_REF!=='refs/heads/codex/ui-proof-auth-bridge' ||
       !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA||'') || env.CONFIRM_UI_SHA!==env.GITHUB_SHA ||
       env.CONFIRM_SCOPE!==uiProof.client || !['preflight','bootstrap','verify','retire'].includes(mode) ||
@@ -43,7 +43,7 @@ async function runUiProofStage(env, mode, {fetcher=fetch, makePool=options=>new 
       (['preflight','bootstrap'].includes(mode) && !env.AUTH_STAGING_ACCESS_TOKEN)) throw Error('configuration rejected');
   const hyperdriveId=uiHyperdriveId(env);
   progress.stage='hyperdrive-metadata';
-  await verifyUiHyperdrive(env,fetcher);
+  await verifyHyperdrive(env,fetcher);
   progress.stage='ui-worker-metadata';
   const cfBase=`https://api.cloudflare.com/client/v4/accounts/b92155512e8604bae644ef0e55f94749/workers/scripts/${uiProof.worker}`;
   async function cf(path,method='GET',body) {

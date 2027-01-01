@@ -13,9 +13,11 @@ export function uiHyperdriveId(env){
 }
 export async function verifyUiHyperdrive(env,fetcher=fetch){
   const id=uiHyperdriveId(env);
+  if(!env.CLOUDFLARE_HYPERDRIVE_READ_TOKEN) throw new UiHyperdriveGuardError('hyperdrive-token-missing');
   let response;
   try{response=await fetcher(`https://api.cloudflare.com/client/v4/accounts/${uiHyperdriveAccount}/hyperdrive/configs/${id}`,{
-    headers:{authorization:`Bearer ${env.CLOUDFLARE_API_TOKEN}`}});}
+    method:'GET',redirect:'error',signal:AbortSignal.timeout(15000),
+    headers:{authorization:`Bearer ${env.CLOUDFLARE_HYPERDRIVE_READ_TOKEN}`}});}
   catch{throw new UiHyperdriveGuardError('hyperdrive-network');}
   if(!response.ok) throw new UiHyperdriveGuardError(`hyperdrive-http-${response.status}`);
   let body;
@@ -31,5 +33,17 @@ export async function verifyUiHyperdrive(env,fetcher=fetch){
   ];
   const failed=checks.find(([,ok])=>!ok);
   if(failed) throw new UiHyperdriveGuardError(`hyperdrive-${failed[0]}`);
+  return id;
+}
+
+// A protected, read-only CI step supplies this short-lived attestation to
+// subsequent steps in the same run. No token reaches mutation-capable steps.
+export function requireUiHyperdriveAttestation(env){
+  const id=uiHyperdriveId(env),now=Math.floor(Date.now()/1000),at=Number(env.UI_HYPERDRIVE_VERIFIED_AT);
+  if(env.GITHUB_ACTIONS!=='true'||env.GITHUB_REF!=='refs/heads/codex/ui-proof-auth-bridge'||
+    !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA||'')||!/^\d+$/.test(env.GITHUB_RUN_ID||'')||
+    env.UI_HYPERDRIVE_VERIFIED_ID!==id||env.UI_HYPERDRIVE_VERIFIED_SHA!==env.GITHUB_SHA||
+    env.UI_HYPERDRIVE_VERIFIED_RUN!==env.GITHUB_RUN_ID||!Number.isSafeInteger(at)||at>now||now-at>300)
+    throw new UiHyperdriveGuardError('hyperdrive-attestation');
   return id;
 }
