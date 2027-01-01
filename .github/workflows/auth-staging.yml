@@ -8,6 +8,20 @@ on:
     branches: [auth-staging-candidate]
   workflow_dispatch:
     inputs:
+      ui_proof_operation:
+        description: "Approved isolated UI proof registration operation"
+        type: choice
+        options: [none, bootstrap, verify, deploy, proof, disable, retire]
+        default: none
+        required: true
+      confirm_ui_sha:
+        description: "Exact reviewed UI proof revision"
+        type: string
+        required: false
+      confirm_ui_memberships:
+        description: "Exact approved synthetic realm membership scope for proof"
+        type: string
+        required: false
       scoped_realm_operation:
         description: "Approved isolated scoped-revocation operation"
         type: choice
@@ -99,6 +113,8 @@ jobs:
         run: bun test identity/beta-evaluation/cloudflare-worker.test.mjs identity/beta-evaluation/cloudflare-loopback-fixture.test.mjs
       - name: Verify scoped staging bootstrap with synthetic services
         run: node --test scripts/scoped-realm-stage.test.mjs
+      - name: Verify isolated UI proof bootstrap and browser gate
+        run: node --test scripts/ui-proof-stage.test.mjs scripts/ui-proof-browser-gate.test.mjs scripts/ui-proof-runner.test.mjs scripts/ui-proof-fixtures.test.mjs
       - name: Run core tests
         run: bun run test:unit
       - name: Build staging assets
@@ -441,3 +457,83 @@ jobs:
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: node scripts/scoped-realm-stage.mjs retire
+
+  ui-proof-registration:
+    name: Protected isolated UI proof registration
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/codex/ui-proof-auth-bridge' && github.repository == 'pekay23/raymond-gray-auth' && inputs.ui_proof_operation != 'none' && inputs.scoped_realm_operation == 'none' && !inputs.bootstrap_employee_pilot && !inputs.seed_employee_fixture && !inputs.prove_employee_admin && !inputs.retire_employee_fixture && !inputs.employee_pilot
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: auth-staging
+    concurrency: auth-scoped-realm-stage
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Require exact reviewed revision
+        env:
+          CONFIRM_SHA: ${{ inputs.confirm_ui_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRM_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$CONFIRM_SHA" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - run: bun install --frozen-lockfile --linker isolated
+      - name: Execute reviewed staging registration operation
+        if: inputs.ui_proof_operation == 'bootstrap' || inputs.ui_proof_operation == 'verify' || inputs.ui_proof_operation == 'retire'
+        env:
+          OPERATION: ${{ inputs.ui_proof_operation }}
+          CONFIRM_UI_SHA: ${{ inputs.confirm_ui_sha }}
+          CONFIRM_SCOPE: rg-vmms-ui-proof-oidc-v1
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AUTH_STAGING_ACCESS_TOKEN: ${{ inputs.ui_proof_operation == 'bootstrap' && secrets.AUTH_STAGING_ACCESS_TOKEN || '' }}
+        run: node scripts/ui-proof-stage.mjs "$OPERATION"
+      - name: Check scoped staging deployment target
+        if: inputs.ui_proof_operation == 'deploy' || inputs.ui_proof_operation == 'disable'
+        env:
+          OPERATION: ${{ inputs.ui_proof_operation }}
+          CONFIRM_UI_SHA: ${{ inputs.confirm_ui_sha }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: node scripts/ui-proof-deployment-guard.mjs "$OPERATION"
+      - name: Build scoped staging assets
+        if: inputs.ui_proof_operation == 'deploy' || inputs.ui_proof_operation == 'disable'
+        run: bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
+      - name: Deploy or disable scoped Auth staging configuration
+        if: inputs.ui_proof_operation == 'deploy' || inputs.ui_proof_operation == 'disable'
+        env:
+          OPERATION: ${{ inputs.ui_proof_operation }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test "$CLOUDFLARE_ACCOUNT_ID" = "b92155512e8604bae644ef0e55f94749"
+          mode=disabled
+          if [ "$OPERATION" = deploy ]; then mode=enabled; fi
+          config=wrangler.auth-ui-proof-temporary.json
+          trap 'unlink "$config" 2>/dev/null || true' EXIT
+          node scripts/ui-proof-stage-config.mjs "$mode" > "$config"
+          bunx "wrangler@$WRANGLER_VERSION" deploy --config "$config"
+      - name: Install protected browser runtime
+        if: inputs.ui_proof_operation == 'proof'
+        run: bunx playwright install --with-deps chromium
+      - name: Run protected synthetic UI proof
+        if: inputs.ui_proof_operation == 'proof'
+        env:
+          CONFIRM_UI_SHA: ${{ inputs.confirm_ui_sha }}
+          CONFIRM_UI_MEMBERSHIPS: ${{ inputs.confirm_ui_memberships }}
+          NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          AUTH_STAGING_ACCESS_TOKEN: ${{ secrets.AUTH_STAGING_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$CONFIRM_UI_MEMBERSHIPS" = 'rg-vmms-ui-proof:rg-vmms-ui-proof-admin-20261231,rg-vmms-ui-proof-switch-20261231'
+          export UI_PROOF_ENABLED=synthetic-only UI_PROOF_MEMBERSHIP_APPROVED=synthetic-only
+          node scripts/ui-proof-runner.mjs

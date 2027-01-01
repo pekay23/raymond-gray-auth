@@ -134,6 +134,11 @@ test('scoped revoke is durable, signed, retried, versioned and preserves shared 
       headers: { authorization: `Bearer ${bearer}`, 'content-type': 'application/json' }, body: '{"subject":"target"}' }));
     const response = await check(await token({}));
     assert.equal(response.status, 200); assert.equal((await response.json()).version, 3);
+    const expired = createScopedRealmLogout({ pool, auth, config: { ...config, expiresAt: now - 1 } });
+    const expiredRead = await expired.checkRequest(new Request(config.audience, { method: 'POST',
+      headers: { authorization: `Bearer ${await token({})}`, 'content-type': 'application/json' }, body: '{"subject":"target"}' }));
+    assert.equal(expiredRead.status, 403);
+    assert.equal((await expired.check('target')).status, 'active');
     assert.equal((await check(await token({ aud: 'https://wrong.example.test' }))).status, 403);
     assert.equal((await check(await token({ scope: 'other' }))).status, 403);
     assert.equal((await check(await token({ sub: 'other' }))).status, 403);

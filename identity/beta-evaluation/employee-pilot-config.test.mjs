@@ -11,6 +11,10 @@ test('employee provider configuration is opt-in, scoped and preview-only', () =>
   assert.throws(() => employeePilotEnabled({ ...enabled, RG_AUTH_MODE: 'production' }, pilotOrigin));
   assert.throws(() => employeePilotEnabled(enabled, 'https://other.example.test'));
   assert.equal(employeePilotEnabled(enabled, pilotOrigin), true);
+  const now = Math.floor(Date.now() / 1000);
+  assert.equal(employeePilotEnabled({ ...enabled, AUTH_EMPLOYEE_PILOT_UNTIL: String(now + 1200) }, pilotOrigin), true);
+  assert.equal(employeePilotEnabled({ ...enabled, AUTH_EMPLOYEE_PILOT_UNTIL: String(now - 1) }, pilotOrigin), false);
+  assert.throws(() => employeePilotEnabled({ ...enabled, AUTH_EMPLOYEE_PILOT_UNTIL: String(now + 1801) }, pilotOrigin));
   assert.deepEqual(employeePilotProviderOptions(pilotOrigin, false), {});
   assert.deepEqual(employeePilotProviderOptions(pilotOrigin, true).resources, [
     { identifier: pilotAudience, allowedScopes: ['employee.invitations'], accessTokenTtl: 300 },

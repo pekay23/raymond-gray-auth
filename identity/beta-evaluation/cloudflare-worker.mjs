@@ -1,5 +1,6 @@
 import { createScopedRealmLogout, scopedRealmConfig } from './scoped-realm-logout.mjs';
 import { createEmployeePilot, createEmployeePilotPool } from '../../provisioning/src/employee-worker-pilot.mjs';
+import { employeePilotEnabled } from '../../provisioning/src/employee-pilot-policy.mjs';
 import { schemaReady } from './schema-readiness.mjs';
 import { createCloudflareAuth } from './auth.mjs';
 import { createManagedHandler } from './handler.mjs';
@@ -69,10 +70,13 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
     if(origin !== (preview?previewOrigin:productionOrigin)) return response(403);
     if(preview && !(await checkPreviewToken(request,env))) return response(404);
     if(preview && env.AUTH_CLOUDFLARE_PREVIEW_ORIGIN!==previewOrigin) return response(503);
-    if(production && (env.AUTH_PUBLIC_URL!==productionOrigin || env.AUTH_EMPLOYEE_PILOT_ENABLED || env.AUTH_EMPLOYEE_PILOT_CLIENT_ID || env.AUTH_EMPLOYEE_PILOT_OIDC_CLIENT_ID || env.AUTH_SCOPED_REALM_REVOCATION)) return response(503);
+    if(production && (env.AUTH_PUBLIC_URL!==productionOrigin || env.AUTH_EMPLOYEE_PILOT_ENABLED || env.AUTH_EMPLOYEE_PILOT_CLIENT_ID || env.AUTH_EMPLOYEE_PILOT_OIDC_CLIENT_ID || env.AUTH_EMPLOYEE_PILOT_UNTIL || env.AUTH_SCOPED_REALM_REVOCATION)) return response(503);
     const pilotRoute = path.startsWith('/internal/v1/vmms/invitations') || path.startsWith('/employee-invitations/') ||
       ['/employee-invitation.js','/employee-invitation.css'].includes(path);
-    if (pilotRoute && (!preview || env.AUTH_EMPLOYEE_PILOT_ENABLED !== 'true')) return response(404);
+    if (pilotRoute) {
+      try { if (!preview || !employeePilotEnabled(env, origin)) return response(404); }
+      catch { return response(503); }
+    }
     // Root is a fixed entry point to the existing sign-in surface; never forward user-controlled query parameters.
     if(path==='/' && ['GET','HEAD'].includes(request.method)) return boundedHeaders(Response.redirect(new URL('/sign-in',origin),302),preview);
     if(['GET','HEAD'].includes(request.method) && (pages.has(path) || /^\/assets\/[A-Za-z0-9_./-]+$/.test(path))) {

@@ -71,6 +71,9 @@ export function createScopedRealmLogout({ pool, auth, config, fetcher = fetch })
   }
   async function checkRequest(request) {
     if (request.method !== 'POST' || request.headers.has('cookie')) return new Response(null, { status: 401 });
+    if (Number.isSafeInteger(config.expiresAt) && config.expiresAt <= Math.floor(Date.now()/1000)) {
+      return new Response(null, { status: 403 });
+    }
     try {
       const header = request.headers.get('authorization') || '';
       if (!header.startsWith('Bearer ') || header.length > 16384) throw Error();
