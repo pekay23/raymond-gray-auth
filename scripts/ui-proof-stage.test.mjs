@@ -92,6 +92,39 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
     await assert.rejects(uiProofStage({...env,GITHUB_REF:'refs/heads/main'},'bootstrap',options));
     await uiProofStage(env,'preflight',options);
     assert.equal(bindings.size,0);
+    // Replay each protected preflight boundary using only the synthetic
+    // provider responses and in-memory database. No network requests occur.
+    const boundaries=[
+      ['hyperdrive-metadata','/hyperdrive/configs/'],
+      ['ui-worker-metadata',`/workers/scripts/${uiProof.worker}/settings`],
+      ['auth-baseline','/raymond-gray-auth-staging/settings'],
+      ['private-worker-baseline','/raymond-gray-vmms-employee-stage/subdomain'],
+      ['neon-connection-scope','https://console.neon.tech/'],
+    ];
+    for(const [stage,match] of boundaries){
+      const failFetch=async(url,init)=>{
+        if(String(url).includes(match)) throw Error('synthetic private provider detail');
+        return fetcher(url,init);
+      };
+      await assert.rejects(uiProofStage(env,'preflight',{...options,fetcher:failFetch}),
+        error=>error.stage===stage&&error.message===`UI staging guard failed at ${stage}`);
+    }
+    const queries=[
+      ['database-scope','select current_user'],
+      ['administrator-pregrant','select 1 from "user" u where'],
+      ['schema-and-resource-scope','as migrated'],
+      ['employee-client-scope','as client,'],
+    ];
+    for(const [stage,match] of queries){
+      const failQuery=async(sql,params)=>{
+        if(sql.includes(match)) throw Error('synthetic private database detail');
+        return query(sql,params);
+      };
+      const failPool=()=>({connect:async()=>({query:failQuery,release(){}}),end:async()=>{}});
+      await assert.rejects(uiProofStage(env,'preflight',{...options,makePool:failPool}),
+        error=>error.stage===stage&&error.message===`UI staging guard failed at ${stage}`);
+    }
+    assert.equal(bindings.size,0);
     await assert.rejects(uiProofStage({...env,UI_PROOF_HYPERDRIVE_ID:'invalid'},'preflight',options));
     await assert.rejects(uiProofStage(env,'bootstrap',{...options,fetcher:async()=>Response.json({
       success:true,result:{id:env.UI_PROOF_HYPERDRIVE_ID,name:uiProof.worker,caching:{disabled:false},origin:{}}
