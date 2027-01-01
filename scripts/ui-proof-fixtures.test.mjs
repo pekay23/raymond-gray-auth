@@ -32,11 +32,24 @@ test('UI synthetic fixture lifecycle keeps the temporary admin grant external', 
       values('synthetic-account','rg-employee-pilot-admin-20261231','credential','rg-employee-pilot-admin-20261231',now());
       insert into "managedRealm"(id,slug,name,"createdBy")
       values('rg-vmms-ui-proof','rg-vmms-ui-proof','Synthetic','rg-employee-pilot-bootstrap');`);
+    await assert.rejects(seedUiProofFixtures(pool,accounts,authAdmin));
+    // Simulate the separately controlled owner transaction while the account
+    // remains banned. The runner never grants or removes administrator access.
+    await db.exec(`insert into "managedIdentityAdmin"("userId","createdBy")
+      values('rg-employee-pilot-admin-20261231','rg-employee-pilot-bootstrap')`);
+    await assert.rejects(seedUiProofFixtures(pool,accounts,authAdmin));
+    await db.exec(`insert into "managedIdentityAudit"(id,"actorId",action,"targetType","targetId",purpose,outcome)
+      values('synthetic-grant-audit','rg-employee-pilot-bootstrap','employee_pilot.synthetic_admin_granted',
+      'user','rg-employee-pilot-admin-20261231','employee_pilot','success')`);
+    await db.exec('update "managedIdentityAdmin" set "createdAt"=now()-interval \'11 minutes\'');
+    await assert.rejects(seedUiProofFixtures(pool,accounts,authAdmin));
+    await db.exec('update "managedIdentityAdmin" set "createdAt"=now()-interval \'1 second\'');
     await seedUiProofFixtures(pool,accounts,authAdmin);
-    assert.equal((await db.query('select count(*)::int as n from "managedIdentityAdmin"')).rows[0].n,0);
+    assert.equal((await db.query('select count(*)::int as n from "managedIdentityAdmin"')).rows[0].n,1);
     assert.equal((await db.query('select count(*)::int as n from account where "providerId"=\'google\'')).rows[0].n,2);
     await assert.rejects(seedUiProofFixtures(pool,accounts,authAdmin));
     await retireUiProofFixtures(pool);
+    assert.equal((await db.query('select count(*)::int as n from "managedIdentityAdmin"')).rows[0].n,1);
     assert.equal((await db.query('select count(*)::int as n from "user" where banned=true')).rows[0].n,4);
     assert.equal((await db.query('select count(*)::int as n from account where password is not null')).rows[0].n,0);
     assert.equal((await db.query('select count(*)::int as n from account where "providerId"=\'google\'')).rows[0].n,0);

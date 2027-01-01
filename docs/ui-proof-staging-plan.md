@@ -39,13 +39,22 @@ deploy, register clients, create identities, grant access or send email.
    to that SHA. The script verifies the disabled gates and existing restricted
    worker, then registers the clients and transfers the bindings. It creates
    no identity or membership.
-3. Dispatch `ui_proof_operation=deploy` at the same SHA. The deployment guard
+3. Obtain fresh owner approval for the exact temporary administrator grant
+   and its removal. The database owner grants only the existing banned
+   synthetic administrator and writes the paired
+   `employee_pilot.synthetic_admin_granted` audit event in the same
+   transaction. Verify the account has no sessions, factors or active
+   memberships. The runner requires the bootstrap actor, a grant less than
+   ten minutes old and the matching successful audit event before enabling
+   the synthetic login. It never grants or removes administrator access.
+   If the window is missed, remove and audit the grant before another attempt.
+4. Dispatch `ui_proof_operation=deploy` at the same SHA. The deployment guard
    checks the registered clients, disabled VMMS gate and unused Auth staging
    configuration before deploying the generated staging config. This enables
    scoped delivery and the synthetic employee pilot for a bounded window.
    Open the separately reviewed VMMS synthetic-only gate. Never use the
    production environment.
-4. Dispatch ui_proof_operation=proof at the same SHA with
+5. Dispatch ui_proof_operation=proof at the same SHA with
    confirm_ui_memberships set to
    rg-vmms-ui-proof:rg-vmms-ui-proof-admin-20261231,rg-vmms-ui-proof-switch-20261231.
    The protected runner generates credentials in memory, seeds the two
@@ -59,7 +68,7 @@ deploy, register clients, create identities, grant access or send email.
    separately approved database-owner grant to that identity. The runner
    cannot grant itself administration. The temporary grant is limited by
    the approved proof procedure and must be removed by the owner afterward.
-5. The runner uses fresh MFA for explicit Auth realm grants and revocations.
+6. The runner uses fresh MFA for explicit Auth realm grants and revocations.
    Separate browser contexts exercise the actual OIDC callback, synthetic
    invitation issuance, the guarded inbox and normal claim with fresh MFA.
    The runner checks wrong subject and replay denial. It also exercises Head
@@ -67,13 +76,13 @@ deploy, register clients, create identities, grant access or send email.
    of the independent administrator session. The browser gate injects the
    staging header only on the exact Auth origin, without following redirects
    with the header. It does not record traces or credentials.
-6. The runner revokes the memberships, waits for signed delivery and retires
+7. The runner revokes the memberships, waits for signed delivery and retires
    synthetic credentials and sessions. The database owner removes and audits
    the exact temporary admin grant. Verify the outbox is drained before
    disabling the VMMS gate. Dispatch `ui_proof_operation=disable` at the same
    SHA to restore the base Auth staging config and remove the scoped
    configuration, employee pilot flags, service binding and schedule.
-7. Dispatch ui_proof_operation=retire at the same SHA after both gates are
+8. Dispatch ui_proof_operation=retire at the same SHA after both gates are
    disabled. It rejects active memberships, pending outbox entries and a
    remaining temporary admin grant. It suspends the dedicated realm, disables
    the three clients and membership resource, and removes the four named UI

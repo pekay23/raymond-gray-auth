@@ -80,12 +80,22 @@ export async function seedUiProofFixtures(pool,accounts,authAdmin){
     check(actor.rowCount===1&&realm.rowCount===1&&collision.rowCount===0);
     const previous=await db.query(`select 1 from "user" where id=$1 and email=$2 and banned=true
       and "banReason"='Synthetic employee pilot retired' and "twoFactorEnabled"=false for update`,[authAdminId,authAdminEmail]);
-    const privileges=await db.query('select 1 from "managedIdentityAdmin" where "userId"=$1',[authAdminId]);
+    // The owner grants the exact banned fixture before activation. This avoids
+    // racing a human action against a running browser job. Require its paired,
+    // recent audit event before enabling the synthetic login.
+    const privileges=await db.query(`select 1 from "managedIdentityAdmin" a
+      where a."userId"=$1 and a."createdBy"=$2
+        and a."createdAt" between now()-interval '10 minutes' and now()
+        and exists(select 1 from "managedIdentityAudit" e
+          where e."actorId"=$2 and e."targetId"=$1 and e."targetType"='user'
+            and e.action='employee_pilot.synthetic_admin_granted' and e.outcome='success'
+            and e."createdAt" between a."createdAt" and now())
+      for update`,[authAdminId,uiProof.actor]);
     const sessions=await db.query('select 1 from "session" where "userId"=$1',[authAdminId]);
     const factors=await db.query('select 1 from "twoFactor" where "userId"=$1',[authAdminId]);
     const otherAccounts=await db.query('select 1 from account where "userId"=$1 and "providerId"<>\'credential\'',[authAdminId]);
     const memberships=await db.query('select 1 from "managedRealmMembership" where "userId"=$1 and status=\'active\'',[authAdminId]);
-    check(previous.rowCount===1&&!privileges.rowCount&&!sessions.rowCount&&!factors.rowCount&&
+    check(previous.rowCount===1&&privileges.rowCount===1&&!sessions.rowCount&&!factors.rowCount&&
       !otherAccounts.rowCount&&!memberships.rowCount);
     const updated=await db.query('update account set password=$3,"updatedAt"=now() where "userId"=$1 and "providerId"=$2',
       [authAdminId,'credential',await hashPassword(authAdmin.password)]);
@@ -141,14 +151,7 @@ export async function runUiProof(env=process.env){
   let seeded=false;
   try{
     await seedUiProofFixtures(pool,accounts,authAdmin);seeded=true;
-    console.log('Synthetic identities seeded; awaiting the separately authorized temporary admin grant.');
-    // A separately authorized database owner grants only this synthetic admin.
-    const deadline=Date.now()+180000;
-    while(true){
-      const grant=await pool.query('select 1 from "managedIdentityAdmin" where "userId"=$1',[authAdminId]);
-      if(grant.rowCount===1)break;
-      check(Date.now()<deadline);await delay(3000);
-    }
+    console.log('Synthetic identities seeded with the separately authorized temporary admin grant.');
     let proofPassed=false;
     try{
       const result=await proveUi({gateToken:env.AUTH_STAGING_ACCESS_TOKEN,authAdmin,admin:accounts[0],target:accounts[1]},env);
