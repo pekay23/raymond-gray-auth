@@ -9,7 +9,7 @@ export const uiProof = Object.freeze({
   authOrigin:'https://raymond-gray-auth-staging.mazisiparkes.workers.dev',
   realm:'rg-vmms-ui-proof', client:'rg-vmms-ui-proof-oidc-v1',
   reader:'rg-vmms-ui-proof-membership-read-v1',
-  hyperdriveId:'23cec024ed404b77bf695531676bcbed',
+  hyperdriveId:'d5f26e50e3cf4e3b91ca8432379b7918',
   employeeHyperdriveId:'54f1c13d23104bb09218dae6e4c2d6d9',
   employeeClient:'rg-vmms-employee-pilot-v1',
   actor:'rg-employee-pilot-bootstrap',
