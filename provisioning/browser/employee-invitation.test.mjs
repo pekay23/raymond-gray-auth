@@ -3,9 +3,21 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { chromium } from 'playwright';
 import { PGlite } from '../../identity/beta-evaluation/node_modules/@electric-sql/pglite/dist/index.js';
 import { EmployeeStagingInvitations, createEmployeeStagingApp } from '../src/employee-staging.mjs';
+
+async function availableLoopbackPort() {
+  const server = createServer();
+  await new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', resolve);
+  });
+  const { port } = server.address();
+  await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
+  return port;
+}
 
 test('synthetic invitation confirmation works in a browser and rejects replay', { timeout: 60000 }, async () => {
   const db = new PGlite();
@@ -14,15 +26,23 @@ test('synthetic invitation confirmation works in a browser and rejects replay', 
     async query(sql, params) { const r = await db.query(sql, params); return { ...r, rowCount: r.rows.length }; },
     release() {},
   }; } };
-  const origin = 'http://127.0.0.1:55464';
-  const issuer = `${origin  }/api/auth`;
-  const session = { issuer, subject: 'synthetic-subject', email: 'head@example.test', emailVerified: true };
-  let message, browser, app;
+  let origin, session, invitations, message, browser, app;
   try {
-    const invitations = new EmployeeStagingInvitations({ pool, issuer, deliver: async value => { message = value; } });
-    app = await createEmployeeStagingApp({ invitations, origin, verifyService: async () => ({ subject: 'synthetic-worker' }),
-      getVerifiedSession: async request => (request.headers.cookie || '').split(';').some(value => value.trim() === 'session=synthetic') ? session : null });
-    await app.listen({ host: '127.0.0.1', port: 55464 });
+    // Retry only a bind race after releasing the OS-selected port.
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const port = await availableLoopbackPort();
+      origin = `http://127.0.0.1:${port}`;
+      const issuer = `${origin}/api/auth`;
+      session = { issuer, subject: 'synthetic-subject', email: 'head@example.test', emailVerified: true };
+      invitations = new EmployeeStagingInvitations({ pool, issuer, deliver: async value => { message = value; } });
+      app = await createEmployeeStagingApp({ invitations, origin, verifyService: async () => ({ subject: 'synthetic-worker' }),
+        getVerifiedSession: async request => (request.headers.cookie || '').split(';').some(value => value.trim() === 'session=synthetic') ? session : null });
+      try { await app.listen({ host: '127.0.0.1', port }); break; }
+      catch (error) {
+        await app.close(); app = undefined;
+        if (error.code !== 'EADDRINUSE' || attempt === 4) throw error;
+      }
+    }
     const id = randomUUID();
     await invitations.create({ operationId: id, email: session.email, displayName: 'Synthetic Head' }, 'synthetic-worker');
     const chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
