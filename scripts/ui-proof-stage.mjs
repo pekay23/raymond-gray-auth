@@ -117,29 +117,61 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
       const {rows:[collision]}=await db.query(`select
         exists(select 1 from "managedRealm" where id=$1 or slug=$1) as realm,
         exists(select 1 from "oauthClient" where "clientId" in ($2,$3)) as client`,[uiProof.realm,uiProof.client,uiProof.reader]);
-      if(collision.realm || collision.client) throw Error('registration collision');
+      const reuse=collision.realm || collision.client;
+      if(reuse){
+        // A previous pilot retains its audit-linked records. Reuse only the
+        // exact retired, expired registration after checking all associations.
+        const {rows:[retired]}=await db.query(`select
+          exists(select 1 from "managedRealm" where id=$1 and slug=$1 and status='suspended' and "createdBy"=$8) as realm,
+          exists(select 1 from "managedRealmClient" where "realmId"=$1 and "clientId"=$2 and "createdBy"=$8)
+            and not exists(select 1 from "managedRealmClient" where "realmId"=$1 and "clientId"<>$2) as link,
+          exists(select 1 from "oauthClient" where "clientId"=$2 and disabled=true and "expiresAt"<=now()-interval '1 hour'
+            and "subjectType"='public' and "tokenEndpointAuthMethod"='client_secret_basic' and "requirePKCE"=true
+            and "backchannelLogoutUri"=$4 and "redirectUris"=$5::jsonb and "postLogoutRedirectUris"=$6::jsonb) as client,
+          exists(select 1 from "oauthClient" where "clientId"=$3 and disabled=true and "expiresAt"<=now()-interval '1 hour'
+            and "tokenEndpointAuthMethod"='client_secret_post' and "grantTypes"='["client_credentials"]'::jsonb
+            and "clientCredentialsScopes"='["realm.membership.read"]'::jsonb) as reader,
+          exists(select 1 from "oauthClientResource" where "clientId"=$3 and "resourceId"=$7)
+            and not exists(select 1 from "oauthClientResource" where
+              ("clientId"=$3 and "resourceId"<>$7) or "clientId"=$2) as resource,
+          not exists(select 1 from "managedRealmMembership" where "realmId"=$1 and status='active')
+            and not exists(select 1 from "managedRealmLogoutOutbox" where "realmId"=$1 and status='pending') as idle,
+          exists(select 1 from "managedIdentityAudit" where "actorId"=$8 and "targetId"=$1
+            and action='ui_proof.retired' and outcome='success') as audited`,
+        [uiProof.realm,uiProof.client,uiProof.reader,backchannel,JSON.stringify([callback]),JSON.stringify([logout]),audience,uiProof.actor]);
+        if(!retired || !Object.values(retired).every(v=>v===true)) throw Error('registration collision');
+      }
       const clientSecret=randomBytes(32).toString('base64url'), readerSecret=randomBytes(32).toString('base64url'),
         employeeSecret=randomBytes(32).toString('base64url');
       const rotated=await db.query(`update "oauthClient" set "clientSecret"=$2,"expiresAt"=now()+interval '20 minutes',
         "updatedAt"=now() where "clientId"=$1 and disabled=true`,[uiProof.employeeClient,hash(employeeSecret)]);
       if(rotated.rowCount!==1) throw Error('employee rotation rejected');
-      await db.query('insert into "managedRealm"(id,slug,name,"createdBy") values($1,$1,\'Synthetic VMMS UI proof\',$2)',[uiProof.realm,uiProof.actor]);
-      await db.query(`insert into "oauthClient"(id,"clientId","clientSecret",name,disabled,"subjectType",scopes,
+      if(reuse){
+        const rotatedClients=await db.query(`update "oauthClient" set "clientSecret"=case when "clientId"=$1 then $3 else $4 end,
+          "expiresAt"=now()+interval '30 minutes',"updatedAt"=now()
+          where "clientId" in ($1,$2) and disabled=true and "expiresAt"<=now()`,
+        [uiProof.client,uiProof.reader,hash(clientSecret),hash(readerSecret)]);
+        const reopened=await db.query('update "managedRealm" set status=\'active\',"updatedAt"=now() where id=$1 and status=\'suspended\'',[uiProof.realm]);
+        if(rotatedClients.rowCount!==2 || reopened.rowCount!==1) throw Error('retired registration rejected');
+      } else {
+        await db.query('insert into "managedRealm"(id,slug,name,"createdBy") values($1,$1,\'Synthetic VMMS UI proof\',$2)',[uiProof.realm,uiProof.actor]);
+        await db.query(`insert into "oauthClient"(id,"clientId","clientSecret",name,disabled,"subjectType",scopes,
         "clientCredentialsScopes","redirectUris","postLogoutRedirectUris","backchannelLogoutUri",
         "backchannelLogoutSessionRequired","tokenEndpointAuthMethod","applicationType","grantTypes","responseTypes",
         "requirePKCE","enableEndSession","createdAt","updatedAt","expiresAt")
         values($1,$2,$3,'Synthetic VMMS UI proof',true,'public','["openid"]','[]',$4,$5,$6,false,
         'client_secret_basic','web','["authorization_code"]','["code"]',true,true,now(),now(),now()+interval '30 minutes')`,
-      [randomUUID(),uiProof.client,hash(clientSecret),JSON.stringify([callback]),JSON.stringify([logout]),backchannel]);
-      await db.query(`insert into "oauthClient"(id,"clientId","clientSecret",name,disabled,scopes,"clientCredentialsScopes",
+        [randomUUID(),uiProof.client,hash(clientSecret),JSON.stringify([callback]),JSON.stringify([logout]),backchannel]);
+        await db.query(`insert into "oauthClient"(id,"clientId","clientSecret",name,disabled,scopes,"clientCredentialsScopes",
         "redirectUris","tokenEndpointAuthMethod","applicationType","grantTypes","createdAt","updatedAt","expiresAt")
         values($1,$2,$3,'Synthetic UI membership reader',true,'[]','["realm.membership.read"]','[]',
         'client_secret_post','web','["client_credentials"]',now(),now(),now()+interval '30 minutes')`,
-      [randomUUID(),uiProof.reader,hash(readerSecret)]);
-      await db.query('insert into "managedRealmClient"("realmId","clientId","createdBy") values($1,$2,$3)',
-        [uiProof.realm,uiProof.client,uiProof.actor]);
-      await db.query('insert into "oauthClientResource"(id,"clientId","resourceId","createdAt") values($1,$2,$3,now())',
-        [randomUUID(),uiProof.reader,audience]);
+        [randomUUID(),uiProof.reader,hash(readerSecret)]);
+        await db.query('insert into "managedRealmClient"("realmId","clientId","createdBy") values($1,$2,$3)',
+          [uiProof.realm,uiProof.client,uiProof.actor]);
+        await db.query('insert into "oauthClientResource"(id,"clientId","resourceId","createdAt") values($1,$2,$3,now())',
+          [randomUUID(),uiProof.reader,audience]);
+      }
       await db.query(`insert into "managedIdentityAudit"(id,"actorId",action,"targetType","targetId",purpose,outcome)
         values($1,$2,'ui_proof.bootstrap','realm',$3,'administration','success')`,
       [randomUUID(),uiProof.actor,uiProof.realm]);

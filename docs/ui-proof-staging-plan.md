@@ -38,7 +38,11 @@ deploy, register clients, create identities, grant access or send email.
    staging gate with ui_proof_operation=bootstrap and confirm_ui_sha equal
    to that SHA. The script verifies the disabled gates and existing restricted
    worker, then registers the clients and transfers the bindings. It creates
-   no identity or membership.
+   no identity or membership. For a previously retired pilot it reuses only
+   the exact suspended realm and disabled, expired clients after checking
+   their original associations and retirement audit. The prior client
+   expiry must be at least one hour old to allow issued tokens to expire.
+   It rotates the scoped secrets before enabling the clients.
 3. Obtain fresh owner approval for the exact temporary administrator grant
    and its removal. The database owner grants only the existing banned
    synthetic administrator and writes the paired

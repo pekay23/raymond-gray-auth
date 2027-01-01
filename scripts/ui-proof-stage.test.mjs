@@ -82,5 +82,20 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
     assert.equal((await db.query('select disabled from "oauthClient" where "clientId"=$1',[uiProof.employeeClient])).rows[0].disabled,true);
     assert.equal((await db.query('select status from "managedRealm" where id=$1',[uiProof.realm])).rows[0].status,'suspended');
     assert.equal((await db.query('select count(*)::int as n from "managedRealmMembership" where "realmId"=$1 and status=\'active\'',[uiProof.realm])).rows[0].n,0);
+    // Retired rows remain for audit. Reuse requires both old clients to have
+    // expired and their exact original registration to be intact.
+    await assert.rejects(uiProofStage(env,'bootstrap',options));
+    await db.query(`update "oauthClient" set "expiresAt"=now()-interval '61 minutes'
+      where "clientId" in ($1,$2)`,[uiProof.client,uiProof.reader]);
+    await db.query(`update "oauthClient" set "redirectUris"='["https://other.example.test/callback"]'
+      where "clientId"=$1`,[uiProof.client]);
+    await assert.rejects(uiProofStage(env,'bootstrap',options));
+    await db.query('update "oauthClient" set "redirectUris"=$2::jsonb where "clientId"=$1',
+      [uiProof.client,JSON.stringify([`${uiProof.origin}/api/v1/auth/oidc/callback`])]);
+    await uiProofStage(env,'bootstrap',options);
+    assert.equal(bindings.size,4);
+    await uiProofStage(env,'verify',options);
+    await uiProofStage(env,'retire',options);
+    assert.equal(bindings.size,0);
   }finally{await db.close();}
 });
