@@ -29,68 +29,56 @@ deploy, register clients, create identities, grant access or send email.
 
 ## Review and execution
 
-1. Verify the exact VMMS SQL, role, both Hyperdrive IDs, Worker bindings,
-   included capacity and disabled UI gate. Pin the reviewed UI Hyperdrive ID
-   in ui-proof-stage.mjs. The candidate rejects execution while it is unset.
-   Check the Auth staging Worker has no scoped configuration or schedules.
-   Avoid concurrent staging deployments.
-2. Review the exact SHA and CI. In protected auth-staging, dispatch the Auth
-   staging gate with ui_proof_operation=bootstrap and confirm_ui_sha equal
-   to that SHA. The script verifies the disabled gates and existing restricted
-   worker, then registers the clients and transfers the bindings. It creates
-   no identity or membership. For a previously retired pilot it reuses only
-   the exact suspended realm and disabled, expired clients after checking
-   their original associations and retirement audit. The prior client
-   expiry must be at least one hour old to allow issued tokens to expire.
-   It rotates the scoped secrets before enabling the clients.
-3. Obtain fresh owner approval for the exact temporary administrator grant
-   and its removal. The database owner grants only the existing banned
-   synthetic administrator and writes the paired
-   `employee_pilot.synthetic_admin_granted` audit event in the same
-   transaction. Verify the account has no sessions, factors or active
-   memberships. The runner requires the bootstrap actor, a grant less than
-   ten minutes old and the matching successful audit event before enabling
-   the synthetic login. It never grants or removes administrator access.
-   If the window is missed, remove and audit the grant before another attempt.
-4. Dispatch `ui_proof_operation=deploy` at the same SHA. The deployment guard
-   checks the registered clients, disabled VMMS gate and unused Auth staging
-   configuration before deploying the generated staging config. This enables
-   scoped delivery and the synthetic employee pilot for a bounded window.
-   Open the separately reviewed VMMS synthetic-only gate. Never use the
-   production environment.
-5. Dispatch ui_proof_operation=proof at the same SHA with
-   confirm_ui_memberships set to
-   rg-vmms-ui-proof:rg-vmms-ui-proof-admin-20261231,rg-vmms-ui-proof-switch-20261231.
-   The protected runner generates credentials in memory, seeds the two
-   synthetic identities and reactivates the exact previously retired
-   rg-employee-pilot-admin-20261231. The two UI identities receive explicitly
-   approved synthetic Google provider records with fixed fake provider IDs.
-   These records permit the normal invitation proof checks after password and
-   fresh TOTP verification. They do not exercise Google sign-in. The runner
-   removes the exact provider records during retirement and retains audit events.
-   It waits up to three minutes for the
-   separately approved database-owner grant to that identity. The runner
-   cannot grant itself administration. The temporary grant is limited by
-   the approved proof procedure and must be removed by the owner afterward.
-6. The runner uses fresh MFA for explicit Auth realm grants and revocations.
-   Separate browser contexts exercise the actual OIDC callback, synthetic
-   invitation issuance, the guarded inbox and normal claim with fresh MFA.
-   The runner checks wrong subject and replay denial. It also exercises Head
-   appointment, both role switches, stale-session denial and preservation
-   of the independent administrator session. The browser gate injects the
-   staging header only on the exact Auth origin, without following redirects
-   with the header. It does not record traces or credentials.
-7. The runner revokes the memberships, waits for signed delivery and retires
-   synthetic credentials and sessions. The database owner removes and audits
-   the exact temporary admin grant. Verify the outbox is drained before
-   disabling the VMMS gate. Dispatch `ui_proof_operation=disable` at the same
-   SHA to restore the base Auth staging config and remove the scoped
-   configuration, employee pilot flags, service binding and schedule.
-8. Dispatch ui_proof_operation=retire at the same SHA after both gates are
-   disabled. It rejects active memberships, pending outbox entries and a
-   remaining temporary admin grant. It suspends the dedicated realm, disables
-   the three clients and membership resource, and removes the four named UI
-   Worker secret bindings. Retain audit records. VMMS retires its own bindings.
+1. Review the exact Auth and VMMS revisions and their green CI. Verify the
+   isolated database, restricted role, both Hyperdrives, disabled UI gate,
+   protected custody, included capacity and rollback owners. Avoid concurrent
+   Auth staging deployments. The VMMS owner provisions the disabled bridge
+   first and supplies the new UI Hyperdrive ID through the approved handoff.
+2. Supply the same reviewed ID as `confirm_ui_hyperdrive_id` and the exact SHA
+   as `confirm_ui_sha` on **every** protected Auth dispatch. The guard checks
+   the ID against the Worker binding and Cloudflare metadata, including the
+   isolated database, restricted user, host and disabled caching. Do not
+   substitute the existing employee Hyperdrive.
+3. Once both sides are ready, obtain fresh owner approval for the exact
+   temporary administrator grant and removal. The database owner grants only
+   the existing banned synthetic administrator and writes the paired
+   `employee_pilot.synthetic_admin_granted` audit event in the same transaction.
+   Verify no sessions, factors or active memberships. Bootstrap and deploy
+   reject a missing, stale or unaudited grant. The grant must be under ten
+   minutes old when the runner seeds. The runtime never grants or removes
+   administrator access.
+4. Dispatch `ui_proof_operation=bootstrap`. It verifies the disabled gates,
+   pregrant and restricted bindings before registering clients and transferring
+   secrets. It creates no identity or membership. Retired records may be
+   reused only when their exact associations and retirement audit match, the
+   clients are disabled, their expiry is at least one hour old, and no active
+   memberships or pending delivery remain. Secrets are rotated before use.
+5. Dispatch `ui_proof_operation=deploy`. The guard rechecks the pregrant,
+   registered clients and disabled VMMS gate before enabling the bounded
+   Auth configuration and retry schedule. Then open the separately reviewed
+   VMMS synthetic-only gate. Never use the production environment.
+6. Dispatch `ui_proof_operation=proof` with
+   `confirm_ui_memberships=rg-vmms-ui-proof:rg-vmms-ui-proof-admin-20261231,rg-vmms-ui-proof-switch-20261231`.
+   The runner checks the pregrant again before enabling the synthetic login.
+   It generates credentials in memory and uses approved fake Google links.
+   Password and fresh TOTP are exercised, not real Google sign-in. Separate
+   browser contexts cover the OIDC callback, invitation claim, wrong-subject
+   and replay denial, Head appointment, role switches, stale-session denial
+   and preservation of the independent administrator session.
+7. The runner revokes memberships, waits for signed delivery and retires
+   synthetic credentials and sessions. On success or failure, close the VMMS
+   gate and dispatch `ui_proof_operation=disable` to restore the base Auth
+   configuration and remove the service binding, flags and schedule. The
+   database owner removes and audits the exact temporary admin grant.
+8. With both gates closed and the grant removed, dispatch
+   `ui_proof_operation=retire`. It rejects active memberships, pending outbox
+   entries and remaining admin grants, suspends the realm, disables the
+   clients and removes the four named VMMS secret bindings. Keep the UI
+   Hyperdrive until Auth retirement succeeds. VMMS then retires its Worker,
+   Hyperdrive, role and owner secret. Verify all cleanup and retain audit.
+   If a preflight or window fails, stop, revoke and audit the grant, and
+   reconcile any partial bootstrap before retiring the VMMS bridge. A new
+   attempt requires fresh approval.
 
 The browser runner uses the guarded VMMS inbox for the exact synthetic request.
 It claims through Auth with the target's fresh MFA session and checks replay

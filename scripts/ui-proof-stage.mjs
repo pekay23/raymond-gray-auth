@@ -2,6 +2,8 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
+import {uiHyperdriveId,verifyUiHyperdrive} from './ui-proof-hyperdrive.mjs';
+import {requireUiPregrant} from './ui-proof-pregrant.mjs';
 
 export const uiProof = Object.freeze({
   worker:'raymond-gray-vmms-ui-proof-stage',
@@ -9,7 +11,6 @@ export const uiProof = Object.freeze({
   authOrigin:'https://raymond-gray-auth-staging.mazisiparkes.workers.dev',
   realm:'rg-vmms-ui-proof', client:'rg-vmms-ui-proof-oidc-v1',
   reader:'rg-vmms-ui-proof-membership-read-v1',
-  hyperdriveId:'d5f26e50e3cf4e3b91ca8432379b7918',
   employeeHyperdriveId:'54f1c13d23104bb09218dae6e4c2d6d9',
   employeeClient:'rg-vmms-employee-pilot-v1',
   actor:'rg-employee-pilot-bootstrap',
@@ -22,14 +23,14 @@ const employeeAudience=`${uiProof.authOrigin}/internal/v1/vmms/invitations`;
 const employeeBinding='VMMS_EMPLOYEE_STAGE_CLIENT_SECRET';
 const hash = value => createHash('sha256').update(value).digest('base64url');
 
-export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>new pg.Pool(options),
-  hyperdriveId=uiProof.hyperdriveId}={}) {
+export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>new pg.Pool(options)}={}) {
   if (env.GITHUB_ACTIONS!=='true' || env.GITHUB_REF!=='refs/heads/codex/ui-proof-auth-bridge' ||
       !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA||'') || env.CONFIRM_UI_SHA!==env.GITHUB_SHA ||
       env.CONFIRM_SCOPE!==uiProof.client || !['bootstrap','verify','retire'].includes(mode) ||
       !env.NEON_API_KEY || !env.CLOUDFLARE_API_TOKEN ||
-      (mode==='bootstrap' && !env.AUTH_STAGING_ACCESS_TOKEN) ||
-      typeof hyperdriveId!=='string' || !/^[a-f0-9]{32}$/.test(hyperdriveId)) throw Error('configuration rejected');
+      (mode==='bootstrap' && !env.AUTH_STAGING_ACCESS_TOKEN)) throw Error('configuration rejected');
+  const hyperdriveId=uiHyperdriveId(env);
+  await verifyUiHyperdrive(env,fetcher);
   const cfBase=`https://api.cloudflare.com/client/v4/accounts/b92155512e8604bae644ef0e55f94749/workers/scripts/${uiProof.worker}`;
   async function cf(path,method='GET',body) {
     const res=await fetcher(cfBase+path,{method,headers:{authorization:`Bearer ${env.CLOUDFLARE_API_TOKEN}`,
@@ -93,6 +94,7 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
     if(scope?.role!=='identity_eval_runtime'||scope.db!=='identity_preview_runtime'||scope.schema!=='cloudflare_migration_fixture')
       throw Error('database scope rejected');
     await db.query('begin');
+    if(mode==='bootstrap'||mode==='verify') await requireUiPregrant(db);
     const {rows:[safe]}=await db.query(`select
       exists(select 1 from "managedIdentitySchemaMigration" where version=8) as migrated,
       exists(select 1 from "user" where id=$1 and banned=true and email like '%@example.test') as actor,

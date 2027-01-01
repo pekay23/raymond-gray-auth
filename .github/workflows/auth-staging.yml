@@ -18,6 +18,10 @@ on:
         description: "Exact reviewed UI proof revision"
         type: string
         required: false
+      confirm_ui_hyperdrive_id:
+        description: "Exact independently reviewed isolated VMMS UI Hyperdrive ID"
+        type: string
+        required: false
       confirm_ui_memberships:
         description: "Exact approved synthetic realm membership scope for proof"
         type: string
@@ -465,6 +469,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: auth-staging
+    env:
+      UI_PROOF_HYPERDRIVE_ID: ${{ inputs.confirm_ui_hyperdrive_id }}
     concurrency: auth-scoped-realm-stage
     permissions:
       contents: read
@@ -484,6 +490,7 @@ jobs:
           [[ "$CONFIRM_SHA" =~ ^[0-9a-f]{40}$ ]]
           test "$CONFIRM_SHA" = "$GITHUB_SHA"
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          [[ "$UI_PROOF_HYPERDRIVE_ID" =~ ^[0-9a-f]{32}$ ]]
       - run: bun install --frozen-lockfile --linker isolated
       - name: Execute reviewed staging registration operation
         if: inputs.ui_proof_operation == 'bootstrap' || inputs.ui_proof_operation == 'verify' || inputs.ui_proof_operation == 'retire'

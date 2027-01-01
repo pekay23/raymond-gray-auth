@@ -5,6 +5,8 @@ import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import pg from 'pg';
 import {uiProof} from './ui-proof-stage.mjs';
+import {verifyUiHyperdrive} from './ui-proof-hyperdrive.mjs';
+import {requireUiPregrant} from './ui-proof-pregrant.mjs';
 import {proveUi} from './ui-proof-browser.mjs';
 const require=createRequire(new URL('../identity/beta-evaluation/package.json',import.meta.url));
 const {hashPassword}=await import(pathToFileURL(require.resolve('better-auth/crypto')).href);
@@ -23,8 +25,8 @@ async function poolFor(env){
   check(env.GITHUB_ACTIONS==='true' && env.GITHUB_REF==='refs/heads/codex/ui-proof-auth-bridge' &&
     env.CONFIRM_UI_SHA===env.GITHUB_SHA && /^[a-f0-9]{40}$/.test(env.GITHUB_SHA||'') &&
     env.UI_PROOF_ENABLED==='synthetic-only' && env.UI_PROOF_MEMBERSHIP_APPROVED==='synthetic-only' &&
-    env.NEON_API_KEY && env.CLOUDFLARE_API_TOKEN && env.AUTH_STAGING_ACCESS_TOKEN &&
-    /^[a-f0-9]{32}$/.test(uiProof.hyperdriveId||''));
+    env.NEON_API_KEY && env.CLOUDFLARE_API_TOKEN && env.AUTH_STAGING_ACCESS_TOKEN);
+  const hyperdriveId=await verifyUiHyperdrive(env);
   const cfBase='https://api.cloudflare.com/client/v4/accounts/b92155512e8604bae644ef0e55f94749/workers/scripts/';
   async function settings(worker){
     const res=await fetch(`${cfBase+worker}/settings`,{headers:{authorization:`Bearer ${env.CLOUDFLARE_API_TOKEN}`}});
@@ -36,7 +38,7 @@ async function poolFor(env){
   const scoped=JSON.parse(plain(auth,'AUTH_SCOPED_REALM_REVOCATION')||'null');
   check(plain(ui,'STAFF_UI_PROOF_ENABLED')==='synthetic-only' && Number.isFinite(from) && Number.isFinite(until) &&
     from<=Date.now() && until>Date.now() && until-from<=1800000 &&
-    ui.some(b=>b.name==='EMPLOYEE_STAGE_DB'&&b.type==='hyperdrive'&&b.id===uiProof.hyperdriveId) &&
+    ui.some(b=>b.name==='EMPLOYEE_STAGE_DB'&&b.type==='hyperdrive'&&b.id===hyperdriveId) &&
     ui.some(b=>b.name==='EMPLOYEE_WORKER_DB'&&b.type==='hyperdrive'&&b.id===uiProof.employeeHyperdriveId) &&
     ui.some(b=>b.name==='AUTH_STAGE'&&b.type==='service'&&b.service==='raymond-gray-auth-staging') &&
     ['OIDC_CLIENT_SECRET','REALM_CLIENT_SECRET','AUTH_STAGING_ACCESS_TOKEN','SESSION_SECRET','VMMS_EMPLOYEE_STAGE_CLIENT_SECRET'].every(
@@ -83,19 +85,12 @@ export async function seedUiProofFixtures(pool,accounts,authAdmin){
     // The owner grants the exact banned fixture before activation. This avoids
     // racing a human action against a running browser job. Require its paired,
     // recent audit event before enabling the synthetic login.
-    const privileges=await db.query(`select 1 from "managedIdentityAdmin" a
-      where a."userId"=$1 and a."createdBy"=$2
-        and a."createdAt" between now()-interval '10 minutes' and now()
-        and exists(select 1 from "managedIdentityAudit" e
-          where e."actorId"=$2 and e."targetId"=$1 and e."targetType"='user'
-            and e.action='employee_pilot.synthetic_admin_granted' and e.outcome='success'
-            and e."createdAt" between a."createdAt" and now())
-      for update`,[authAdminId,uiProof.actor]);
+    await requireUiPregrant(db);
     const sessions=await db.query('select 1 from "session" where "userId"=$1',[authAdminId]);
     const factors=await db.query('select 1 from "twoFactor" where "userId"=$1',[authAdminId]);
     const otherAccounts=await db.query('select 1 from account where "userId"=$1 and "providerId"<>\'credential\'',[authAdminId]);
     const memberships=await db.query('select 1 from "managedRealmMembership" where "userId"=$1 and status=\'active\'',[authAdminId]);
-    check(previous.rowCount===1&&privileges.rowCount===1&&!sessions.rowCount&&!factors.rowCount&&
+    check(previous.rowCount===1&&!sessions.rowCount&&!factors.rowCount&&
       !otherAccounts.rowCount&&!memberships.rowCount);
     const updated=await db.query('update account set password=$3,"updatedAt"=now() where "userId"=$1 and "providerId"=$2',
       [authAdminId,'credential',await hashPassword(authAdmin.password)]);

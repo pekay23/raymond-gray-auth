@@ -1,12 +1,13 @@
 // Protected staging deployment only. Inspect metadata before changing the Worker.
 import { pathToFileURL } from 'node:url';
 import { uiProof, uiProofStage } from './ui-proof-stage.mjs';
+import {verifyUiHyperdrive} from './ui-proof-hyperdrive.mjs';
 
 export async function guardUiDeployment(env, mode, { fetcher = fetch, verify = uiProofStage } = {}) {
   if (env.GITHUB_ACTIONS !== 'true' || env.GITHUB_REF !== 'refs/heads/codex/ui-proof-auth-bridge' ||
       !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA || '') || env.CONFIRM_UI_SHA !== env.GITHUB_SHA ||
-      !env.CLOUDFLARE_API_TOKEN || !['deploy', 'disable'].includes(mode) ||
-      !/^[a-f0-9]{32}$/.test(uiProof.hyperdriveId || '')) throw Error('deployment scope rejected');
+      !env.CLOUDFLARE_API_TOKEN || !['deploy', 'disable'].includes(mode)) throw Error('deployment scope rejected');
+  const hyperdriveId=await verifyUiHyperdrive(env,fetcher);
   const base = 'https://api.cloudflare.com/client/v4/accounts/b92155512e8604bae644ef0e55f94749/workers/scripts/raymond-gray-auth-staging';
   async function read(path) {
     const response = await fetcher(`${base}${path}`, { headers: { authorization: `Bearer ${env.CLOUDFLARE_API_TOKEN}` } });
@@ -41,7 +42,7 @@ export async function guardUiDeployment(env, mode, { fetcher = fetch, verify = u
     const result = response.ok ? await response.json() : null;
     const ui = result?.success && result.result?.bindings;
     if (!Array.isArray(ui) || !ui.some(b => b.name === 'STAFF_UI_PROOF_ENABLED' && b.type === 'plain_text' && b.text === 'false') ||
-        !ui.some(b => b.name === 'EMPLOYEE_STAGE_DB' && b.type === 'hyperdrive' && b.id === uiProof.hyperdriveId)) {
+        !ui.some(b => b.name === 'EMPLOYEE_STAGE_DB' && b.type === 'hyperdrive' && b.id === hyperdriveId)) {
       throw Error('close the isolated UI gate first');
     }
   }
