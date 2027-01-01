@@ -118,7 +118,7 @@ jobs:
       - name: Verify scoped staging bootstrap with synthetic services
         run: node --test scripts/scoped-realm-stage.test.mjs
       - name: Verify isolated UI proof bootstrap and browser gate
-        run: node --test scripts/ui-proof-stage.test.mjs scripts/ui-proof-browser-gate.test.mjs scripts/ui-proof-runner.test.mjs scripts/ui-proof-fixtures.test.mjs
+        run: node --test scripts/ui-proof-stage.test.mjs scripts/ui-proof-hyperdrive.test.mjs scripts/ui-proof-browser-gate.test.mjs scripts/ui-proof-runner.test.mjs scripts/ui-proof-fixtures.test.mjs
       - name: Run core tests
         run: bun run test:unit
       - name: Build staging assets
