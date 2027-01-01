@@ -11,7 +11,7 @@ on:
       ui_proof_operation:
         description: "Approved isolated UI proof registration operation"
         type: choice
-        options: [none, bootstrap, verify, deploy, proof, disable, retire]
+        options: [none, preflight, bootstrap, verify, deploy, proof, disable, retire]
         default: none
         required: true
       confirm_ui_sha:
@@ -493,14 +493,14 @@ jobs:
           [[ "$UI_PROOF_HYPERDRIVE_ID" =~ ^[0-9a-f]{32}$ ]]
       - run: bun install --frozen-lockfile --linker isolated
       - name: Execute reviewed staging registration operation
-        if: inputs.ui_proof_operation == 'bootstrap' || inputs.ui_proof_operation == 'verify' || inputs.ui_proof_operation == 'retire'
+        if: inputs.ui_proof_operation == 'preflight' || inputs.ui_proof_operation == 'bootstrap' || inputs.ui_proof_operation == 'verify' || inputs.ui_proof_operation == 'retire'
         env:
           OPERATION: ${{ inputs.ui_proof_operation }}
           CONFIRM_UI_SHA: ${{ inputs.confirm_ui_sha }}
           CONFIRM_SCOPE: rg-vmms-ui-proof-oidc-v1
           NEON_API_KEY: ${{ secrets.NEON_API_KEY }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          AUTH_STAGING_ACCESS_TOKEN: ${{ inputs.ui_proof_operation == 'bootstrap' && secrets.AUTH_STAGING_ACCESS_TOKEN || '' }}
+          AUTH_STAGING_ACCESS_TOKEN: ${{ (inputs.ui_proof_operation == 'preflight' || inputs.ui_proof_operation == 'bootstrap') && secrets.AUTH_STAGING_ACCESS_TOKEN || '' }}
         run: node scripts/ui-proof-stage.mjs "$OPERATION"
       - name: Check scoped staging deployment target
         if: inputs.ui_proof_operation == 'deploy' || inputs.ui_proof_operation == 'disable'

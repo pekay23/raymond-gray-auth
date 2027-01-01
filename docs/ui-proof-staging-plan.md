@@ -39,7 +39,12 @@ deploy, register clients, create identities, grant access or send email.
    the ID against the Worker binding and Cloudflare metadata, including the
    isolated database, restricted user, host and disabled caching. Do not
    substitute the existing employee Hyperdrive.
-3. Once both sides are ready, obtain fresh owner approval for the exact
+3. Dispatch `ui_proof_operation=preflight` with the exact SHA and new ID.
+   This is a read-only protected check of the Worker metadata, disabled
+   gates, database scope, retired registration and absence of an existing
+   administrator grant, sessions, factors and active memberships. It does not
+   transfer secrets or start the window. Stop on any mismatch.
+4. Once both sides are ready, obtain fresh owner approval for the exact
    temporary administrator grant and removal. The database owner grants only
    the existing banned synthetic administrator and writes the paired
    `employee_pilot.synthetic_admin_granted` audit event in the same transaction.
@@ -47,17 +52,17 @@ deploy, register clients, create identities, grant access or send email.
    reject a missing, stale or unaudited grant. The grant must be under ten
    minutes old when the runner seeds. The runtime never grants or removes
    administrator access.
-4. Dispatch `ui_proof_operation=bootstrap`. It verifies the disabled gates,
+5. Dispatch `ui_proof_operation=bootstrap`. It verifies the disabled gates,
    pregrant and restricted bindings before registering clients and transferring
    secrets. It creates no identity or membership. Retired records may be
    reused only when their exact associations and retirement audit match, the
    clients are disabled, their expiry is at least one hour old, and no active
    memberships or pending delivery remain. Secrets are rotated before use.
-5. Dispatch `ui_proof_operation=deploy`. The guard rechecks the pregrant,
+6. Dispatch `ui_proof_operation=deploy`. The guard rechecks the pregrant,
    registered clients and disabled VMMS gate before enabling the bounded
    Auth configuration and retry schedule. Then open the separately reviewed
    VMMS synthetic-only gate. Never use the production environment.
-6. Dispatch `ui_proof_operation=proof` with
+7. Dispatch `ui_proof_operation=proof` with
    `confirm_ui_memberships=rg-vmms-ui-proof:rg-vmms-ui-proof-admin-20261231,rg-vmms-ui-proof-switch-20261231`.
    The runner checks the pregrant again before enabling the synthetic login.
    It generates credentials in memory and uses approved fake Google links.
@@ -65,12 +70,12 @@ deploy, register clients, create identities, grant access or send email.
    browser contexts cover the OIDC callback, invitation claim, wrong-subject
    and replay denial, Head appointment, role switches, stale-session denial
    and preservation of the independent administrator session.
-7. The runner revokes memberships, waits for signed delivery and retires
+8. The runner revokes memberships, waits for signed delivery and retires
    synthetic credentials and sessions. On success or failure, close the VMMS
    gate and dispatch `ui_proof_operation=disable` to restore the base Auth
    configuration and remove the service binding, flags and schedule. The
    database owner removes and audits the exact temporary admin grant.
-8. With both gates closed and the grant removed, dispatch
+9. With both gates closed and the grant removed, dispatch
    `ui_proof_operation=retire`. It rejects active memberships, pending outbox
    entries and remaining admin grants, suspends the realm, disables the
    clients and removes the four named VMMS secret bindings. Keep the UI

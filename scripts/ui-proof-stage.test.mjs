@@ -63,6 +63,9 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
       values('rg-employee-pilot-bootstrap','Synthetic','bootstrap@example.test',true,true,null,false),
       ('rg-employee-pilot-admin-20261231','Synthetic admin','employee-pilot-admin-20261231@example.test',true,true,
       'Synthetic employee pilot retired',false);
+      insert into account(id,"accountId","providerId","userId","updatedAt")
+      values('synthetic-admin-account','rg-employee-pilot-admin-20261231','credential',
+      'rg-employee-pilot-admin-20261231',now());
       insert into "oauthResource"(id,identifier,name,"accessTokenTtl","accessTokenFormat","allowedScopes",disabled)
       values('resource','https://raymond-gray-auth-staging.mazisiparkes.workers.dev/internal/v1/realm-memberships/check',
       'Synthetic',300,'jwt','["realm.membership.read"]',true);
@@ -75,6 +78,9 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
       'https://raymond-gray-auth-staging.mazisiparkes.workers.dev/internal/v1/vmms/invitations');`);
     await assert.rejects(uiProofStage({...env,UI_PROOF_HYPERDRIVE_ID:'invalid'},'bootstrap',options));
     await assert.rejects(uiProofStage({...env,GITHUB_REF:'refs/heads/main'},'bootstrap',options));
+    await uiProofStage(env,'preflight',options);
+    assert.equal(bindings.size,0);
+    await assert.rejects(uiProofStage({...env,UI_PROOF_HYPERDRIVE_ID:'invalid'},'preflight',options));
     await assert.rejects(uiProofStage(env,'bootstrap',{...options,fetcher:async()=>Response.json({
       success:true,result:{id:env.UI_PROOF_HYPERDRIVE_ID,name:uiProof.worker,caching:{disabled:false},origin:{}}
     })}));
@@ -89,11 +95,12 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
       'user','rg-employee-pilot-admin-20261231','employee_pilot','success');`);
     await assert.rejects(uiProofStage(env,'bootstrap',options));
     await grant();
+    await assert.rejects(uiProofStage(env,'preflight',options));
     await requireUiPregrant({query});
     // Match the restricted runtime's read-only administrator table access.
     await db.exec(`create role ui_proof_test_runtime;
       grant usage on schema public to ui_proof_test_runtime;
-      grant select on "managedIdentityAdmin","managedIdentityAudit","session","twoFactor","managedRealmMembership","user"
+      grant select on "managedIdentityAdmin","managedIdentityAudit","session","twoFactor","managedRealmMembership","user",account
         to ui_proof_test_runtime;
       grant update on "user" to ui_proof_test_runtime;
       set role ui_proof_test_runtime;`);
@@ -131,9 +138,6 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
     await assert.rejects(guardUiDeployment(env,'disable',{fetcher,verify}));
     // Exercise the actual fixture lifecycle with the independently supplied
     // grant. Browser and signed delivery are separate hosted proof gates.
-    await db.exec(`insert into account(id,"accountId","providerId","userId","updatedAt")
-      values('synthetic-admin-account','rg-employee-pilot-admin-20261231','credential',
-      'rg-employee-pilot-admin-20261231',now())`);
     const accounts=[
       {id:'rg-vmms-ui-proof-admin-20261231',email:'vmms-ui-proof-admin-20261231@example.test',password:'synthetic-password-admin'},
       {id:'rg-vmms-ui-proof-switch-20261231',email:'vmms-ui-proof-switch-20261231@example.test',password:'synthetic-password-switch'}
@@ -164,6 +168,8 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
     // A partial secret transfer must remain recoverable through retirement.
     await db.query(`update "oauthClient" set "expiresAt"=now()-interval '61 minutes'
       where "clientId" in ($1,$2)`,[uiProof.client,uiProof.reader]);
+    await uiProofStage(env,'preflight',options);
+    assert.equal(bindings.size,0);
     await grant();
     const failTransfer=async(url,init)=>{
       if(String(url).endsWith('/secrets')&&JSON.parse(init.body).name==='REALM_CLIENT_SECRET')
@@ -185,6 +191,7 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
       where "clientId" in ($1,$2)`,[uiProof.client,uiProof.reader]);
     await db.query(`update "oauthClient" set "redirectUris"='["https://other.example.test/callback"]'
       where "clientId"=$1`,[uiProof.client]);
+    await assert.rejects(uiProofStage(env,'preflight',options));
     await assert.rejects(uiProofStage(env,'bootstrap',options));
     await db.query('update "oauthClient" set "redirectUris"=$2::jsonb where "clientId"=$1',
       [uiProof.client,JSON.stringify([`${uiProof.origin}/api/v1/auth/oidc/callback`])]);

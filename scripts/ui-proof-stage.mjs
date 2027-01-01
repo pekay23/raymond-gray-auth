@@ -3,7 +3,7 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 import {uiHyperdriveId,verifyUiHyperdrive} from './ui-proof-hyperdrive.mjs';
-import {requireUiPregrant} from './ui-proof-pregrant.mjs';
+import {requireUiPregrant,requireUiPregrantAbsent} from './ui-proof-pregrant.mjs';
 
 export const uiProof = Object.freeze({
   worker:'raymond-gray-vmms-ui-proof-stage',
@@ -26,9 +26,9 @@ const hash = value => createHash('sha256').update(value).digest('base64url');
 export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>new pg.Pool(options)}={}) {
   if (env.GITHUB_ACTIONS!=='true' || env.GITHUB_REF!=='refs/heads/codex/ui-proof-auth-bridge' ||
       !/^[a-f0-9]{40}$/.test(env.GITHUB_SHA||'') || env.CONFIRM_UI_SHA!==env.GITHUB_SHA ||
-      env.CONFIRM_SCOPE!==uiProof.client || !['bootstrap','verify','retire'].includes(mode) ||
+      env.CONFIRM_SCOPE!==uiProof.client || !['preflight','bootstrap','verify','retire'].includes(mode) ||
       !env.NEON_API_KEY || !env.CLOUDFLARE_API_TOKEN ||
-      (mode==='bootstrap' && !env.AUTH_STAGING_ACCESS_TOKEN)) throw Error('configuration rejected');
+      (['preflight','bootstrap'].includes(mode) && !env.AUTH_STAGING_ACCESS_TOKEN)) throw Error('configuration rejected');
   const hyperdriveId=uiHyperdriveId(env);
   await verifyUiHyperdrive(env,fetcher);
   const cfBase=`https://api.cloudflare.com/client/v4/accounts/b92155512e8604bae644ef0e55f94749/workers/scripts/${uiProof.worker}`;
@@ -46,7 +46,7 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
       !bindings.some(b=>b.name==='EMPLOYEE_STAGE_DB'&&b.type==='hyperdrive'&&b.id===hyperdriveId) ||
       !bindings.some(b=>b.name==='EMPLOYEE_WORKER_DB'&&b.type==='hyperdrive'&&b.id===uiProof.employeeHyperdriveId) ||
       !plain('STAFF_UI_PROOF_ENABLED','false') ||
-      (mode==='bootstrap' && ['OIDC_CLIENT_SECRET','REALM_CLIENT_SECRET','AUTH_STAGING_ACCESS_TOKEN',employeeBinding].some(n=>bindings.some(b=>b.name===n))) ||
+      (['preflight','bootstrap'].includes(mode) && ['OIDC_CLIENT_SECRET','REALM_CLIENT_SECRET','AUTH_STAGING_ACCESS_TOKEN',employeeBinding].some(n=>bindings.some(b=>b.name===n))) ||
       (mode==='verify' && !['OIDC_CLIENT_SECRET','REALM_CLIENT_SECRET','AUTH_STAGING_ACCESS_TOKEN',employeeBinding].every(n=>has(n,'secret_text'))))
     throw Error('worker scope rejected');
   if(mode!=='verify'){
@@ -93,7 +93,8 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
     const {rows:[scope]}=await db.query('select current_user as role,current_database() as db,current_schema() as schema');
     if(scope?.role!=='identity_eval_runtime'||scope.db!=='identity_preview_runtime'||scope.schema!=='cloudflare_migration_fixture')
       throw Error('database scope rejected');
-    await db.query('begin');
+    await db.query(mode==='preflight'?'begin read only':'begin');
+    if(mode==='preflight') await requireUiPregrantAbsent(db);
     if(mode==='bootstrap'||mode==='verify') await requireUiPregrant(db);
     const {rows:[safe]}=await db.query(`select
       exists(select 1 from "managedIdentitySchemaMigration" where version=8) as migrated,
@@ -102,7 +103,7 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
         and "accessTokenFormat"='jwt' and "allowedScopes"='["realm.membership.read"]'::jsonb) as resource,
       not exists(select 1 from "oauthClientResource" r join "oauthClient" c on c."clientId"=r."clientId"
         where r."resourceId"=$2 and c.disabled=false and ($3::boolean or c."clientId"<>$4)) as no_active_reader`,
-    [uiProof.actor,audience,mode==='bootstrap',uiProof.reader]);
+    [uiProof.actor,audience,['preflight','bootstrap'].includes(mode),uiProof.reader]);
     if(!safe || !Object.values(safe).every(v=>v===true)) throw Error('preview preflight rejected');
     const {rows:[employee]}=await db.query(`select
       exists(select 1 from "oauthClient" where "clientId"=$1 and "tokenEndpointAuthMethod"='client_secret_post'
@@ -113,9 +114,9 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
       exists(select 1 from "oauthClientResource" where "clientId"=$1 and "resourceId"=$2) as link,
       not exists(select 1 from "oauthClientResource" r join "oauthClient" c on c."clientId"=r."clientId"
         where r."resourceId"=$2 and c.disabled=false and c."clientId"<>$1) as exclusive`,
-    [uiProof.employeeClient,employeeAudience,mode==='retire'?null:mode==='bootstrap']);
+    [uiProof.employeeClient,employeeAudience,mode==='retire'?null:['preflight','bootstrap'].includes(mode)]);
     if(!employee||!Object.values(employee).every(v=>v===true)) throw Error('employee client scope rejected');
-    if(mode==='bootstrap') {
+    if(['preflight','bootstrap'].includes(mode)) {
       const {rows:[collision]}=await db.query(`select
         exists(select 1 from "managedRealm" where id=$1 or slug=$1) as realm,
         exists(select 1 from "oauthClient" where "clientId" in ($2,$3)) as client`,[uiProof.realm,uiProof.client,uiProof.reader]);
@@ -143,6 +144,7 @@ export async function uiProofStage(env, mode, {fetcher=fetch, makePool=options=>
         [uiProof.realm,uiProof.client,uiProof.reader,backchannel,JSON.stringify([callback]),JSON.stringify([logout]),audience,uiProof.actor]);
         if(!retired || !Object.values(retired).every(v=>v===true)) throw Error('registration collision');
       }
+      if(mode==='preflight'){await db.query('rollback');return;}
       const clientSecret=randomBytes(32).toString('base64url'), readerSecret=randomBytes(32).toString('base64url'),
         employeeSecret=randomBytes(32).toString('base64url');
       const rotated=await db.query(`update "oauthClient" set "clientSecret"=$2,"expiresAt"=now()+interval '20 minutes',

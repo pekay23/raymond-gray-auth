@@ -17,3 +17,17 @@ export async function requireUiPregrant(db){
     'employee-pilot-admin-20261231@example.test']);
   if(result.rowCount!==1) throw Error('audited owner pregrant required');
 }
+
+// Read-only check used before the owner is asked to grant anything.
+export async function requireUiPregrantAbsent(db){
+  const result=await db.query(`select 1 from "user" u where u.id=$1 and u.email=$2
+    and u.banned=true and u."banReason"='Synthetic employee pilot retired' and u."twoFactorEnabled"=false
+    and exists(select 1 from account where "userId"=$1 and "providerId"='credential')
+    and not exists(select 1 from account where "userId"=$1 and "providerId"<>'credential')
+    and not exists(select 1 from "managedIdentityAdmin" where "userId"=$1)
+    and not exists(select 1 from "session" where "userId"=$1)
+    and not exists(select 1 from "twoFactor" where "userId"=$1)
+    and not exists(select 1 from "managedRealmMembership" where "userId"=$1 and status='active')`,
+  ['rg-employee-pilot-admin-20261231','employee-pilot-admin-20261231@example.test']);
+  if(result.rowCount!==1) throw Error('retired synthetic administrator required');
+}
