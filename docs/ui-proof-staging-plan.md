@@ -39,7 +39,7 @@ deploy, register clients, create identities, grant access or send email.
    the ID against the Worker binding and Cloudflare metadata, including the
    isolated database, restricted user, host and disabled caching. Do not
    substitute the existing employee Hyperdrive. The current reviewed UI ID
-   is `14985739a3554c28bf781378eb91888c`. Any replacement requires a new
+   is `7766aea54efb485d81227aad737b7c6f`. Any replacement requires a new
    code review and exact CI verification.
 3. Dispatch `ui_proof_operation=preflight` with the exact SHA and new ID.
    This is a read-only protected check of the Worker metadata, disabled

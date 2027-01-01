@@ -1,7 +1,7 @@
 // Protected staging only. Pin the exact reviewed ID on every dispatch and
 // independently verify its non-secret origin metadata before using it.
 export const uiHyperdriveAccount='b92155512e8604bae644ef0e55f94749';
-export const reviewedUiHyperdriveId='14985739a3554c28bf781378eb91888c';
+export const reviewedUiHyperdriveId='7766aea54efb485d81227aad737b7c6f';
 export function uiHyperdriveId(env){
   const id=env.UI_PROOF_HYPERDRIVE_ID;
   if(id!==reviewedUiHyperdriveId)
