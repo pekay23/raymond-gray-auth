@@ -245,7 +245,10 @@ if (path === '/sign-in') {
   $('heading').textContent = 'Verify your identity';
   $('intro').textContent = 'Enter the current six-digit code from your authenticator app.';
   $('mfa-restart').hidden = false;
+  if (oauthQuery) $('mfa-restart').querySelector('a').href = `/sign-in?${oauthQuery}`;
+  let verificationEndpoint = '/api/auth/two-factor/verify-totp';
   session().then(async current => {
+    if (current) verificationEndpoint = '/api/auth/managed/step-up';
     // Social sign-in returns here with an authenticated session.
     if (current && !returnToAccount && !returnToAdmin) {
       await continueAuthorization();
@@ -266,19 +269,38 @@ if (path === '/sign-in') {
     }
     else { $('verify').hidden = false; $('use-backup-code').hidden = Boolean(current); }
   }).catch(error => showError(error.message));
-  bind($('verify'), async () => {
-    const current = await session();
-    const code = $('code').value; $('code').value = '';
-    await call(current ? '/api/auth/managed/step-up' : '/api/auth/two-factor/verify-totp', { code });
-    if (returnToAccount) location.assign('/account#methods'); else await continueAuthorization();
-  });
+  async function verifyCode(input, endpoint) {
+    const progress = $('verification-progress');
+    if (!progress.hidden) return;
+    const code = input.value.trim();
+    input.value = '';
+    const controls = [...document.querySelectorAll('#verify input, #backup-verify input, #use-backup-code, #back-to-authenticator')];
+    for (const control of controls) control.disabled = true;
+    progress.hidden = false;
+    progress.textContent = 'Checking your code…';
+    let verified = false;
+    try {
+      const result = await call(endpoint, { code, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) });
+      verified = true;
+      for (const id of ['verify', 'backup-verify', 'use-backup-code']) $(id).hidden = true;
+      progress.textContent = oauthQuery ? 'Code verified. Returning to your application…' : 'Code verified. Finishing sign-in…';
+      if (oauthQuery && result.url) await followProviderRedirect(result.url);
+      else if (returnToAccount) location.assign('/account#methods');
+      else await continueAuthorization();
+      if (!$('handoff').hidden || (!oauthQuery && !returnToAccount && !returnToAdmin)) progress.hidden = true;
+    } catch (error) {
+      progress.hidden = true;
+      if (!verified) {
+        for (const control of controls) control.disabled = false;
+        input.focus();
+      }
+      throw error;
+    }
+  }
+  bind($('verify'), () => verifyCode($('code'), verificationEndpoint));
   $('use-backup-code').addEventListener('click', () => { clearError(); $('intro').textContent = 'Enter a saved recovery code.'; $('verify').hidden = true; $('use-backup-code').hidden = true; $('backup-verify').hidden = false; $('backup-code').focus(); });
   $('back-to-authenticator').addEventListener('click', () => { clearError(); $('intro').textContent = 'Enter the current six-digit code from your authenticator app.'; $('backup-code').value = ''; $('backup-verify').hidden = true; $('verify').hidden = false; $('use-backup-code').hidden = false; $('code').focus(); });
-  bind($('backup-verify'), async () => {
-    const code = $('backup-code').value.trim(); $('backup-code').value = '';
-    await call('/api/auth/two-factor/verify-backup-code', { code });
-    if (returnToAccount) location.assign('/account#methods'); else await continueAuthorization();
-  });
+  bind($('backup-verify'), () => verifyCode($('backup-code'), '/api/auth/two-factor/verify-backup-code'));
   bind($('enroll'), async () => {
     const payload = {};
     if (!$('enroll-password-wrap').hidden) payload.password = $('enroll-password').value;

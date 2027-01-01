@@ -15,7 +15,7 @@ import { createEvaluationHandler } from './handler.mjs';
 import { syntheticStepUpSchema } from './step-up.mjs';
 import { sharedAssets } from './asset-manifest.mjs';
 
-for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey']) test(`isolated browser completes ${mode} OIDC handoff, rejects replay and denies missing realm grant`, { timeout: 120000 }, async () => {
+for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey', 'revoked']) test(`isolated browser completes ${mode} OIDC handoff, rejects replay and denies missing realm grant`, { timeout: 120000 }, async () => {
   const db = await PGlite.create();
   const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55461 });
   let service, handler, browser, origin, socketStarted = false;
@@ -115,6 +115,7 @@ for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey'])
     }
     const verifier = randomBytes(32).toString('base64url');
     const params = new URLSearchParams({ response_type: 'code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, scope: 'openid profile', state: 'browser-state', nonce: 'browser-nonce', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', acr_values: 'urn:raymond-gray:auth:mfa' });
+    if (['automatic', 'revoked'].includes(mode)) { params.set('prompt', 'login'); params.set('max_age', '300'); }
     const authorize = `${origin}/api/auth/oauth2/authorize?${params}`;
     await page.route('**/evaluation/callback?*', route => route.fulfill({ status: 200, body: 'Synthetic callback' }));
     if (mode === 'manual') {
@@ -142,9 +143,23 @@ for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey'])
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
       if (mode !== 'unenrolled') {
         await page.locator('#code').waitFor({ state: 'visible', timeout: 20000 });
+        if (mode === 'revoked') await service.pool.query('delete from "managedRealmMembership" where "userId"=$1', [user.id]);
+        if (mode === 'automatic') {
+          await page.route('**/api/auth/two-factor/verify-totp', async route => {
+            await page.getByRole('status').filter({ hasText: 'Checking your code' }).waitFor({ timeout: 3000 });
+            assert.ok(await page.locator('#code').isDisabled());
+            await route.continue();
+          });
+        }
         await page.locator('#code').fill(await createOTP(secret).totp());
         await page.getByRole('button', { name: 'Verify and continue' }).click();
       }
+    }
+    if (mode === 'revoked') {
+      await page.locator('#message').waitFor({ timeout: 5000 });
+      assert.equal(new URL(page.url()).pathname, '/mfa');
+      assert.equal(await page.locator('#handoff').isVisible(), false);
+      return;
     }
     await page.waitForFunction(() => document.querySelector('#consent-description')?.textContent !== 'Checking application details…');
     assert.match(await page.locator('#consent-description').innerText(), /Synthetic workshop application/);
