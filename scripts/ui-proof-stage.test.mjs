@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {PGlite} from '../identity/beta-evaluation/node_modules/@electric-sql/pglite/dist/index.js';
 import {uiProof,uiProofStage} from './ui-proof-stage.mjs';
+import {reviewedUiHyperdriveId} from './ui-proof-hyperdrive.mjs';
 import {requireUiPregrant} from './ui-proof-pregrant.mjs';
 import {guardUiDeployment} from './ui-proof-deployment-guard.mjs';
 import {makeUiStageConfig} from './ui-proof-stage-config.mjs';
@@ -14,15 +15,15 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
   let authBindings=[],schedules=[],uiEnabled=false;
   const env={GITHUB_ACTIONS:'true',GITHUB_REF:'refs/heads/codex/ui-proof-auth-bridge',
     GITHUB_SHA:'a'.repeat(40),CONFIRM_UI_SHA:'a'.repeat(40),
-    UI_PROOF_HYPERDRIVE_ID:'a'.repeat(32),
+    UI_PROOF_HYPERDRIVE_ID:reviewedUiHyperdriveId,
     CONFIRM_SCOPE:uiProof.client,NEON_API_KEY:'synthetic',CLOUDFLARE_API_TOKEN:'synthetic',
     AUTH_STAGING_ACCESS_TOKEN:'synthetic-gate'};
   const fetcher=async(input,options={})=>{
     const url=String(input);
     if(url.endsWith(`/hyperdrive/configs/${env.UI_PROOF_HYPERDRIVE_ID}`)) return Response.json({success:true,result:{
-      id:env.UI_PROOF_HYPERDRIVE_ID,name:uiProof.worker,caching:{disabled:true},origin:{scheme:'postgres',
+      id:env.UI_PROOF_HYPERDRIVE_ID,name:uiProof.worker,caching:{disabled:true},origin:{scheme:'postgresql',
         database:'raymond_gray_vmms_employee_stage',user:'vmms_staff_ui_proof_worker',
-        host:'ep-ancient-snow-bjasmex7-pooler.c-3.eu-west-2.aws.neon.tech',port:5432}}});
+        host:'ep-ancient-snow-bjasmex7.c-3.eu-west-2.aws.neon.tech',port:5432}}});
     if(url.startsWith('https://console.neon.tech/')){
       assert.equal(new URL(url).searchParams.get('database_name'),'identity_preview_runtime');
       return Response.json({uri:'postgresql://identity_eval_runtime:synthetic@ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech/identity_preview_runtime'});
@@ -36,7 +37,7 @@ test('isolated UI bootstrap, registration, secret custody and retirement', {time
     assert.ok(url.startsWith(`${base}/`));
     if(url===`${base}/settings`) return Response.json({success:true,result:{bindings:[
       {name:'AUTH_STAGE',type:'service',service:'raymond-gray-auth-staging'},
-      {name:'EMPLOYEE_STAGE_DB',type:'hyperdrive',id:'a'.repeat(32)},
+      {name:'EMPLOYEE_STAGE_DB',type:'hyperdrive',id:reviewedUiHyperdriveId},
       {name:'EMPLOYEE_WORKER_DB',type:'hyperdrive',id:uiProof.employeeHyperdriveId},
       {name:'STAFF_UI_PROOF_ENABLED',type:'plain_text',text:String(uiEnabled)},
       ...[...bindings.keys()].map(name=>({name,type:'secret_text'})),
