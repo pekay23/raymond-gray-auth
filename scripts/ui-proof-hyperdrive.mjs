@@ -25,7 +25,7 @@ export async function verifyUiHyperdrive(env,fetcher=fetch){
   const hd=body?.success&&body.result, origin=hd?.origin;
   const checks=[
     ['response',!!hd],['id',hd?.id===id],['name',hd?.name==='raymond-gray-vmms-ui-proof-stage'],
-    ['cache',hd?.caching?.disabled===true],['scheme',origin?.scheme==='postgresql'],
+    ['cache',hd?.caching?.disabled===true],['scheme',['postgres','postgresql'].includes(origin?.scheme)],
     ['database',origin?.database==='raymond_gray_vmms_employee_stage'],
     ['user',origin?.user==='vmms_staff_ui_proof_worker'],
     ['host',origin?.host==='ep-ancient-snow-bjasmex7.c-3.eu-west-2.aws.neon.tech'],
