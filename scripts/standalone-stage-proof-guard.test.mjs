@@ -57,5 +57,5 @@ test('registered workflow keeps verification, legacy deployment and proof separa
   assert.match(proof,/github\.event_name == 'workflow_dispatch' && inputs\.mode == 'standalone-proof'/);
   assert.match(proof,/environment: auth-standalone-proof/);
   assert.doesNotMatch(proof,/secrets\.(CLOUDFLARE_API_TOKEN|NEON_API_KEY|AUTH_STAGING_ACCESS_TOKEN)/);
-  assert.match(proof,/ref: 19552bd4a3d273602f260a8b797a48cf20ad1a1a/);
+  assert.match(proof,/ref: 511ef40fa973d59c8ca681346619cc7186904298/);
 });

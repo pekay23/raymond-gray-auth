@@ -27,5 +27,16 @@ test('isolated migration and restricted grants leave unrelated schema untouched'
     await db.exec('reset role');
     const versions=(await db.query('select version from "managedIdentitySchemaMigration" order by version')).rows.map(x=>x.version);
     assert.deepEqual(versions,[2,3,4,5,6,7]);
+    // Exercise the same explicit privilege removal used by the owner tool.
+    for(const role of [workerRole,runnerRole]) {
+      await db.exec(`alter role ${role} nologin; revoke all on all tables in schema ${schema} from ${role};`);
+      if(role===runnerRole) {
+        const revokes=isolatedRoleGrants().split('\n')
+          .filter(line=>line.startsWith('grant ')&&line.endsWith(` to "${role}";`))
+          .map(line=>line.replace(/^grant /,'revoke ').replace(` to "${role}";`,` from "${role}";`));
+        for(const sql of revokes)await db.exec(sql);
+      }
+      await db.exec(`revoke all on schema ${schema} from ${role}; drop role ${role};`);
+    }
   } finally {await db.close();}
 });
