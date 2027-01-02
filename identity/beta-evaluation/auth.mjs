@@ -26,7 +26,7 @@ function createStagingAuth(env, origin, { clientPrivileges, backgroundTask, proo
   const schema = proofOnly ? proofSchema : fixtureSchema;
   const role = proofOnly ? 'rg_standalone_worker_v1' : 'identity_eval_runtime';
   const database = new URL((proofOnly ? env.AUTH_STANDALONE_PROOF_DATABASE_URL : env.AUTH_PREVIEW_DATABASE_URL) || '');
-  const expectedHost = 'ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech';
+  const expectedHost = proofOnly ? 'ep-dry-resonance-bnnphps8.c-10.us-east-2.aws.neon.tech' : 'ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech';
   if (database.protocol !== 'postgresql:' || database.hostname !== expectedHost || database.pathname !== '/identity_preview_runtime' || database.searchParams.get('sslmode') !== 'require' || (proofOnly && (database.hash || [...database.searchParams].length !== 1 || !database.password))) throw new Error('Only the synthetic identity runtime preview database is permitted.');
   if (env.AUTH_CLOUDFLARE_FIXTURE_SCHEMA !== fixtureSchema || database.username !== role || database.port || database.searchParams.has('options')) throw new Error('Isolated Cloudflare fixture schema and restricted role are required.');
   database.search = '';

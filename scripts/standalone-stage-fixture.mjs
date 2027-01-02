@@ -19,7 +19,7 @@ const check=value=>{if(!value) throw Error('Synthetic fixture rejected');};
 
 // The owner provisions a dedicated limited role on the pinned isolated endpoint.
 // No Neon management API access is needed or accepted by this runner.
-const hostCommitment='c375cc25c58b04dbb5f303dd00b18ab2fb548dc93f06751a8d5831d152903a8e';
+const hostCommitment='7be5fa568bac932f3b3862c83d57a02bd86565781006ed248701b480b69ee0a8';
 export function fixtureConnectionString(value,expectedHost=hostCommitment) {
   let uri;
   try {uri=new URL(value);} catch {throw Error('Synthetic database scope rejected');}

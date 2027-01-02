@@ -12,6 +12,10 @@ test('only the exact direct isolated fixture connection is accepted',()=>{
   const uri='postgresql://rg_standalone_proof_runtime:synthetic@synthetic.example.test/identity_preview_runtime?sslmode=verify-full';
   const hostHash=createHash('sha256').update('synthetic.example.test').digest('hex');
   assert.equal(fixtureConnectionString(uri,hostHash),uri);
+  const dedicated=uri.replace('synthetic.example.test','ep-dry-resonance-bnnphps8.c-10.us-east-2.aws.neon.tech');
+  assert.equal(fixtureConnectionString(dedicated),dedicated);
+  assert.throws(()=>fixtureConnectionString(dedicated.replace('ep-dry-resonance-bnnphps8.c-10.us-east-2.aws.neon.tech','ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech')));
+  assert.throws(()=>fixtureConnectionString(dedicated.replace('resonance-bnnphps8.c-10','resonance-bnnphps8-pooler.c-10')));
   for(const bad of [undefined,'',uri.replace('runtime:','owner:'),uri.replace('synthetic.example','other.example'),
     uri.replace('identity_preview_runtime','production'),uri.replace('verify-full','require'),
     `${uri}&options=unsafe`,`${uri}#fragment`,uri.replace('postgresql:','https:')])

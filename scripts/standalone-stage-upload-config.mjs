@@ -11,7 +11,7 @@ export function prepareUpload({gate,database,expires,config,now=Date.now()}) {
   if(typeof gate!=='string' || gate.length<48 || gate.length>256) throw Error('Invalid proof gate');
   let db;
   try {db=new URL(database);} catch {throw Error('Invalid isolated worker database');}
-  if(db.protocol!=='postgresql:' || db.hostname!=='ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech'
+  if(db.protocol!=='postgresql:' || db.hostname!=='ep-dry-resonance-bnnphps8.c-10.us-east-2.aws.neon.tech'
     || db.username!=='rg_standalone_worker_v1' || !db.password || db.pathname!=='/identity_preview_runtime'
     || db.port || db.hash || [...db.searchParams].length!==1 || db.searchParams.get('sslmode')!=='require') throw Error('Invalid isolated worker database');
   const {from,until}=proofWindow(expires,now);

@@ -5,7 +5,7 @@ import {validateProofBindings,validateBindings} from './standalone-stage-proof-g
 const now=Date.now(), expires=new Date(now+45*60000).toISOString();
 const config={name:'raymond-gray-auth-staging',vars:{RG_AUTH_MODE:'preview'}};
 const gate='synthetic-proof-gate-'.repeat(4);
-const database='postgresql://rg_standalone_worker_v1:synthetic@ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech/identity_preview_runtime?sslmode=require';
+const database='postgresql://rg_standalone_worker_v1:synthetic@ep-dry-resonance-bnnphps8.c-10.us-east-2.aws.neon.tech/identity_preview_runtime?sslmode=require';
 test('upload preserves original config and keeps the generated gate out of plain variables',()=>{
   const result=prepareUpload({gate,database,expires,config,now});
   assert.deepEqual(config.vars,{RG_AUTH_MODE:'preview'});
@@ -15,6 +15,8 @@ test('upload preserves original config and keeps the generated gate out of plain
   for(const input of [{gate:'short',database,expires,config,now},{gate,database,expires,config:{...config,name:'production'},now},
     {gate,database,expires,config:{...config,vars:{RG_AUTH_MODE:'production'}},now}])
     assert.throws(()=>prepareUpload(input));
+  for(const invalid of [database.replace('ep-dry-resonance-bnnphps8.c-10.us-east-2.aws.neon.tech','ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech'),database.replace('resonance-bnnphps8.c-10','resonance-bnnphps8-pooler.c-10'),database.replace('rg_standalone_worker_v1','identity_eval_runtime')])
+    assert.throws(()=>prepareUpload({gate,database:invalid,expires,config,now}));
   assert.throws(()=>proofWindow(new Date(now+1000).toISOString(),now));
   assert.throws(()=>proofWindow(new Date(now+61*60000).toISOString(),now));
 });
