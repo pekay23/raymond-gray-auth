@@ -32,7 +32,7 @@ export function fixtureConnectionString(value,expectedHost=hostCommitment) {
 
 export function fixtureScopeMatches(scope) {
   return scope?.role==='rg_standalone_proof_runtime' && scope.db==='identity_preview_runtime'
-    && scope.schema==='cloudflare_migration_fixture' && scope.limited===true && scope.finite===true
+    && scope.schema==='cloudflare_standalone_proof_v1' && scope.limited===true && scope.finite===true
     && scope.noGrantAuthority===true;
 }
 
@@ -60,7 +60,7 @@ async function poolFor(env) {
   check(env.GITHUB_ACTIONS==='true' && env.GITHUB_RUN_ATTEMPT==='1' && env.STAGING_GATE);
   const uri=fixtureConnectionString(env.STANDALONE_FIXTURE_DATABASE_URL);
   const pool=new pg.Pool({connectionString:uri,max:1,connectionTimeoutMillis:10000,
-    options:'-c search_path=cloudflare_migration_fixture'});
+    options:'-c search_path=cloudflare_standalone_proof_v1'});
   try {
     const {rows:[scope]}=await pool.query(fixtureScopeSql);
     check(fixtureScopeMatches(scope));

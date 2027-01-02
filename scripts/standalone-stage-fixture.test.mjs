@@ -20,10 +20,10 @@ test('only the exact direct isolated fixture connection is accepted',()=>{
 test('database guard rejects elevated, unbounded or grant-capable roles',async ()=>{
   const db=await PGlite.create();
   try {
-    await db.exec(`create schema cloudflare_migration_fixture;
+    await db.exec(`create schema cloudflare_standalone_proof_v1;
       create role rg_standalone_proof_runtime login valid until 'infinity';
-      grant usage on schema cloudflare_migration_fixture to rg_standalone_proof_runtime;
-      set search_path=cloudflare_migration_fixture,pg_catalog;`);
+      grant usage on schema cloudflare_standalone_proof_v1 to rg_standalone_proof_runtime;
+      set search_path=cloudflare_standalone_proof_v1,pg_catalog;`);
     for(const table of ['managedIdentityAdmin','managedIdentityAudit','managedRealm','managedRealmClient','managedRealmMembership'])
       await db.exec(`create table "${table}" (id text)`);
     await db.exec('set role rg_standalone_proof_runtime');

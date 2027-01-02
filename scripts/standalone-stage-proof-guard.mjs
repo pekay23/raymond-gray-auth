@@ -38,7 +38,7 @@ export function validateBindings(bindings) {
 }
 export function validateProofBindings(bindings, expires, now=Date.now()) {
   if(!Array.isArray(bindings)) throw Error('Staging bindings unavailable');
-  const extra={STANDALONE_PROOF_GATE:'secret_text',STANDALONE_PROOF_FROM:'plain_text',STANDALONE_PROOF_UNTIL:'plain_text'};
+  const extra={AUTH_STANDALONE_PROOF_DATABASE_URL:'secret_text',STANDALONE_PROOF_GATE:'secret_text',STANDALONE_PROOF_FROM:'plain_text',STANDALONE_PROOF_UNTIL:'plain_text'};
   for(const [name,type] of Object.entries(extra)) {
     const matches=bindings.filter(b=>b.name===name);
     if(matches.length!==1 || matches[0].type!==type) throw Error('Unexpected proof bindings');

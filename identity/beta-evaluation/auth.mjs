@@ -20,23 +20,28 @@ export function createEvaluationAuth(env = process.env, { clientPrivileges, incl
 }
 
 const fixtureSchema = 'cloudflare_migration_fixture';
+const proofSchema = 'cloudflare_standalone_proof_v1';
 function createStagingAuth(env, origin, { clientPrivileges, backgroundTask, proofOnly = false } = {}) {
   if (!env.AUTH_PREVIEW_SECRET || env.AUTH_PREVIEW_SECRET.length < 48 || !env.AUTH_PREVIEW_DIGEST_KEY || env.AUTH_PREVIEW_DIGEST_KEY.length < 48) throw new Error('Synthetic preview secrets are required.');
-  const database = new URL(env.AUTH_PREVIEW_DATABASE_URL || '');
+  const schema = proofOnly ? proofSchema : fixtureSchema;
+  const role = proofOnly ? 'rg_standalone_worker_v1' : 'identity_eval_runtime';
+  const database = new URL((proofOnly ? env.AUTH_STANDALONE_PROOF_DATABASE_URL : env.AUTH_PREVIEW_DATABASE_URL) || '');
   const expectedHost = 'ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech';
-  if (database.protocol !== 'postgresql:' || database.hostname !== expectedHost || database.pathname !== '/identity_preview_runtime' || database.searchParams.get('sslmode') !== 'require') throw new Error('Only the synthetic identity runtime preview database is permitted.');
-  if (env.AUTH_CLOUDFLARE_FIXTURE_SCHEMA !== fixtureSchema || database.username !== 'identity_eval_runtime' || database.port || database.searchParams.has('options')) throw new Error('Isolated Cloudflare fixture schema and restricted role are required.');
+  if (database.protocol !== 'postgresql:' || database.hostname !== expectedHost || database.pathname !== '/identity_preview_runtime' || database.searchParams.get('sslmode') !== 'require' || (proofOnly && (database.hash || [...database.searchParams].length !== 1 || !database.password))) throw new Error('Only the synthetic identity runtime preview database is permitted.');
+  if (env.AUTH_CLOUDFLARE_FIXTURE_SCHEMA !== fixtureSchema || database.username !== role || database.port || database.searchParams.has('options')) throw new Error('Isolated Cloudflare fixture schema and restricted role are required.');
   database.search = '';
   database.searchParams.set('sslmode', 'verify-full');
   const googleClientId = env.AUTH_GOOGLE_CLIENT_ID;
   const googleClientSecret = env.AUTH_GOOGLE_CLIENT_SECRET;
   if (Boolean(googleClientId) !== Boolean(googleClientSecret)) throw new Error('Both Google OAuth credentials are required.');
   const socialProviders = googleClientId ? { google: { clientId: googleClientId, clientSecret: googleClientSecret, disableSignUp: true } } : {};
-  const pool = new pg.Pool({ connectionString: database.href, max: 2, connectionTimeoutMillis: 10000, idleTimeoutMillis: 10000, options: `-c search_path=${fixtureSchema}` });
+  const pool = new pg.Pool({ connectionString: database.href, max: 2, connectionTimeoutMillis: 10000, idleTimeoutMillis: 10000, options: `-c search_path=${schema}` });
   const previewAdminClientPrivileges = clientPrivileges ?? createManagedAdminClientPrivileges(pool);
   const verifyDatabaseScope = async () => {
-    const {rows:[scope]} = await pool.query('select current_user as role, current_database() as db, current_schema() as schema, array_to_json(current_schemas(false)) as schemas, to_regclass(\'"user"\') = to_regclass(\'cloudflare_migration_fixture."user"\') as user_isolated, to_regclass(\'"jwks"\') = to_regclass(\'cloudflare_migration_fixture."jwks"\') as jwks_isolated');
-    if (!scope || scope.role !== 'identity_eval_runtime' || scope.db !== 'identity_preview_runtime' || scope.schema !== fixtureSchema || scope.schemas?.length !== 1 || scope.schemas[0] !== fixtureSchema || scope.user_isolated !== true || scope.jwks_isolated !== true) throw new Error('Cloudflare fixture schema scope invalid.');
+    const {rows:[scope]} = await pool.query(`select current_user as role, current_database() as db, current_schema() as schema,
+      array_to_json(current_schemas(false)) as schemas, to_regclass('"user"') = to_regclass($1) as user_isolated,
+      to_regclass('"jwks"') = to_regclass($2) as jwks_isolated`, [`${schema}."user"`,`${schema}."jwks"`]);
+    if (!scope || scope.role !== role || scope.db !== 'identity_preview_runtime' || scope.schema !== schema || scope.schemas?.length !== 1 || scope.schemas[0] !== schema || scope.user_isolated !== true || scope.jwks_isolated !== true) throw new Error('Cloudflare fixture schema scope invalid.');
   };
   return { ...createWithPool({ origin }, pool, { clientPrivileges: previewAdminClientPrivileges, includeOAuth: true, requireMfa: true, proofOnly, secret: env.AUTH_PREVIEW_SECRET, backgroundTask, socialProviders, durableRateLimitKey: env.AUTH_PREVIEW_DIGEST_KEY }), origin, digestKey: env.AUTH_PREVIEW_DIGEST_KEY, availableProviders: Object.keys(socialProviders), availablePasskeys: true, verifyDatabaseScope };
 }
@@ -86,7 +91,7 @@ export function createCloudflareAuth(env, requestOrigin, options = {}) {
   if (env.RG_AUTH_MODE === 'production') {
     const origin = 'https://auth.raymond-gray.org';
     if (requestOrigin !== origin || env.AUTH_PUBLIC_URL !== origin) throw new Error('Canonical Cloudflare production identity origin required.');
-    if (['AUTH_PREVIEW_DATABASE_URL', 'AUTH_PREVIEW_SECRET', 'AUTH_PREVIEW_DIGEST_KEY', 'AUTH_CLOUDFLARE_FIXTURE_SCHEMA', 'AUTH_CLOUDFLARE_PREVIEW_ORIGIN', 'STAGING_ACCESS_TOKEN'].some(name => env[name])) throw new Error('Synthetic identity settings are forbidden in production.');
+    if (['AUTH_STANDALONE_PROOF_DATABASE_URL', 'AUTH_PREVIEW_DATABASE_URL', 'AUTH_PREVIEW_SECRET', 'AUTH_PREVIEW_DIGEST_KEY', 'AUTH_CLOUDFLARE_FIXTURE_SCHEMA', 'AUTH_CLOUDFLARE_PREVIEW_ORIGIN', 'STAGING_ACCESS_TOKEN'].some(name => env[name])) throw new Error('Synthetic identity settings are forbidden in production.');
     const database=new URL(env.AUTH_DATABASE_URL || '');
     if (database.username!=='raymond_auth_managed_runtime' || database.port || database.searchParams.has('options')) throw new Error('Restricted managed Auth runtime role is required.');
     for (const name of ['AUTH_GOOGLE_CLIENT_ID','AUTH_GOOGLE_CLIENT_SECRET','AUTH_OAUTH_CLIENT_ADMIN_EMAIL','AUTH_OWNER_BOOTSTRAP_EMAIL','RESEND_API_KEY','EMAIL_FROM']) if (!env[name]) throw new Error('Existing production identity provider and invitation configuration must be preserved.');

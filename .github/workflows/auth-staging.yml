@@ -63,7 +63,7 @@ jobs:
       - name: Install Chromium for credential-free proof tests
         run: bunx playwright install --with-deps chromium
       - name: Verify standalone proof controls without credentials
-        run: node --test scripts/standalone-stage-proof-guard.test.mjs scripts/standalone-stage-fixture.test.mjs scripts/standalone-stage-browser-gate.test.mjs scripts/standalone-stage-environment.test.mjs scripts/standalone-stage-upload-config.test.mjs identity/beta-evaluation/standalone-proof-access.test.mjs identity/beta-evaluation/standalone-proof-browser.test.mjs
+        run: node --test scripts/standalone-stage-proof-guard.test.mjs scripts/standalone-stage-fixture.test.mjs scripts/standalone-stage-browser-gate.test.mjs scripts/standalone-stage-environment.test.mjs scripts/standalone-stage-upload-config.test.mjs identity/beta-evaluation/standalone-proof-access.test.mjs identity/beta-evaluation/standalone-proof-browser.test.mjs scripts/standalone-isolated-schema.test.mjs identity/beta-evaluation/standalone-isolated-browser.test.mjs
       - name: Run core tests
         run: bun run test:unit
       - name: Build staging assets
@@ -251,6 +251,7 @@ jobs:
         id: upload
         env:
           APPROVED_EXPIRES: ${{ vars.STANDALONE_PROOF_EXPIRES }}
+          STANDALONE_WORKER_DATABASE_URL: ${{ secrets.STANDALONE_WORKER_DATABASE_URL }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.STANDALONE_CF_WORKER_EDITOR_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.STANDALONE_CF_ACCOUNT_ID }}
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/standalone-wrangler-output.jsonl

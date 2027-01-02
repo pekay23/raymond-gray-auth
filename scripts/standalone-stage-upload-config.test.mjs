@@ -5,14 +5,15 @@ import {validateProofBindings,validateBindings} from './standalone-stage-proof-g
 const now=Date.now(), expires=new Date(now+45*60000).toISOString();
 const config={name:'raymond-gray-auth-staging',vars:{RG_AUTH_MODE:'preview'}};
 const gate='synthetic-proof-gate-'.repeat(4);
+const database='postgresql://rg_standalone_worker_v1:synthetic@ep-raspy-grass-bdzmtr7w.c-8.us-east-2.aws.neon.tech/identity_preview_runtime?sslmode=require';
 test('upload preserves original config and keeps the generated gate out of plain variables',()=>{
-  const result=prepareUpload({gate,expires,config,now});
+  const result=prepareUpload({gate,database,expires,config,now});
   assert.deepEqual(config.vars,{RG_AUTH_MODE:'preview'});
   assert.equal(result.secrets.STANDALONE_PROOF_GATE,gate);
   assert.ok(!JSON.stringify(result.config).includes(gate));
   assert.equal(result.config.vars.STANDALONE_PROOF_UNTIL,expires);
-  for(const input of [{gate:'short',expires,config,now},{gate,expires,config:{...config,name:'production'},now},
-    {gate,expires,config:{...config,vars:{RG_AUTH_MODE:'production'}},now}])
+  for(const input of [{gate:'short',database,expires,config,now},{gate,database,expires,config:{...config,name:'production'},now},
+    {gate,database,expires,config:{...config,vars:{RG_AUTH_MODE:'production'}},now}])
     assert.throws(()=>prepareUpload(input));
   assert.throws(()=>proofWindow(new Date(now+1000).toISOString(),now));
   assert.throws(()=>proofWindow(new Date(now+61*60000).toISOString(),now));
@@ -23,7 +24,7 @@ test('uploaded version requires the exact additional bindings and approved expir
     AUTH_PREVIEW_DIGEST_KEY:'secret_text',AUTH_PREVIEW_SECRET:'secret_text',RG_AUTH_MODE:'plain_text',
     STAGING_ACCESS_TOKEN:'secret_text'};
   const base=Object.entries(types).map(([name,type])=>({name,type}));
-  const extra=[{name:'STANDALONE_PROOF_GATE',type:'secret_text'},
+  const extra=[{name:'AUTH_STANDALONE_PROOF_DATABASE_URL',type:'secret_text'},{name:'STANDALONE_PROOF_GATE',type:'secret_text'},
     {name:'STANDALONE_PROOF_FROM',type:'plain_text',text:new Date(now).toISOString()},
     {name:'STANDALONE_PROOF_UNTIL',type:'plain_text',text:expires}];
   validateBindings(base);validateProofBindings([...base,...extra],expires,now);
