@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { signJWT } from 'better-auth/plugins';
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { createEvaluationAuth } from './auth.mjs';
@@ -13,7 +13,7 @@ import { createScopedRealmLogout, scopedRealmConfig } from './scoped-realm-logou
 
 test('scoped revoke is durable, signed, retried, versioned and preserves shared sessions', { timeout: 120000 }, async () => {
   const db = new PGlite();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55474 });
+  const socket = createIsolatedPgliteSocket(db);
   let service, started = false;
   const query = async (sql, params) => {
     const result = await db.query(sql, params);
@@ -31,7 +31,7 @@ test('scoped revoke is durable, signed, retried, versioned and preserves shared 
       await db.exec(await readFile(new URL(`./migrations/${file}`, import.meta.url), 'utf8'));
     }
     await socket.start(); started = true;
-    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55474/identity_evaluation' }, { includeOAuth: true, requireMfa: true, scopedRealm: config });
+    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: socket.connectionString }, { includeOAuth: true, requireMfa: true, scopedRealm: config });
     const context = await service.auth.$context;
     await query(`insert into "user"(id,name,email,"emailVerified",banned,"twoFactorEnabled") values
       ('admin','Admin','admin@example.test',true,false,true),('target','Target','target@example.test',true,false,true)`);

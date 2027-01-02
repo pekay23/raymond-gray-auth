@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { betterAuth } from 'better-auth';
 import { jwt, twoFactor } from 'better-auth/plugins';
 import { oauthProvider } from '@better-auth/oauth-provider';
@@ -14,8 +14,8 @@ import pg from 'pg';
 
 test('maintained provider issues a bounded employee service token and validates a linked session', { timeout: 60000 }, async () => {
   const db = await PGlite.create();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55470 });
-  const pool = new pg.Pool({ connectionString: 'postgresql://synthetic:synthetic@127.0.0.1:55470/identity_evaluation', max: 1 });
+  const socket = createIsolatedPgliteSocket(db);
+  const pool = new pg.Pool({ connectionString: socket.connectionString, max: 1 });
   try {
     await socket.start();
     const origin = 'http://localhost:55470';

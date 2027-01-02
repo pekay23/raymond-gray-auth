@@ -2,14 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash, randomBytes } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { base32 } from '@better-auth/utils/base32';
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { createEvaluationAuth } from './auth.mjs';
 
 test('confidential OIDC client receives signed MFA assurance only after TOTP', { timeout: 120000 }, async () => {
   const db = await PGlite.create();
-  const server = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55449 });
+  const server = createIsolatedPgliteSocket(db);
   let service, started = false;
   const origin = 'http://127.0.0.1:4300';
   const post = (path, body, cookie = '') => service.auth.handler(new Request(`${origin}/api/auth/${path}`, {
@@ -18,7 +18,7 @@ test('confidential OIDC client receives signed MFA assurance only after TOTP', {
   const cookies = response => response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
   try {
     await server.start(); started = true;
-    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55449/identity_evaluation' }, { requireMfa: true, clientPrivileges: async () => true });
+    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: server.connectionString }, { requireMfa: true, clientPrivileges: async () => true });
     const context = await service.auth.$context;
     await context.runMigrations();
     const user = await context.internalAdapter.createUser({ name: 'Synthetic', email: 'synthetic@example.test', emailVerified: true });

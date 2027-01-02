@@ -4,7 +4,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { betterAuth } from 'better-auth';
 import { generateKeyPair, exportJWK, SignJWT } from 'jose';
 import pg from 'pg';
@@ -12,8 +12,8 @@ import { EmployeeStagingInvitations, employeeGoogleSignupBefore, createEmployeeS
 
 test('invited Google signup uses verified provider callback and rejects uninvited identities', { timeout: 60000 }, async () => {
   const db = await PGlite.create();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55471 });
-  const pool = new pg.Pool({ connectionString: 'postgresql://synthetic:synthetic@127.0.0.1:55471/identity_evaluation', max: 1 });
+  const socket = createIsolatedPgliteSocket(db);
+  const pool = new pg.Pool({ connectionString: socket.connectionString, max: 1 });
   const { privateKey, publicKey } = await generateKeyPair('RS256');
   const jwk = { ...await exportJWK(publicKey), kid: 'synthetic-google', alg: 'RS256', use: 'sig' };
   let nonce, email = 'head@example.test', app;

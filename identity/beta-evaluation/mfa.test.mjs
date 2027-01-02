@@ -1,13 +1,13 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { base32 } from '@better-auth/utils/base32';
 import { createEvaluationAuth } from './auth.mjs';
 
 test('password sign-in requires an enrolled TOTP challenge', { timeout: 120000 }, async () => {
   const db = await PGlite.create();
-  const server = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55439 });
+  const server = createIsolatedPgliteSocket(db);
   let started = false;
   let service;
   const post = (path, body, cookie = '') => service.auth.handler(new Request(`http://127.0.0.1:4300/api/auth/${path}`, {
@@ -17,7 +17,7 @@ test('password sign-in requires an enrolled TOTP challenge', { timeout: 120000 }
   try {
     await server.start();
     started = true;
-    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55439/identity_evaluation' }, { includeOAuth: false });
+    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: server.connectionString }, { includeOAuth: false });
     const context = await service.auth.$context;
     await context.runMigrations();
     const user = await context.internalAdapter.createUser({ name: 'Synthetic', email: 'synthetic@example.test', emailVerified: true });

@@ -2,20 +2,20 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { base32 } from '@better-auth/utils/base32';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { createEvaluationAuth } from './auth.mjs';
 import { createManagedHandler } from './handler.mjs';
 
 test('password reset uses a single-use link and revokes existing sessions', { timeout: 120000 }, async () => {
   const db = await PGlite.create();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55440 });
+  const socket = createIsolatedPgliteSocket(db);
   let service, started = false, resetUrl, finishDelivery;
   const tasks = [];
   const delivery = new Promise(resolve => { finishDelivery = resolve; });
   const origin = 'http://127.0.0.1:4300';
   try {
     await socket.start(); started = true;
-    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55440/identity_evaluation' }, {
+    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: socket.connectionString }, {
       includeOAuth: false, backgroundTask: task => tasks.push(task),
       sendResetPassword: async ({ url }) => { resetUrl = url; await delivery; },
     });
