@@ -20,7 +20,7 @@ test('virtual authenticator registers, signs in, and removes a synthetic passkey
     try {
       const path = new URL(incoming.url, origin).pathname;
       if (path === '/') { outgoing.setHeader('content-type', 'text/html'); outgoing.end('<!doctype html><title>Local passkey fixture</title>'); return; }
-      if (path === '/sign-in' || sharedAssets.has(path)) {
+      if (path === '/sign-in' || path === '/account' || sharedAssets.has(path)) {
         const [file, type] = sharedAssets.get(path) || ['web/index.html', 'text/html'];
         outgoing.setHeader('content-type', type);
         const source = path === '/assets/sign-in.js' ? 'web/client/sign-in.js' : file;
@@ -122,7 +122,7 @@ test('virtual authenticator registers, signs in, and removes a synthetic passkey
     assert.ok(await button.isEnabled());
     assert.ok(await page.locator('#login').isVisible());
     await button.click();
-    await page.getByRole('heading', { name: 'Sign-in complete' }).waitFor({ timeout: 5000 });
+    await page.waitForURL('**/account', { timeout: 5000 });
     assert.equal(await sessionUser(), user.id);
     assert.equal(await button.isVisible(), false);
     assert.equal(await page.locator('#login').isVisible(), false);

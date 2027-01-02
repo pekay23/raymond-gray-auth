@@ -27,19 +27,16 @@ async function runLanding({ account = false, admin = false, oauth = '' } = {}) {
   return { elements, destinations, calls, title: document.title };
 }
 
-test('standalone sign-in directs the user back to the inviting portal', async () => {
+test('standalone sign-in opens the account portal', async () => {
   const result = await runLanding();
-  assert.deepEqual(result.destinations, []);
-  assert.match(result.title, /Sign-in complete/);
-  assert.equal(result.elements.get('heading').textContent, 'Sign-in complete');
-  assert.match(result.elements.get('intro').textContent, /return to the portal/i);
-  assert.equal(result.elements.get('mfa-restart').hidden, true);
+  assert.deepEqual(result.destinations, ['/account']);
+  assert.equal(result.calls.length, 0);
 });
 
 test('explicit account and admin navigation and OIDC continuation remain separate', async () => {
   assert.deepEqual((await runLanding({ account: true })).destinations, ['/account']);
   assert.deepEqual((await runLanding({ admin: true })).destinations, ['/admin']);
-  const result = await runLanding({ oauth: 'client_id=vmms&redirect_uri=callback' });
+  const result = await runLanding({ admin: true, oauth: 'client_id=vmms&redirect_uri=callback' });
   assert.equal(result.calls[0].path, '/api/auth/oauth2/continue');
   assert.deepEqual(result.destinations, ['https://portal.example.test/callback']);
 });

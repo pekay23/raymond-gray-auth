@@ -38,6 +38,9 @@ jobs:
       - name: Verify logout confirmation redirect in Chromium
         run: node --test identity/beta-evaluation/logout-confirmation-browser.test.mjs
 
+      - name: Verify standalone sign-in destinations in Chromium
+        run: node --test identity/beta-evaluation/standalone-sign-in-browser.test.mjs
+
       - name: Verify real WebAuthn with a synthetic virtual authenticator
         run: node --test identity/beta-evaluation/passkey-browser.test.mjs
 

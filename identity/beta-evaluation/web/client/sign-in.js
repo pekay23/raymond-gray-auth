@@ -48,18 +48,15 @@ async function session() {
   return response.json();
 }
 async function continueAuthorization() {
-  if (returnToAdmin) { location.assign('/admin'); return; }
-  if (returnToAccount) { location.assign('/account'); return; }
-  if (!oauthQuery) {
-    document.title = 'Sign-in complete | Raymond Gray';
-    $('heading').textContent = 'Sign-in complete';
-    $('intro').textContent = 'Return to the portal that invited you and use its sign-in button to continue.';
-    for (const id of ['verify', 'backup-verify', 'use-backup-code', 'enroll', 'setup', 'backup-codes', 'mfa-restart']) $(id).hidden = true;
+  // A provider request always completes through the verified OIDC handoff.
+  // Standalone destinations are fixed local paths, never arbitrary URLs.
+  if (oauthQuery) {
+    const result = await call('/api/auth/oauth2/continue', { postLogin: true, oauth_query: query });
+    if (result.url) await followProviderRedirect(result.url);
+    else throw new Error('We could not continue. Return to the application and try again.');
     return;
   }
-  const result = await call('/api/auth/oauth2/continue', { postLogin: true, oauth_query: query });
-  if (result.url) await followProviderRedirect(result.url);
-  else throw new Error('We could not continue. Return to the application and try again.');
+  location.assign(returnToAdmin ? '/admin' : '/account');
 }
 function bind(form, action) {
   form.addEventListener('submit', async event => {
@@ -180,11 +177,6 @@ if (path === '/sign-in') {
       const result = await authClient.signIn.passkey({ autoFill: false });
       if (result.error || !result.data) throw new Error('Passkey sign-in could not be completed. Try another sign-in method.');
       await continueAuthorization();
-      if (!oauthQuery && !returnToAccount && !returnToAdmin) {
-        $('password').value = '';
-        document.querySelector('.alternate-methods').hidden = true;
-        for (const id of ['login', 'google-sign-in', 'forgot-link', 'help']) $(id).hidden = true;
-      }
     } catch (error) { showError(error.message || 'Passkey sign-in could not be completed.'); $('passkey-sign-in').disabled = false; }
   });
   if (new URLSearchParams(location.search).has('google_error')) showError('Google sign-in failed. Use an already linked account or contact your administrator.');
@@ -249,8 +241,13 @@ if (path === '/sign-in') {
   let verificationEndpoint = '/api/auth/two-factor/verify-totp';
   session().then(async current => {
     if (current) verificationEndpoint = '/api/auth/managed/step-up';
-    // Social sign-in returns here with an authenticated session.
-    if (current && !returnToAccount && !returnToAdmin) {
+    // Social sign-in may create a session without verifying an enrolled
+    // authenticator. Finish that check before a standalone handoff.
+    const verifiedAt = Date.parse(current?.session?.twoFactorVerifiedAt || '');
+    const freshMfa = current?.session?.twoFactorVerified === true && Number.isFinite(verifiedAt)
+      && verifiedAt <= Date.now() + 30000 && verifiedAt > Date.now() - 10 * 60 * 1000;
+    const needsStandaloneStepUp = !oauthQuery && current?.user?.twoFactorEnabled === true && !freshMfa;
+    if (current && !returnToAccount && !returnToAdmin && !needsStandaloneStepUp) {
       await continueAuthorization();
       return;
     }
@@ -285,9 +282,9 @@ if (path === '/sign-in') {
       for (const id of ['verify', 'backup-verify', 'use-backup-code']) $(id).hidden = true;
       progress.textContent = oauthQuery ? 'Code verified. Returning to your application…' : 'Code verified. Finishing sign-in…';
       if (oauthQuery && result.url) await followProviderRedirect(result.url);
-      else if (returnToAccount) location.assign('/account#methods');
+      else if (!oauthQuery && returnToAccount) location.assign('/account#methods');
       else await continueAuthorization();
-      if (!$('handoff').hidden || (!oauthQuery && !returnToAccount && !returnToAdmin)) progress.hidden = true;
+      if (!$('handoff').hidden) progress.hidden = true;
     } catch (error) {
       progress.hidden = true;
       if (!verified) {
@@ -332,7 +329,7 @@ if (path === '/sign-in') {
   $('finish-enrollment').addEventListener('click', async () => {
     if (!$('backup-codes-saved').checked || !pendingBackupCodes.length) return;
     pendingBackupCodes = []; $('backup-code-list').replaceChildren(); $('backup-codes').hidden = true;
-    if (returnToAccount) location.assign('/account#methods'); else await continueAuthorization();
+    if (!oauthQuery && returnToAccount) location.assign('/account#methods'); else await continueAuthorization();
   });
 } else if (path === '/consent') {
   $('heading').textContent = 'Allow sign in'; $('intro').textContent = 'Review this request before continuing.'; $('consent').hidden = false;
