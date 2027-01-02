@@ -5,7 +5,7 @@ import { oauthProvider } from '@better-auth/oauth-provider';
 import { passkey } from '@better-auth/passkey';
 import pg from 'pg';
 import { readEvaluationConfig } from './evaluation-config.mjs';
-import { hasFreshMfa } from './mfa-assurance.mjs';
+import { hasFreshMfa, requestsEssentialMfa } from './mfa-assurance.mjs';
 import { createDurableRateLimitStorage } from './durable-rate-limit.mjs';
 import { createPasswordResetMailer } from './password-reset-mail.mjs';
 import { realmAccessAllowed, createInvitationSignupHooks, createSessionRevocationPlugin } from './control-plane.mjs';
@@ -152,6 +152,8 @@ function createWithPool(config, pool, { clientPrivileges, includeOAuth, includeP
             throw APIError.from('FORBIDDEN', { message: 'This account has not been granted access to this application.' });
           }
         },
+        postLogin: { page: '/mfa', shouldRedirect: ({ query, session, user }) =>
+          requestsEssentialMfa(query) && !hasFreshMfa(session, user) },
         authenticationContext: { acrValuesSupported: ['0', mfaClass], resolve: ({ session, user }) => hasFreshMfa(session, user) ? { acr: mfaClass, amr: ['mfa'] } : { acr: '0' } },
       } : {}) })] : []),
     ],

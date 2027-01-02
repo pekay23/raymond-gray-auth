@@ -49,3 +49,6 @@ jobs:
 
       - name: Verify isolated browser OIDC and realm denial
         run: node --test identity/beta-evaluation/web-oidc-flow.test.mjs
+
+      - name: Verify password-first sign-in and optional factor enrollment
+        run: node --test identity/beta-evaluation/password-first-browser.test.mjs

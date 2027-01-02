@@ -20,7 +20,7 @@ test('virtual authenticator registers, signs in, and removes a synthetic passkey
     try {
       const path = new URL(incoming.url, origin).pathname;
       if (path === '/') { outgoing.setHeader('content-type', 'text/html'); outgoing.end('<!doctype html><title>Local passkey fixture</title>'); return; }
-      if (path === '/sign-in' || path === '/account' || sharedAssets.has(path)) {
+      if (['/sign-in', '/mfa', '/account'].includes(path) || sharedAssets.has(path)) {
         const [file, type] = sharedAssets.get(path) || ['web/index.html', 'text/html'];
         outgoing.setHeader('content-type', type);
         const source = path === '/assets/sign-in.js' ? 'web/client/sign-in.js' : file;
@@ -52,6 +52,8 @@ test('virtual authenticator registers, signs in, and removes a synthetic passkey
     handler = createManagedHandler({ ...service, digestKey: 'synthetic' });
     const context = await service.auth.$context;
     await context.runMigrations();
+    await db.exec('CREATE ROLE raymond_auth_managed_runtime');
+    await db.exec(await readFile(new URL('./migrations/001_auth_step_up_attempts.sql', import.meta.url), 'utf8'));
     const user = await context.internalAdapter.createUser({ name: 'Synthetic', email: 'passkey@example.test', emailVerified: true });
     await context.internalAdapter.createAccount({ userId: user.id, providerId: 'credential', accountId: user.id, password: await context.password.hash('synthetic-passkey-password') });
     const macChrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -122,12 +124,14 @@ test('virtual authenticator registers, signs in, and removes a synthetic passkey
     assert.ok(await button.isEnabled());
     assert.ok(await page.locator('#login').isVisible());
     await button.click();
-    await page.waitForURL('**/account', { timeout: 5000 });
+    await page.locator('#verify').waitFor({ state: 'visible', timeout: 5000 });
     assert.equal(await sessionUser(), user.id);
-    assert.equal(await button.isVisible(), false);
-    assert.equal(await page.locator('#login').isVisible(), false);
-    // Sign-in alone does not grant fresh MFA for security settings.
+    // Passkey sign-in alone does not grant fresh TOTP assurance.
     assert.equal(await page.evaluate(async () => (await fetch('/api/auth/passkey/list-user-passkeys')).status), 403);
+    await page.locator('#code').fill(await createOTP(secret).totp());
+    await page.locator('#verify button[type=submit]').click();
+    await page.waitForURL(url => url.pathname === '/account');
+    assert.equal(await sessionUser(), user.id);
     assert.ok(await logout());
     const passwordChallenge = await page.evaluate(async () => {
       const response = await fetch('/api/auth/sign-in/email', { method: 'POST', headers: { 'content-type': 'application/json' },

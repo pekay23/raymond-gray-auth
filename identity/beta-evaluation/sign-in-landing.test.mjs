@@ -27,10 +27,8 @@ async function runLanding({ account = false, admin = false, oauth = '' } = {}) {
   return { elements, destinations, calls, title: document.title };
 }
 
-test('standalone sign-in opens the account portal', async () => {
-  const result = await runLanding();
-  assert.deepEqual(result.destinations, ['/account']);
-  assert.equal(result.calls.length, 0);
+test('standalone sign-in opens the account without requiring factor enrollment', async () => {
+  assert.deepEqual((await runLanding()).destinations, ['/account']);
 });
 
 test('explicit account and admin navigation and OIDC continuation remain separate', async () => {
@@ -39,4 +37,32 @@ test('explicit account and admin navigation and OIDC continuation remain separat
   const result = await runLanding({ admin: true, oauth: 'client_id=vmms&redirect_uri=callback' });
   assert.equal(result.calls[0].path, '/api/auth/oauth2/continue');
   assert.deepEqual(result.destinations, ['https://portal.example.test/callback']);
+});
+
+const stateStart = source.indexOf('function freshMfa(');
+const stateEnd = source.indexOf('function requestedMfa(', stateStart);
+assert.ok(stateStart >= 0 && stateEnd > stateStart);
+const decideMfaScreen = runInNewContext(`${source.slice(stateStart, stateEnd)}\ndecideMfaScreen`, { Date });
+test('factor screens follow verified session capability and explicit assurance intent', () => {
+  const ordinary = { user: { twoFactorEnabled: false }, session: {} };
+  const enrolled = { user: { twoFactorEnabled: true }, session: { twoFactorVerified: false } };
+  const fresh = { ...enrolled, session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date() } };
+  const stale = { ...enrolled, session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date(Date.now() - 600001) } };
+  const cases = [
+    [null, null, false, false, 'restart'],
+    [null, 'social', false, false, 'restart'],
+    [null, 'challenge', false, false, 'challenge'],
+    [ordinary, null, false, false, 'continue'],
+    [ordinary, 'social', false, false, 'continue'],
+    [ordinary, null, true, false, 'enroll'],
+    [ordinary, null, true, true, 'enroll'],
+    [enrolled, 'passkey', false, false, 'verify'],
+    [enrolled, null, true, false, 'verify'],
+    [stale, null, true, false, 'verify'],
+    [fresh, null, true, false, 'continue'],
+    [fresh, null, true, true, 'verify'],
+  ];
+  for (const [session, pending, protectedIntent, setup, expected] of cases) {
+    assert.equal(decideMfaScreen(session, pending, protectedIntent, setup), expected);
+  }
 });

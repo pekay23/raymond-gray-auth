@@ -47,16 +47,58 @@ async function session() {
   if (!response.ok) throw new Error('We could not check your session. Please try again.');
   return response.json();
 }
+// This state controls presentation only. Authentication and assurance are
+// always checked by the server, including the signed two-factor cookie.
+const pendingKey = 'rg.pending-two-factor';
+function markPending(kind = 'challenge') {
+  try { sessionStorage.setItem(pendingKey, JSON.stringify({ at: Date.now(), query, kind })); } catch {}
+}
+function pendingChallenge() {
+  try {
+    const value = JSON.parse(sessionStorage.getItem(pendingKey) || 'null');
+    return value && value.query === query && Date.now() - value.at >= 0 && Date.now() - value.at < 300000 ? value.kind : null;
+  } catch { return false; }
+}
+function clearPending() { try { sessionStorage.removeItem(pendingKey); } catch {} }
+function freshMfa(current) {
+  const at = new Date(current?.session?.twoFactorVerifiedAt).getTime();
+  return current?.user?.twoFactorEnabled === true && current?.session?.twoFactorVerified === true
+    && Number.isFinite(at) && at <= Date.now() + 30000 && at > Date.now() - 600000;
+}
+// Presentation state only. A pending challenge marker cannot establish a session.
+function decideMfaScreen(current, pending, protectedIntent, setup) {
+  if (!current?.user) return pending === 'challenge' ? 'challenge' : 'restart';
+  if (['social', 'passkey'].includes(pending) && current.user.twoFactorEnabled && !freshMfa(current)) return 'verify';
+  if (!protectedIntent || (freshMfa(current) && !setup)) return 'continue';
+  return current.user.twoFactorEnabled ? 'verify' : 'enroll';
+}
+function requestedMfa() {
+  if (!oauthQuery) return false;
+  const level = 'urn:raymond-gray:auth:mfa';
+  // acr_values is a voluntary preference. Only an essential claim requires step-up.
+  try {
+    const acr = JSON.parse(searchParams.get('claims') || '{}')?.id_token?.acr;
+    return acr?.essential === true && (acr.value === level || Array.isArray(acr.values) && acr.values.includes(level));
+  } catch { return false; }
+}
 async function continueAuthorization() {
-  // A provider request always completes through the verified OIDC handoff.
-  // Standalone destinations are fixed local paths, never arbitrary URLs.
-  if (oauthQuery) {
-    const result = await call('/api/auth/oauth2/continue', { postLogin: true, oauth_query: query });
-    if (result.url) await followProviderRedirect(result.url);
-    else throw new Error('We could not continue. Return to the application and try again.');
-    return;
-  }
-  location.assign(returnToAdmin ? '/admin' : '/account');
+  if (!oauthQuery && returnToAdmin) { location.assign('/admin'); return; }
+  if (!oauthQuery) { location.assign('/account'); return; }
+  const result = await call('/api/auth/oauth2/continue', { postLogin: true, oauth_query: query });
+  if (result.url) await followProviderRedirect(result.url);
+  else throw new Error('We could not continue. Return to the application and try again.');
+}
+async function finishPrimarySignIn() {
+  if (requestedMfa()) { go('/mfa'); return; }
+  await continueAuthorization();
+}
+async function finishPasskeySignIn(verifiedResult) {
+  // An enrolled authenticator preference and requested assurance require
+  // server session state. A passkey alone is never labelled TOTP MFA.
+  const current = verifiedResult?.user && typeof verifiedResult.user.twoFactorEnabled === 'boolean' ? verifiedResult : await session();
+  if (!current?.user) throw new Error('Your sign-in session could not be verified. Try again.');
+  if (!freshMfa(current) && (current.user.twoFactorEnabled || requestedMfa())) { markPending('passkey'); go('/mfa'); return; }
+  await continueAuthorization();
 }
 function bind(form, action) {
   form.addEventListener('submit', async event => {
@@ -167,6 +209,7 @@ if (path === '/sign-in') {
         errorCallbackURL: `${location.origin}/sign-in?google_error=1`,
       });
       if (!result.url) throw new Error('Google sign-in could not be started.');
+      markPending('social');
       location.assign(result.url);
     } catch (error) { showError(error.message || 'Google sign-in could not be started.'); $('google-sign-in').disabled = false; }
   });
@@ -176,19 +219,24 @@ if (path === '/sign-in') {
       const authClient = await loadPasskeyClient();
       const result = await authClient.signIn.passkey({ autoFill: false });
       if (result.error || !result.data) throw new Error('Passkey sign-in could not be completed. Try another sign-in method.');
-      await continueAuthorization();
+      await finishPasskeySignIn(result.data);
+      if (!oauthQuery && !returnToAccount && !returnToAdmin) {
+        $('password').value = '';
+        document.querySelector('.alternate-methods').hidden = true;
+        for (const id of ['login', 'google-sign-in', 'forgot-link', 'help']) $(id).hidden = true;
+      }
     } catch (error) { showError(error.message || 'Passkey sign-in could not be completed.'); $('passkey-sign-in').disabled = false; }
   });
   if (new URLSearchParams(location.search).has('google_error')) showError('Google sign-in failed. Use an already linked account or contact your administrator.');
   bind($('login'), async () => {
     const result = await call('/api/auth/sign-in/email', { email: $('email').value.trim(), password: $('password').value, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) });
     $('password').value = '';
-    if (result.twoFactorRedirect) { go('/mfa'); return; }
+    if (result.twoFactorRedirect) { markPending(); go('/mfa'); return; }
     if (result.url && result.redirect) {
       if (oauthQuery) await followProviderRedirect(result.url); else location.assign(result.url);
       return;
     }
-    go('/mfa');
+    await finishPrimarySignIn();
   });
 } else if (path === '/forgot-password') {
   $('heading').textContent = 'Reset your password';
@@ -229,42 +277,58 @@ if (path === '/sign-in') {
       await call('/api/auth/reset-password', { token, newPassword: password });
       $('reset-form').reset();
       $('reset-form').hidden = true;
-      $('reset-status').textContent = 'Password reset. Sign in again and complete two-step verification.';
+      $('reset-status').textContent = 'Password reset. Sign in again with your new password.';
       $('reset-status').hidden = false;
     });
   }
 } else if (path === '/mfa') {
-  $('heading').textContent = 'Verify your identity';
-  $('intro').textContent = 'Enter the current six-digit code from your authenticator app.';
-  $('mfa-restart').hidden = false;
-  if (oauthQuery) $('mfa-restart').querySelector('a').href = `/sign-in?${oauthQuery}`;
+  // Keep the initial screen neutral until server session state is known.
+  $('heading').textContent = 'Checking sign-in';
+  $('intro').textContent = 'Please wait while we check your sign-in.';
+  document.querySelector('.alternate-methods').hidden = true;
+  const intent = searchParams.get('intent');
+  const protectedIntent = intent === 'step-up' || intent === 'setup' || returnToAdmin || requestedMfa();
   let verificationEndpoint = '/api/auth/two-factor/verify-totp';
+  const restartSignIn = () => {
+    clearPending();
+    location.replace(`/sign-in${oauthQuery ? `?${oauthQuery}` : returnToAdmin ? '?returnTo=%2Fadmin' : ''}`);
+  };
+  const showVerification = () => {
+    document.title = 'Verify your identity | Raymond Gray';
+    $('heading').textContent = 'Verify your identity';
+    $('intro').textContent = 'Enter the current six-digit code from your authenticator app.';
+    $('mfa-restart').hidden = false;
+    $('verify').hidden = false;
+    $('use-backup-code').hidden = Boolean(currentSession);
+  };
+  let currentSession = null;
+  if (oauthQuery) $('mfa-restart').querySelector('a').href = `/sign-in?${oauthQuery}`;
   session().then(async current => {
-    if (current) verificationEndpoint = '/api/auth/managed/step-up';
-    // Social sign-in may create a session without verifying an enrolled
-    // authenticator. Finish that check before a standalone handoff.
-    const verifiedAt = Date.parse(current?.session?.twoFactorVerifiedAt || '');
-    const freshMfa = current?.session?.twoFactorVerified === true && Number.isFinite(verifiedAt)
-      && verifiedAt <= Date.now() + 30000 && verifiedAt > Date.now() - 10 * 60 * 1000;
-    const needsStandaloneStepUp = !oauthQuery && current?.user?.twoFactorEnabled === true && !freshMfa;
-    if (current && !returnToAccount && !returnToAdmin && !needsStandaloneStepUp) {
-      await continueAuthorization();
+    currentSession = current;
+    if (oauthQuery && !await verifiedRequest) { restartSignIn(); return; }
+    const state = decideMfaScreen(current, pendingChallenge(), protectedIntent, intent === 'setup');
+    if (state === 'restart') { restartSignIn(); return; }
+    if (state === 'challenge') { showVerification(); return; }
+    clearPending();
+    verificationEndpoint = '/api/auth/managed/step-up';
+    if (state === 'continue') {
+      if (returnToAccount && intent === 'step-up' && !oauthQuery) location.assign('/account#methods');
+      else await continueAuthorization();
       return;
     }
-    if (current && !current.user.twoFactorEnabled) {
+    if (state === 'enroll') {
       document.title = 'Set up your authenticator | Raymond Gray';
       $('heading').textContent = 'Set up your authenticator';
-      $('intro').textContent = 'Your initial sign-in is complete. Set up an authenticator to protect your account before continuing.';
-      $('verify').hidden = true; $('enroll').hidden = false;
+      $('intro').textContent = intent === 'setup' ? 'Connect an authenticator to enable two-step verification.' : 'This protected action requires two-step verification. You can still use your ordinary account without it.';
+      $('enroll').hidden = false;
       const accountsResponse = await fetch('/api/auth/list-accounts', { credentials: 'same-origin', cache: 'no-store' });
       if (!accountsResponse.ok) throw new Error('We could not check your sign-in methods. Please try again.');
       const accounts = await accountsResponse.json();
       const hasPassword = accounts.some(account => account.providerId === 'credential');
       $('enroll-password-wrap').hidden = !hasPassword;
       $('enroll-password').required = hasPassword;
-      $('enroll-intro').textContent = hasPassword ? 'Confirm your account password, then connect your authenticator app.' : 'No account password is required for this sign-in method. Connect your authenticator app.';
-    }
-    else { $('verify').hidden = false; $('use-backup-code').hidden = Boolean(current); }
+      $('enroll-intro').textContent = hasPassword ? 'Confirm your account password, then connect your authenticator app.' : 'Connect your authenticator app to continue.';
+    } else showVerification();
   }).catch(error => showError(error.message));
   async function verifyCode(input, endpoint) {
     const progress = $('verification-progress');
@@ -277,14 +341,14 @@ if (path === '/sign-in') {
     progress.textContent = 'Checking your code…';
     let verified = false;
     try {
-      const result = await call(endpoint, { code, ...(oauthQuery ? { oauth_query: oauthQuery } : {}) });
-      verified = true;
+      const result = await call(endpoint, { code, ...(oauthQuery && endpoint !== '/api/auth/managed/step-up' ? { oauth_query: oauthQuery } : {}) });
+      verified = true; clearPending();
       for (const id of ['verify', 'backup-verify', 'use-backup-code']) $(id).hidden = true;
       progress.textContent = oauthQuery ? 'Code verified. Returning to your application…' : 'Code verified. Finishing sign-in…';
       if (oauthQuery && result.url) await followProviderRedirect(result.url);
-      else if (!oauthQuery && returnToAccount) location.assign('/account#methods');
+      else if (returnToAccount && !oauthQuery) location.assign('/account#methods');
       else await continueAuthorization();
-      if (!$('handoff').hidden) progress.hidden = true;
+      if (!$('handoff').hidden || (!oauthQuery && !returnToAccount && !returnToAdmin)) progress.hidden = true;
     } catch (error) {
       progress.hidden = true;
       if (!verified) {
@@ -328,8 +392,24 @@ if (path === '/sign-in') {
   $('backup-codes-saved').addEventListener('change', () => { $('finish-enrollment').disabled = !$('backup-codes-saved').checked; });
   $('finish-enrollment').addEventListener('click', async () => {
     if (!$('backup-codes-saved').checked || !pendingBackupCodes.length) return;
-    pendingBackupCodes = []; $('backup-code-list').replaceChildren(); $('backup-codes').hidden = true;
-    if (!oauthQuery && returnToAccount) location.assign('/account#methods'); else await continueAuthorization();
+    $('finish-enrollment').disabled = true;
+    clearError();
+    try {
+      const current = returnToAccount && !oauthQuery ? null : await session();
+      pendingBackupCodes = []; $('backup-code-list').replaceChildren(); $('backup-codes').hidden = true;
+      if (returnToAccount && !oauthQuery) { location.assign('/account#methods'); return; }
+      if (!freshMfa(current)) {
+        currentSession = current;
+        verificationEndpoint = '/api/auth/managed/step-up';
+        showVerification();
+        return;
+      }
+      await continueAuthorization();
+    } catch (error) {
+      showError(error.message || 'We could not continue. Please try again.');
+    } finally {
+      $('finish-enrollment').disabled = !$('backup-codes-saved').checked;
+    }
   });
 } else if (path === '/consent') {
   $('heading').textContent = 'Allow sign in'; $('intro').textContent = 'Review this request before continuing.'; $('consent').hidden = false;
@@ -376,136 +456,159 @@ if (path === '/sign-in') {
       .then(response => response.ok ? response.json() : { eligible: false })
       .then(({ eligible }) => { document.querySelectorAll('[data-admin-link]').forEach(link => { link.hidden = !eligible; }); })
       .catch(() => { document.querySelectorAll('[data-admin-link]').forEach(link => { link.hidden = true; }); });
-    const [accountsResponse, capabilitiesResponse] = await Promise.all([
-      fetch('/api/auth/list-accounts', { credentials: 'same-origin', cache: 'no-store' }),
-      fetch('/api/auth/managed/capabilities', { credentials: 'same-origin', cache: 'no-store' }),
-    ]);
-    if (!accountsResponse.ok || !capabilitiesResponse.ok) throw new Error('We could not load your linked accounts. Please try again.');
-    const accounts = await accountsResponse.json();
-    const capabilities = await capabilitiesResponse.json();
-    const hasPassword = accounts.some(account => account.providerId === 'credential');
     $('account-status').textContent = `Signed in as ${current.user.email}.`;
-    $('methods-summary').textContent = accounts.map(item => item.providerId === 'credential' ? 'Password' :
-      item.providerId === 'google' ? 'Google' : item.providerId).join(' · ') || 'Manage your connected accounts';
+    $('methods-summary').textContent = 'Manage your sign-in methods';
     $('factor-summary').textContent = current.user.twoFactorEnabled ? 'Authenticator enabled' : 'Authenticator optional';
-    $('factor-description').textContent = current.user.twoFactorEnabled
-      ? 'Your authenticator is connected. Keep your recovery codes somewhere safe.'
-      : 'Connect an authenticator to protect your account and manage sign-in methods.';
-    const verifiedAt = Date.parse(current.session?.twoFactorVerifiedAt || '');
-    const mfaFresh = current.user.twoFactorEnabled === true && current.session?.twoFactorVerified === true && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() + 30_000 && verifiedAt > Date.now() - 10 * 60_000;
     $('setup-link').hidden = Boolean(current.user.twoFactorEnabled);
-    $('recovery-verify').hidden = !current.user.twoFactorEnabled || mfaFresh;
-    $('recovery-regenerate').hidden = !current.user.twoFactorEnabled || !mfaFresh;
-    $('recovery-password-wrap').hidden = !hasPassword;
-    $('recovery-password').required = hasPassword;
-    bind($('recovery-regenerate'), async () => {
-      if (!confirm('Replace all existing recovery codes?')) return;
-      const password = $('recovery-password').value;
-      $('recovery-password').value = '';
-      const result = await call('/api/auth/two-factor/generate-backup-codes', hasPassword ? { password } : {});
-      if (!Array.isArray(result.backupCodes) || !result.backupCodes.length) throw new Error('Recovery codes could not be displayed. Verify your identity before trying again.');
-      $('recovery-code-list').replaceChildren(...result.backupCodes.map(code => {
-        const item = document.createElement('li'); item.textContent = code; return item;
-      }));
-      $('recovery-regenerate').hidden = true;
-      $('recovery-result').hidden = false;
-      $('recovery-done').focus();
-    });
-    const clearRecovery = () => {
-      $('recovery-code-list').replaceChildren();
-      $('recovery-result').hidden = true;
-    };
-    $('recovery-done').addEventListener('click', clearRecovery);
-    window.addEventListener('pagehide', clearRecovery, { once: true });
-    window.addEventListener('hashchange', clearRecovery);
-    $('help').hidden = true;
-
-    if (!mfaFresh) $('verify-mfa').hidden = false;
-    $('password-sign-in').hidden = false;
-    if (hasPassword) $('password-status').textContent = 'Email and password sign-in is enabled for this account.';
-    else if (!mfaFresh) $('password-status').textContent = 'Verify your identity again before adding email and password sign-in. Security verification is valid for 10 minutes.';
-    else {
-      $('password-status').textContent = 'Choose a password you will use with this email address. Your password is sent only to Raymond Gray Auth.';
-      $('password-form').hidden = false;
-      bind($('password-form'), async () => {
-        const password = $('new-password').value;
-        if (password.length < 12 || password.length > 128) throw new Error('Use a password between 12 and 128 characters.');
-        if (password !== $('confirm-password').value) throw new Error('The passwords do not match.');
-        let response;
-        try {
-          response = await fetch('/api/auth/managed/account/set-password', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ newPassword: password }) });
-        } catch { throw new Error('The password could not be set. Please try again.'); }
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || 'The password could not be set. Please try again.');
-        $('new-password').value = '';
-        $('confirm-password').value = '';
-        $('password-form').hidden = true;
-        $('password-status').textContent = 'Email and password sign-in is now enabled for this account.';
-      });
-    }
-    if (capabilities.passkeys) {
-      $('passkeys').hidden = false;
-      const recentLogin = Number.isFinite(Date.parse(current.session?.createdAt || '')) && Date.parse(current.session.createdAt) <= Date.now() + 30_000 && Date.parse(current.session.createdAt) >= Date.now() - 15 * 60_000;
-      if (!current.user.twoFactorEnabled && !recentLogin) $('passkey-status').textContent = 'Sign in again to add or manage passkeys. Security verification is valid for 15 minutes.';
-      else if (current.user.twoFactorEnabled && !mfaFresh) $('passkey-status').textContent = 'Verify your identity again to view or change passkeys. Security verification is valid for 10 minutes.';
-      else if (!browserSupportsPasskeys()) $('passkey-status').textContent = 'This browser does not support passkeys. Use a supported browser to manage them.';
-      else {
-        try {
-          const authClient = await loadPasskeyClient();
-          const result = await authClient.passkey.listUserPasskeys();
-          if (result.error || !Array.isArray(result.data)) throw new Error('Passkeys could not be loaded.');
-          $('passkey-status').textContent = result.data.length ? 'Passkeys saved to your account:' : 'No passkeys are registered yet.';
-          for (const passkey of result.data) {
-            const row = document.createElement('div'); row.className = 'account-row';
-            const label = document.createElement('span'); label.textContent = passkey.name || 'Passkey'; row.append(label);
-            const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'secondary'; remove.textContent = 'Remove';
-            remove.addEventListener('click', async () => {
-              if (!window.confirm(`Remove ${passkey.name || 'this passkey'} from your account?`)) return;
-              remove.disabled = true;
-              try {
-                const deleted = await authClient.passkey.deletePasskey({ id: passkey.id });
-                if (deleted.error) throw new Error('Passkey could not be removed.');
-                location.reload();
-              } catch (error) { showError(error.message || 'Passkey could not be removed.'); remove.disabled = false; }
-            });
-            row.append(remove); $('passkey-list').append(row);
-          }
-          $('passkey-add-form').hidden = false;
-          bind($('passkey-add-form'), async () => {
-            const name = $('passkey-name').value.trim();
-            if (!name) throw new Error('Enter a name for this passkey.');
-            const added = await authClient.passkey.addPasskey({ name });
-            if (added.error) throw new Error('Passkey registration could not be completed. Try again or use another sign-in method.');
-            $('passkey-name').value = ''; location.reload();
-          });
-        } catch (error) { $('passkey-status').textContent = 'Passkeys could not be loaded. Please try again.'; showError(error.message || 'Passkeys could not be loaded.'); }
-      }
-    }
-    for (const account of accounts) {
-      const row = document.createElement('div'); row.className = 'account-row';
-      const label = document.createElement('span'); label.textContent = account.providerId === 'credential' ? 'Password sign-in' : `${account.providerId} account`;
-      row.append(label);
-      if (account.providerId !== 'credential' && mfaFresh) {
-        const unlink = document.createElement('button'); unlink.type = 'button'; unlink.className = 'secondary'; unlink.textContent = 'Unlink'; unlink.addEventListener('click', async () => {
-          if (!window.confirm(`Unlink this ${account.providerId} sign-in method?`)) return;
-          unlink.disabled = true;
-          try { await call('/api/auth/unlink-account', { accountId: account.id }); location.reload(); }
-          catch (error) { showError(error.message); unlink.disabled = false; $('verify-mfa').hidden = false; }
-        }); row.append(unlink);
-      }
-      $('account-list').append(row);
-    }
-    const googleLinked = accounts.some(account => account.providerId === 'google');
-    if (capabilities.providers.includes('google') && !googleLinked && mfaFresh) $('link-google').hidden = false;
-    else if (!capabilities.providers.includes('google')) $('provider-status').textContent = 'Google linking is unavailable until the OAuth client is configured.';
-    $('link-google').addEventListener('click', async () => {
-      $('link-google').disabled = true;
+    let accountDetailsStarted = false;
+    const loadAccountDetails = async () => {
+      if (!['#methods', '#verification'].includes(location.hash) || accountDetailsStarted) return;
+      accountDetailsStarted = true;
       try {
-        const result = await call('/api/auth/link-social', { provider: 'google', callbackURL: `${location.origin}/account?linked=1`, errorCallbackURL: `${location.origin}/account?link_error=1` });
-        if (result.url) location.assign(result.url); else throw new Error('The provider did not start the linking flow.');
-      } catch (error) { showError(error.message); $('link-google').disabled = false; }
-    });
+        const [accountsResponse, capabilitiesResponse] = await Promise.all([
+          fetch('/api/auth/list-accounts', { credentials: 'same-origin', cache: 'no-store' }),
+          fetch('/api/auth/managed/capabilities', { credentials: 'same-origin', cache: 'no-store' }),
+        ]);
+        if (!accountsResponse.ok || !capabilitiesResponse.ok) throw new Error('We could not load your linked accounts. Please try again.');
+        const accounts = await accountsResponse.json();
+        const capabilities = await capabilitiesResponse.json();
+        const hasPassword = accounts.some(account => account.providerId === 'credential');
+        $('account-status').textContent = `Signed in as ${current.user.email}.`;
+        $('methods-summary').textContent = accounts.map(item => item.providerId === 'credential' ? 'Password' :
+          item.providerId === 'google' ? 'Google' : item.providerId).join(' · ') || 'Manage your connected accounts';
+        $('factor-summary').textContent = current.user.twoFactorEnabled ? 'Authenticator enabled' : 'Authenticator optional';
+        $('factor-description').textContent = current.user.twoFactorEnabled
+          ? 'Your authenticator is connected. Keep your recovery codes somewhere safe.'
+          : 'Connect an authenticator to protect your account and manage sign-in methods.';
+        const verifiedAt = Date.parse(current.session?.twoFactorVerifiedAt || '');
+        const mfaFresh = current.user.twoFactorEnabled === true && current.session?.twoFactorVerified === true && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() + 30_000 && verifiedAt > Date.now() - 10 * 60_000;
+        $('setup-link').hidden = Boolean(current.user.twoFactorEnabled);
+        $('recovery-verify').hidden = !current.user.twoFactorEnabled || mfaFresh;
+        $('recovery-regenerate').hidden = !current.user.twoFactorEnabled || !mfaFresh;
+        $('recovery-password-wrap').hidden = !hasPassword;
+        $('recovery-password').required = hasPassword;
+        bind($('recovery-regenerate'), async () => {
+          if (!confirm('Replace all existing recovery codes?')) return;
+          const password = $('recovery-password').value;
+          $('recovery-password').value = '';
+          const result = await call('/api/auth/two-factor/generate-backup-codes', hasPassword ? { password } : {});
+          if (!Array.isArray(result.backupCodes) || !result.backupCodes.length) throw new Error('Recovery codes could not be displayed. Verify your identity before trying again.');
+          $('recovery-code-list').replaceChildren(...result.backupCodes.map(code => {
+            const item = document.createElement('li'); item.textContent = code; return item;
+          }));
+          $('recovery-regenerate').hidden = true;
+          $('recovery-result').hidden = false;
+          $('recovery-done').focus();
+        });
+        const clearRecovery = () => {
+          $('recovery-code-list').replaceChildren();
+          $('recovery-result').hidden = true;
+        };
+        $('recovery-done').addEventListener('click', clearRecovery);
+        window.addEventListener('pagehide', clearRecovery, { once: true });
+        window.addEventListener('hashchange', clearRecovery);
+        $('help').hidden = true;
 
-    if (new URLSearchParams(location.search).has('link_error')) showError('The provider could not link that account. No automatic account merge was performed.');
+        if (!mfaFresh) $('verify-mfa').hidden = false;
+        $('password-sign-in').hidden = false;
+        if (hasPassword) $('password-status').textContent = 'Email and password sign-in is enabled for this account.';
+        else if (!mfaFresh) $('password-status').textContent = 'Verify your identity again before adding email and password sign-in. Security verification is valid for 10 minutes.';
+        else {
+          $('password-status').textContent = 'Choose a password you will use with this email address. Your password is sent only to Raymond Gray Auth.';
+          $('password-form').hidden = false;
+          bind($('password-form'), async () => {
+            const password = $('new-password').value;
+            if (password.length < 12 || password.length > 128) throw new Error('Use a password between 12 and 128 characters.');
+            if (password !== $('confirm-password').value) throw new Error('The passwords do not match.');
+            let response;
+            try {
+              response = await fetch('/api/auth/managed/account/set-password', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ newPassword: password }) });
+            } catch { throw new Error('The password could not be set. Please try again.'); }
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(result.error || 'The password could not be set. Please try again.');
+            $('new-password').value = '';
+            $('confirm-password').value = '';
+            $('password-form').hidden = true;
+            $('password-status').textContent = 'Email and password sign-in is now enabled for this account.';
+          });
+        }
+        let passkeysStarted = false;
+        const loadPasskeysForPage = async () => {
+          if (location.hash !== '#methods' || passkeysStarted) return;
+          passkeysStarted = true;
+          if (capabilities.passkeys) {
+            $('passkeys').hidden = false;
+            const recentLogin = Number.isFinite(Date.parse(current.session?.createdAt || '')) && Date.parse(current.session.createdAt) <= Date.now() + 30_000 && Date.parse(current.session.createdAt) >= Date.now() - 15 * 60_000;
+            if (!current.user.twoFactorEnabled && !recentLogin) $('passkey-status').textContent = 'Sign in again to add or manage passkeys. Security verification is valid for 15 minutes.';
+            else if (current.user.twoFactorEnabled && !mfaFresh) $('passkey-status').textContent = 'Verify your identity again to view or change passkeys. Security verification is valid for 10 minutes.';
+            else if (!browserSupportsPasskeys()) $('passkey-status').textContent = 'This browser does not support passkeys. Use a supported browser to manage them.';
+            else {
+              try {
+                const authClient = await loadPasskeyClient();
+                const result = await authClient.passkey.listUserPasskeys();
+                if (result.error || !Array.isArray(result.data)) throw new Error('Passkeys could not be loaded.');
+                $('passkey-status').textContent = result.data.length ? 'Passkeys saved to your account:' : 'No passkeys are registered yet.';
+                for (const passkey of result.data) {
+                  const row = document.createElement('div'); row.className = 'account-row';
+                  const label = document.createElement('span'); label.textContent = passkey.name || 'Passkey'; row.append(label);
+                  const remove = document.createElement('button'); remove.type = 'button'; remove.className = 'secondary'; remove.textContent = 'Remove';
+                  remove.addEventListener('click', async () => {
+                    if (!window.confirm(`Remove ${passkey.name || 'this passkey'} from your account?`)) return;
+                    remove.disabled = true;
+                    try {
+                      const deleted = await authClient.passkey.deletePasskey({ id: passkey.id });
+                      if (deleted.error) throw new Error('Passkey could not be removed.');
+                      location.reload();
+                    } catch (error) { showError(error.message || 'Passkey could not be removed.'); remove.disabled = false; }
+                  });
+                  row.append(remove); $('passkey-list').append(row);
+                }
+                $('passkey-add-form').hidden = false;
+                bind($('passkey-add-form'), async () => {
+                  const name = $('passkey-name').value.trim();
+                  if (!name) throw new Error('Enter a name for this passkey.');
+                  const added = await authClient.passkey.addPasskey({ name });
+                  if (added.error) throw new Error('Passkey registration could not be completed. Try again or use another sign-in method.');
+                  $('passkey-name').value = ''; location.reload();
+                });
+              } catch (error) { $('passkey-status').textContent = 'Passkeys could not be loaded. Please try again.'; showError(error.message || 'Passkeys could not be loaded.'); }
+            }
+          }
+        };
+        window.addEventListener('hashchange', loadPasskeysForPage);
+        await loadPasskeysForPage();
+        for (const account of accounts) {
+          const row = document.createElement('div'); row.className = 'account-row';
+          const label = document.createElement('span'); label.textContent = account.providerId === 'credential' ? 'Password sign-in' : `${account.providerId} account`;
+          row.append(label);
+          if (account.providerId !== 'credential' && mfaFresh) {
+            const unlink = document.createElement('button'); unlink.type = 'button'; unlink.className = 'secondary'; unlink.textContent = 'Unlink'; unlink.addEventListener('click', async () => {
+              if (!window.confirm(`Unlink this ${account.providerId} sign-in method?`)) return;
+              unlink.disabled = true;
+              try { await call('/api/auth/unlink-account', { accountId: account.id }); location.reload(); }
+              catch (error) { showError(error.message); unlink.disabled = false; $('verify-mfa').hidden = false; }
+            }); row.append(unlink);
+          }
+          $('account-list').append(row);
+        }
+        const googleLinked = accounts.some(account => account.providerId === 'google');
+        if (capabilities.providers.includes('google') && !googleLinked && mfaFresh) $('link-google').hidden = false;
+        else if (!capabilities.providers.includes('google')) $('provider-status').textContent = 'Google linking is unavailable until the OAuth client is configured.';
+        $('link-google').addEventListener('click', async () => {
+          $('link-google').disabled = true;
+          try {
+            const result = await call('/api/auth/link-social', { provider: 'google', callbackURL: `${location.origin}/account?linked=1`, errorCallbackURL: `${location.origin}/account?link_error=1` });
+            if (result.url) location.assign(result.url); else throw new Error('The provider did not start the linking flow.');
+          } catch (error) { showError(error.message); $('link-google').disabled = false; }
+        });
+
+        if (new URLSearchParams(location.search).has('link_error')) showError('The provider could not link that account. No automatic account merge was performed.');
+      } catch (error) {
+        accountDetailsStarted = false;
+        showError(error.message || 'Your account details could not be loaded.');
+      }
+    };
+    window.addEventListener('hashchange', loadAccountDetails);
+    await loadAccountDetails();
   })().catch(error => { $('account-status').textContent = 'Your account could not be loaded.'; showError(error.message); });
 } else { $('heading').textContent = 'Page not found'; $('intro').textContent = 'Return to the application and try again.'; }

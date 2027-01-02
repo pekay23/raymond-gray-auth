@@ -26,14 +26,15 @@ test('responsive identity shell and admin navigation', { timeout: 90000 }, async
       const url = new URL(route.request().url());
       const path = url.pathname;
       const data = path.endsWith('/get-session') ? { user: { email: 'owner@example.test', twoFactorEnabled: true }, session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date().toISOString() } }
-        : path.endsWith('/list-accounts') ? [{ providerId: 'google', id: 'synthetic' }]
-          : path.endsWith('/capabilities') ? { providers: ['google'], passkeys: false, csrfToken: 'synthetic' }
-            : path.endsWith('/clients') ? { clients: [{ clientId: 'synthetic-client', name: 'Synthetic app', applicationType: 'web', hasSecret: true, realmName: 'Synthetic', redirectUris: ['https://example.test/callback'], postLogoutRedirectUris: [] }] }
-              : path.endsWith('/users/synthetic/subject') ? { subject: 'synthetic-subject', issuer: 'https://issuer.example.test' }
-                : path.endsWith('/users') ? { users: [{ id: 'synthetic', name: url.searchParams.has('cursor') ? 'Second user' : 'Synthetic user', email: 'user@example.test', emailVerified: true, memberships: [] }], nextCursor: url.searchParams.has('cursor') ? null : 's:20' }
-                  : path.endsWith('/audit') ? { events: [{ createdAt: '2026-01-01T00:00:00Z', action: 'user.subject.read', actorEmail: 'owner@example.test', targetType: 'user', targetId: 'synthetic', purpose: 'Verification', outcome: 'success' }], nextOffset: url.searchParams.get('offset') === '0' ? 20 : null }
-                    : path.endsWith('/clients/rotate') ? { clientSecret: 'synthetic-new-secret' }
-                      : { realms: [], users: [], invitations: [], clients: [] };
+        : path.endsWith('/eligibility') ? { eligible: true, canSuspend: true }
+          : path.endsWith('/list-accounts') ? [{ providerId: 'google', id: 'synthetic' }]
+            : path.endsWith('/capabilities') ? { providers: ['google'], passkeys: false, csrfToken: 'synthetic' }
+              : path.endsWith('/clients') ? { clients: [{ clientId: 'synthetic-client', name: 'Synthetic app', applicationType: 'web', hasSecret: true, realmName: 'Synthetic', redirectUris: ['https://example.test/callback'], postLogoutRedirectUris: [] }] }
+                : path.endsWith('/users/synthetic/subject') ? { subject: 'synthetic-subject', issuer: 'https://issuer.example.test' }
+                  : path.endsWith('/users') ? { users: [{ id: 'synthetic', name: url.searchParams.has('cursor') ? 'Second user' : 'Synthetic user', email: 'user@example.test', emailVerified: true, memberships: [] }], nextCursor: url.searchParams.has('cursor') ? null : 's:20' }
+                    : path.endsWith('/audit') ? { events: [{ createdAt: '2026-01-01T00:00:00Z', action: 'user.subject.read', actorEmail: 'owner@example.test', targetType: 'user', targetId: 'synthetic', purpose: 'Verification', outcome: 'success' }], nextOffset: url.searchParams.get('offset') === '0' ? 20 : null }
+                      : path.endsWith('/clients/rotate') ? { clientSecret: 'synthetic-new-secret' }
+                        : { realms: [], users: [], invitations: [], clients: [] };
       await route.fulfill({ json: data });
     });
     await page.goto(`${origin  }/sign-in`);
@@ -121,7 +122,10 @@ test('responsive identity shell and admin navigation', { timeout: 90000 }, async
     await page.setViewportSize({ width: 320, height: 640 });
     await page.route('**/api/auth/list-accounts', route => route.fulfill({ status: 503, json: {} }));
     await page.goto(`${origin  }/account#overview`);
-    await page.getByText('Your account could not be loaded.').waitFor();
+    await page.getByText('Signed in as owner@example.test.').waitFor();
+    await page.locator('[data-page=overview] a').first().click();
+    await page.getByText('We could not load your linked accounts. Please try again.').waitFor();
+    await page.locator('#rail a[href="#overview"]').evaluate(link => link.click());
     for (const selector of ['#menu', '#profile summary']) {
       assert.equal(await page.locator(selector).evaluate(el => el.offsetHeight <= 48), true);
     }

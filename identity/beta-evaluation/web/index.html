@@ -79,14 +79,14 @@
       <div data-page="verification" hidden>
         <h2>Authenticator app</h2>
         <p id="factor-description"></p>
-        <a id="recovery-verify" href="/mfa?returnTo=%2Faccount" hidden>Verify identity to manage recovery codes</a>
+        <a id="recovery-verify" href="/mfa?intent=step-up&amp;returnTo=%2Faccount" hidden>Verify identity to manage recovery codes</a>
         <form id="recovery-regenerate" hidden>
           <p>Generating new recovery codes invalidates all previous codes.</p>
           <div id="recovery-password-wrap" hidden><label for="recovery-password">Account password</label><input id="recovery-password" type="password" autocomplete="current-password"></div>
           <button type="submit">Generate new recovery codes</button>
         </form>
         <section id="recovery-result" hidden><h2>Save your recovery codes</h2><p>Save these codes securely before leaving this page. They are shown once.</p><ol id="recovery-code-list"></ol><button id="recovery-done" type="button">I have saved my codes</button></section>
-        <a class="primary" id="setup-link" href="/mfa?returnTo=%2Faccount">Set up authenticator</a>
+        <a class="primary" id="setup-link" href="/mfa?intent=setup&amp;returnTo=%2Faccount">Set up authenticator</a>
       </div>
       <div data-page="methods" hidden>
       <div id="account-list" class="account-list"></div>
@@ -103,7 +103,7 @@
       </section>
       <p id="provider-status"></p>
       <button id="link-google" type="button" hidden>Link Google account</button>
-      <a id="verify-mfa" href="/mfa?returnTo=%2Faccount" hidden>Verify your identity to manage linked accounts and passkeys</a>
+      <a id="verify-mfa" href="/mfa?intent=step-up&amp;returnTo=%2Faccount" hidden>Verify your identity to manage linked accounts and passkeys</a>
       <section id="passkeys" hidden aria-labelledby="passkey-heading">
         <h2 id="passkey-heading">Passkeys</h2>
         <p id="passkey-status" aria-live="polite"></p>

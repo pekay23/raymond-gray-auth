@@ -15,7 +15,7 @@ import { createEvaluationHandler } from './handler.mjs';
 import { syntheticStepUpSchema } from './step-up.mjs';
 import { sharedAssets } from './asset-manifest.mjs';
 
-for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey', 'revoked']) test(`isolated browser completes ${mode} OIDC handoff, rejects replay and denies missing realm grant`, { timeout: 120000 }, async () => {
+for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'vmms-advisory', 'essential', 'passkey', 'revoked']) test(`isolated browser completes ${mode} OIDC handoff, rejects replay and denies missing realm grant`, { timeout: 120000 }, async () => {
   const db = await PGlite.create();
   const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55461 });
   let service, handler, browser, origin, socketStarted = false;
@@ -80,7 +80,7 @@ for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey', 
     }));
     const cookies = response => response.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
     let secret;
-    if (mode !== 'unenrolled') {
+    if (!['unenrolled', 'vmms-advisory', 'essential'].includes(mode)) {
       const initial = await postAuth('sign-in/email', { email: 'oidc@example.test', password: 'synthetic-oidc-password' });
       assert.equal(initial.status, 200);
       const enrollment = await postAuth('two-factor/enable', { password: 'synthetic-oidc-password' }, cookies(initial));
@@ -115,7 +115,8 @@ for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey', 
     }
     const verifier = randomBytes(32).toString('base64url');
     const params = new URLSearchParams({ response_type: 'code', client_id: 'synthetic-browser-client', redirect_uri: `${origin}/evaluation/callback`, scope: 'openid profile', state: 'browser-state', nonce: 'browser-nonce', code_challenge: createHash('sha256').update(verifier).digest('base64url'), code_challenge_method: 'S256', acr_values: 'urn:raymond-gray:auth:mfa' });
-    if (['automatic', 'revoked'].includes(mode)) { params.set('prompt', 'login'); params.set('max_age', '300'); }
+    if (mode === 'essential') params.set('claims', JSON.stringify({ id_token: { acr: { essential: true, values: ['urn:raymond-gray:auth:mfa'] } } }));
+    if (['automatic', 'revoked', 'vmms-advisory', 'essential'].includes(mode)) { params.set('prompt', 'login'); params.set('max_age', '300'); }
     const authorize = `${origin}/api/auth/oauth2/authorize?${params}`;
     await page.route('**/evaluation/callback?*', route => route.fulfill({ status: 200, body: 'Synthetic callback' }));
     if (mode === 'manual') {
@@ -137,11 +138,31 @@ for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey', 
     assert.equal(await page.locator('#request-host').innerText(), new URL(origin).host);
     if (mode === 'passkey') {
       await page.locator('#passkey-sign-in').click();
+      // Preserve the enrolled authenticator preference without claiming that
+      // passkey authentication alone met the TOTP assurance contract.
+      await page.locator('#code').waitFor({ state: 'visible' });
+      await page.locator('#code').fill(await createOTP(secret).totp());
+      await page.getByRole('button', { name: 'Verify and continue' }).click();
     } else {
       await page.locator('#email').fill('oidc@example.test');
       await page.locator('#password').fill('synthetic-oidc-password');
       await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-      if (mode !== 'unenrolled') {
+      if (mode === 'essential') {
+        await page.locator('#enroll').waitFor({ state: 'visible' });
+        assert.equal(await page.locator('#verify').isVisible(), false);
+        await page.locator('#enroll-password').fill('synthetic-oidc-password');
+        await page.locator('#enroll button[type=submit]').click();
+        await page.locator('#setup').waitFor({ state: 'visible' });
+        secret = new TextDecoder().decode(base32.decode(await page.locator('#setup-key').textContent()));
+        await page.locator('#setup-code').fill(await createOTP(secret).totp());
+        await page.locator('#confirm button[type=submit]').click();
+        await page.locator('#backup-codes-saved').check();
+        await page.locator('#finish-enrollment').click();
+        if (await page.locator('#verify').isVisible()) {
+          await page.locator('#code').fill(await createOTP(secret).totp());
+          await page.getByRole('button', { name: 'Verify and continue' }).click();
+        }
+      } else if (!['unenrolled', 'vmms-advisory'].includes(mode)) {
         await page.locator('#code').waitFor({ state: 'visible', timeout: 20000 });
         if (mode === 'revoked') await service.pool.query('delete from "managedRealmMembership" where "userId"=$1', [user.id]);
         if (mode === 'automatic') {
@@ -198,7 +219,12 @@ for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey', 
     const keys = await (await fetch(metadata.jwks_uri)).json();
     const { payload } = await jwtVerify(id_token, createLocalJWKSet(keys), { issuer: metadata.issuer, audience: 'synthetic-browser-client' });
     assert.equal(payload.nonce, 'browser-nonce');
-    assert.equal(payload.acr, ['unenrolled', 'passkey'].includes(mode) ? '0' : 'urn:raymond-gray:auth:mfa');
+    if (mode === 'vmms-advisory') {
+      // The existing VMMS verifier rejects this signed token for step-up.
+      assert.notEqual(payload.acr, 'urn:raymond-gray:auth:mfa');
+      assert.ok(!payload.amr?.includes('mfa'));
+    }
+    assert.equal(payload.acr, ['unenrolled', 'vmms-advisory'].includes(mode) ? '0' : 'urn:raymond-gray:auth:mfa');
     assert.notEqual((await exchange()).status, 200);
     await service.pool.query('delete from "managedRealmMembership" where "realmId"=$1 and "userId"=$2', ['synthetic-realm', user.id]);
     const denied = await page.goto(authorize);
@@ -230,7 +256,11 @@ for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey', 
       rotationParams.set('client_id', client.client_id);
       await page.goto(`${origin}/api/auth/oauth2/authorize?${rotationParams}`);
       await page.locator('#consent').waitFor({ state: 'visible' });
-      await page.waitForFunction(() => document.querySelector('#consent-description')?.textContent !== 'Checking application details…');
+      try {
+        await page.waitForFunction(() => document.querySelector('#consent-description')?.textContent !== 'Checking application details…', { timeout: 8000 });
+      } catch (error) {
+        throw new Error(`Consent not reached: ${new URL(page.url()).pathname}; ${await page.locator('#heading').textContent().catch(() => '')}; ${await page.locator('#message').textContent().catch(() => '')}`, { cause: error });
+      }
       await page.getByRole('button', { name: 'Allow', exact: true }).click();
       await page.locator('#handoff').waitFor({ state: 'visible' });
       await page.locator('#handoff-link').click();

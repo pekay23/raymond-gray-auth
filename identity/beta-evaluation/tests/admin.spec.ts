@@ -46,7 +46,8 @@ test.beforeEach(async ({ page }) => {
     const path = url.pathname;
     const data = path.endsWith('/get-session')
       ? { user: { email: 'owner@example.test', twoFactorEnabled: true }, session: { twoFactorVerified: true, twoFactorVerifiedAt: new Date().toISOString() } }
-      : path.endsWith('/list-accounts') ? [{ providerId: 'google', id: 'synthetic' }]
+      : path.endsWith('/eligibility') ? { eligible: true, canSuspend: true }
+        : path.endsWith('/list-accounts') ? [{ providerId: 'google', id: 'synthetic' }]
         : path.endsWith('/capabilities') ? { providers: ['google'], passkeys: false, csrfToken: 'synthetic' }
           : path.endsWith('/clients') ? { clients: [{ clientId: 'synthetic-client', name: 'Synthetic app', applicationType: 'web', hasSecret: true, realmName: 'Synthetic', redirectUris: ['https://example.test/callback'], postLogoutRedirectUris: [] }] }
             : path.endsWith('/users') ? { users: [{ id: 'synthetic', name: url.searchParams.has('cursor') ? 'Second user' : 'Synthetic user', email: 'user@example.test', emailVerified: true, memberships: [] }], nextCursor: url.searchParams.has('cursor') ? null : 's:20' }

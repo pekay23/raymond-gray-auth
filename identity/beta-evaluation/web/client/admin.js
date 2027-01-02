@@ -421,11 +421,12 @@ async function init() {
     const session = await fetch('/api/auth/get-session', { credentials: 'same-origin', cache: 'no-store' });
     const current = await session.json();
     if (!current?.user) { location.replace('/sign-in?returnTo=%2Fadmin'); return; }
+    const eligibility = await api('/eligibility');
+    if (eligibility.eligible !== true) { status('This account is not authorized for identity administration.', true); return; }
     const verifiedAt = current.session?.twoFactorVerifiedAt && new Date(current.session.twoFactorVerifiedAt).getTime();
     const mfaFresh = current.user.twoFactorEnabled === true && current.session?.twoFactorVerified === true
       && Number.isFinite(verifiedAt) && verifiedAt <= Date.now() + 30_000 && verifiedAt > Date.now() - 10 * 60_000;
     if (!mfaFresh) { location.replace('/mfa?returnTo=%2Fadmin'); return; }
-    const eligibility = await api('/eligibility');
     canSuspendIdentity = eligibility.canSuspend === true;
     currentIdentityId = current.user.id;
     const overview = await api('/overview');
