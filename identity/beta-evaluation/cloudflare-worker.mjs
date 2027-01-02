@@ -1,3 +1,4 @@
+import { proofGateMatches, proofSubject, proofManagedPaths } from './standalone-proof-access.mjs';
 import { schemaReady } from './schema-readiness.mjs';
 import { createCloudflareAuth } from './auth.mjs';
 import { createManagedHandler } from './handler.mjs';
@@ -27,7 +28,7 @@ function boundedHeaders(result, preview) {
 }
 
 async function boundedRequest(request) {
-  const headers = new Headers(request.headers); headers.delete('x-rg-staging-token');
+  const headers = new Headers(request.headers); headers.delete('x-rg-staging-token'); headers.delete('x-rg-standalone-proof-token');
   // Ignore any supplied proxy hint; Cloudflare's ingress header is the trusted source.
   const clientIp = headers.get('cf-connecting-ip');
   headers.delete('x-forwarded-for'); headers.delete('x-real-ip');
@@ -51,7 +52,11 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
     const production=env.RG_AUTH_MODE==='production';
     if(!preview&&!production) return response(503);
     if(origin !== (preview?previewOrigin:productionOrigin)) return response(403);
-    if(preview && !(await checkPreviewToken(request,env))) return response(404);
+    const originalGate = preview && await checkPreviewToken(request,env);
+    const proofOnly = preview && !originalGate && await proofGateMatches(request,env);
+    if(preview && !originalGate && !proofOnly) return response(404);
+    if(proofOnly && path.startsWith('/evaluation/')) return response(404);
+    if(proofOnly && path.startsWith('/api/auth/managed/') && !proofManagedPaths.has(path)) return response(404);
     if(preview && env.AUTH_CLOUDFLARE_PREVIEW_ORIGIN!==previewOrigin) return response(503);
     if(production && env.AUTH_PUBLIC_URL!==productionOrigin) return response(503);
     // Root is a fixed entry point to the existing sign-in surface; never forward user-controlled query parameters.
@@ -74,7 +79,11 @@ export function createCloudflareWorker({ createService = createCloudflareAuth, c
     try {
       const safeRequest=await boundedRequest(request);if(!safeRequest)return response(413);
       // Request-local PostgreSQL pool and Better Auth instance: no cross-request I/O handles.
-      service=createService(env,origin,{backgroundTask});
+      service=createService(env,origin,{backgroundTask,proofOnly});
+      if (proofOnly && path.startsWith('/api/auth/managed/') && path!=='/api/auth/managed/capabilities') {
+        const session=await service.auth.api.getSession({headers:safeRequest.headers});
+        if(session?.user?.id!==proofSubject) return response(403);
+      }
       if(service.verifyDatabaseScope) await service.verifyDatabaseScope();
       if (path === '/api/auth/managed/readiness' && request.method === 'GET') {
         return response(await schemaReady(service.pool) ? 200 : 503);
