@@ -1,4 +1,4 @@
-import {authorize,validateBindings,rollbackAction} from './standalone-stage-proof-guard.mjs';
+import {authorize,validateBindings,validateProofBindings,rollbackAction} from './standalone-stage-proof-guard.mjs';
 import {readFileSync} from 'node:fs';
 const e=process.env;
 try {
@@ -17,7 +17,7 @@ try {
   } else if(process.argv[2]==='version-bindings') {
     const version=JSON.parse(readFileSync(0,'utf8'));
     if(version.id!==e.UPLOADED_VERSION) throw Error();
-    validateBindings(version.resources?.bindings);
+    validateProofBindings(version.resources?.bindings,e.APPROVED_EXPIRES);
     const values=Object.fromEntries(version.resources.bindings.map(b=>[b.name,b.text]));
     if(values.RG_AUTH_MODE!=='preview' || values.AUTH_CLOUDFLARE_PREVIEW_ORIGIN!=='https://raymond-gray-auth-staging.mazisiparkes.workers.dev'
       || values.AUTH_CLOUDFLARE_FIXTURE_SCHEMA!=='cloudflare_migration_fixture') throw Error();

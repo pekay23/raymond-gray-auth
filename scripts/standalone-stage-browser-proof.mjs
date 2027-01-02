@@ -23,9 +23,9 @@ export async function installGate(session,provider,returnUrl,gate) {
           responseHeaders:[{name:'content-type',value:'text/plain'},{name:'cache-control',value:'no-store'}],
           body:Buffer.from('Synthetic callback received').toString('base64')});
       } else if(url.origin===provider) {
-        const headers=Object.entries(request.headers).filter(([name])=>name.toLowerCase()!=='x-rg-staging-token')
+        const headers=Object.entries(request.headers).filter(([name])=>!['x-rg-staging-token','x-rg-standalone-proof-token'].includes(name.toLowerCase()))
           .map(([name,value])=>({name,value:String(value)}));
-        headers.push({name:'x-rg-staging-token',value:gate});
+        headers.push({name:'x-rg-standalone-proof-token',value:gate});
         await session.send('Fetch.continueRequest',{requestId,headers});
       } else if(['data:','blob:'].includes(url.protocol)) await session.send('Fetch.continueRequest',{requestId});
       else await session.send('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'});
@@ -99,7 +99,7 @@ export async function proveStandalone({gate,password}) {
     const gateFetch=async(input,init={})=>{
       const request=new Request(input,init);
       if(new URL(request.url).origin!==origin) throw Error('Unexpected provider');
-      const headers=new Headers(request.headers);headers.set('x-rg-staging-token',gate);
+      const headers=new Headers(request.headers);headers.set('x-rg-standalone-proof-token',gate);
       return fetch(new Request(request,{headers,redirect:'error'}));
     };
     const config=await oidc.discovery(new URL(`${origin}/api/auth`),clientId,undefined,oidc.None(),{[oidc.customFetch]:gateFetch});

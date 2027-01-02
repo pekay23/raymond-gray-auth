@@ -4,7 +4,7 @@ import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {setTimeout as delay} from 'node:timers/promises';
 import pg from 'pg';
-import {authorize,origin,subject,email,clientId,callback} from './standalone-stage-proof-guard.mjs';
+import {authorize,subject,email,clientId,callback} from './standalone-stage-proof-guard.mjs';
 import {proveStandalone} from './standalone-stage-browser-proof.mjs';
 const require=createRequire(new URL('../identity/beta-evaluation/package.json',import.meta.url));
 const {hashPassword}=await import(pathToFileURL(require.resolve('better-auth/crypto')).href);
@@ -150,9 +150,8 @@ async function main(mode,env) {
   const pool=await poolFor(env);
   try {
     if(mode==='preflight') {
-      const response=await fetch(`${origin}/api/auth/.well-known/openid-configuration`,{
-        headers:{'x-rg-staging-token':env.STAGING_GATE},redirect:'error',signal:AbortSignal.timeout(30000)});
-      check(response.ok && (await response.json()).issuer===`${origin}/api/auth`);
+      // The proof-only gate exists only on the uploaded version. Baseline metadata
+      // is checked separately; browser proof verifies discovery after activation.
       const deadline=Date.now()+5*60_000;
       while(!(await checkPregrant(pool))) {check(Date.now()<deadline);await delay(3000);}
       console.log('Independent synthetic pregrant verified');return;

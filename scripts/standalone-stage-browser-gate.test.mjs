@@ -12,7 +12,7 @@ test('browser gate keeps the synthetic header on the exact origin across redirec
   const listen=server=>new Promise(resolve=>server.listen(0,'127.0.0.1',()=>resolve(server.address().port)));
   const outsidePort=await listen(outside);
   const provider=createServer((req,res)=>{
-    assert.equal(req.headers['x-rg-staging-token'],'synthetic-gate');
+    assert.equal(req.headers['x-rg-standalone-proof-token'],'synthetic-gate');
     protectedRequests++;
     if(req.url==='/redirect') {res.writeHead(302,{location:'/ok'});res.end();}
     else if(req.url==='/outside') {res.writeHead(302,{location:`http://127.0.0.1:${outsidePort}/`});res.end();}

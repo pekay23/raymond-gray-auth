@@ -1,5 +1,5 @@
 // This gate is deliberately specific to one reviewed staging artifact.
-export const candidate = '9310ba5a0abf262421cde49f094432e168c38fa2';
+export const candidate = '19552bd4a3d273602f260a8b797a48cf20ad1a1a';
 export const branch = 'refs/heads/codex/standalone-login-stage-proof-v5';
 export const origin = 'https://raymond-gray-auth-staging.mazisiparkes.workers.dev';
 export const worker = 'raymond-gray-auth-staging';
@@ -35,6 +35,19 @@ export function validateBindings(bindings) {
   if(bindings.length!==Object.keys(expected).length || new Set(bindings.map(b=>b.name)).size!==bindings.length
     || bindings.some(b=>!Object.hasOwn(expected,b.name) || expected[b.name]!==b.type))
     throw Error('Unexpected staging bindings');
+}
+export function validateProofBindings(bindings, expires, now=Date.now()) {
+  if(!Array.isArray(bindings)) throw Error('Staging bindings unavailable');
+  const extra={STANDALONE_PROOF_GATE:'secret_text',STANDALONE_PROOF_FROM:'plain_text',STANDALONE_PROOF_UNTIL:'plain_text'};
+  for(const [name,type] of Object.entries(extra)) {
+    const matches=bindings.filter(b=>b.name===name);
+    if(matches.length!==1 || matches[0].type!==type) throw Error('Unexpected proof bindings');
+  }
+  validateBindings(bindings.filter(b=>!Object.hasOwn(extra,b.name)));
+  const values=Object.fromEntries(bindings.map(b=>[b.name,b.text]));
+  const from=Date.parse(values.STANDALONE_PROOF_FROM), until=Date.parse(values.STANDALONE_PROOF_UNTIL);
+  if(!Number.isFinite(from) || !Number.isFinite(until) || from>now || until<=now
+    || until-from>3600000 || until!==Date.parse(expires)) throw Error('Unexpected proof window');
 }
 export function rollbackAction(current, previous, uploaded) {
   if (![current,previous,uploaded].every(v => uuid.test(v || '')) || previous === uploaded) throw Error('Invalid rollback metadata');

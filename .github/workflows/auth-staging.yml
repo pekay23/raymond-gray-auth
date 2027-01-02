@@ -63,7 +63,7 @@ jobs:
       - name: Install Chromium for credential-free proof tests
         run: bunx playwright install --with-deps chromium
       - name: Verify standalone proof controls without credentials
-        run: node --test scripts/standalone-stage-proof-guard.test.mjs scripts/standalone-stage-fixture.test.mjs scripts/standalone-stage-browser-gate.test.mjs scripts/standalone-stage-environment.test.mjs
+        run: node --test scripts/standalone-stage-proof-guard.test.mjs scripts/standalone-stage-fixture.test.mjs scripts/standalone-stage-browser-gate.test.mjs scripts/standalone-stage-environment.test.mjs scripts/standalone-stage-upload-config.test.mjs identity/beta-evaluation/standalone-proof-access.test.mjs identity/beta-evaluation/standalone-proof-browser.test.mjs
       - name: Run core tests
         run: bun run test:unit
       - name: Build staging assets
@@ -212,12 +212,12 @@ jobs:
         run: node scripts/standalone-stage-environment.mjs
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 9310ba5a0abf262421cde49f094432e168c38fa2
+          ref: 19552bd4a3d273602f260a8b797a48cf20ad1a1a
           path: candidate
           persist-credentials: false
       - name: Build exact candidate and browser runner
         run: |
-          test "$(git -C candidate rev-parse HEAD)" = 9310ba5a0abf262421cde49f094432e168c38fa2
+          test "$(git -C candidate rev-parse HEAD)" = 19552bd4a3d273602f260a8b797a48cf20ad1a1a
           bun install --frozen-lockfile --linker isolated
           bunx playwright install --with-deps chromium
           node --test scripts/standalone-stage-browser-gate.test.mjs
@@ -226,6 +226,8 @@ jobs:
           node scripts/verify-cloudflare-auth-dependencies.mjs
           bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
           bunx "wrangler@$WRANGLER_VERSION" deploy --config "$WRANGLER_CONFIG" --dry-run
+      - name: Initialize one-run synthetic staging gate
+        run: node scripts/standalone-stage-upload-config.mjs initialize
       - name: Verify protected baseline metadata
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.STANDALONE_CF_WORKER_EDITOR_TOKEN }}
@@ -233,7 +235,6 @@ jobs:
         run: node scripts/standalone-stage-metadata.mjs
       - name: Wait for independently audited synthetic pregrant
         env:
-          STAGING_GATE: ${{ secrets.STANDALONE_STAGE_GATE }}
           STANDALONE_FIXTURE_DATABASE_URL: ${{ secrets.STANDALONE_FIXTURE_DATABASE_URL }}
           STANDALONE_FIXTURE_ACTOR: ${{ vars.STANDALONE_PROOF_AUDIT_ACTOR }}
         run: node scripts/standalone-stage-fixture.mjs preflight
@@ -249,11 +250,15 @@ jobs:
       - name: Upload candidate without changing traffic
         id: upload
         env:
+          APPROVED_EXPIRES: ${{ vars.STANDALONE_PROOF_EXPIRES }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.STANDALONE_CF_WORKER_EDITOR_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ vars.STANDALONE_CF_ACCOUNT_ID }}
           WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/standalone-wrangler-output.jsonl
         run: |
-          (cd candidate && bunx "wrangler@$WRANGLER_VERSION" versions upload --config "$WRANGLER_CONFIG" --keep-vars --strict)
+          set -euo pipefail
+          trap 'rm -f candidate/.standalone-proof-config.json "$RUNNER_TEMP/standalone-proof-secret.json"' EXIT
+          node scripts/standalone-stage-upload-config.mjs
+          (cd candidate && bunx "wrangler@$WRANGLER_VERSION" versions upload --config .standalone-proof-config.json --secrets-file "$RUNNER_TEMP/standalone-proof-secret.json" --keep-vars --strict)
           version=$(node scripts/standalone-stage-proof-cli.mjs upload)
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Activate only the uploaded staging version
@@ -282,7 +287,6 @@ jobs:
           bunx "wrangler@$WRANGLER_VERSION" versions deploy "$UPLOADED_VERSION@100%" --config "$WRANGLER_CONFIG" --yes
       - name: Verify actual signed-in standalone and OIDC browser flows
         env:
-          STAGING_GATE: ${{ secrets.STANDALONE_STAGE_GATE }}
           STANDALONE_FIXTURE_DATABASE_URL: ${{ secrets.STANDALONE_FIXTURE_DATABASE_URL }}
           STANDALONE_FIXTURE_ACTOR: ${{ vars.STANDALONE_PROOF_AUDIT_ACTOR }}
         run: node scripts/standalone-stage-fixture.mjs proof
