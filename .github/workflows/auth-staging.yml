@@ -60,6 +60,8 @@ jobs:
           ! grep -Eq 'AUTH_(DATABASE|SECRET|GOOGLE_CLIENT_SECRET)|DATABASE_URL|OIDC_CLIENT_SECRET' "$WRANGLER_CONFIG"
       - name: Run Cloudflare worker synthetic tests
         run: bun test identity/beta-evaluation/cloudflare-worker.test.mjs identity/beta-evaluation/cloudflare-loopback-fixture.test.mjs
+      - name: Install Chromium for credential-free proof tests
+        run: bunx playwright install --with-deps chromium
       - name: Verify standalone proof controls without credentials
         run: node --test scripts/standalone-stage-proof-guard.test.mjs scripts/standalone-stage-fixture.test.mjs scripts/standalone-stage-browser-gate.test.mjs scripts/standalone-stage-environment.test.mjs
       - name: Run core tests
