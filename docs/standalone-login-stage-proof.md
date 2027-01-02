@@ -3,7 +3,7 @@
 The registered `auth-staging.yml` workflow verifies by default. Only a manual
 `mode=standalone-proof` dispatch from `codex/standalone-login-stage-proof-v5` can enter the
 `auth-standalone-proof` environment. The legacy deployment job retains its existing scope and requires
-`mode=legacy-deploy` for manual dispatch. The runtime is exactly `9310ba5a0abf262421cde49f094432e168c38fa2`.
+`mode=legacy-deploy` for manual dispatch. The runtime is exactly `174c314b3c827a40303583020f5b936309cfb018`.
 No production release, external mail or public enrollment is involved.
 
 ## Before any hosted use
@@ -29,7 +29,7 @@ The environment requires these credentials, supplied through approved protected 
   Cloudflare account-level permissions may cover other Workers, so do not claim
   per-script token isolation. Do not use a production or generic repository token.
 - `STANDALONE_FIXTURE_DATABASE_URL` is a short-lived direct TLS connection for
-  `rg_standalone_proof_runtime` on the pinned isolated endpoint and database.
+  `rg_standalone_proof_runtime` on the pinned direct endpoint of the dedicated, synthetic-only staging project and database. The prior shared evaluation endpoint is not accepted for this proof.
   An independent database owner verifies the project, branch and endpoint before
   issuing it. The runner checks the exact host, role, database, schema, TLS,
   finite role expiry and absence of elevated or grant-writing privileges.
@@ -39,9 +39,15 @@ The environment requires these credentials, supplied through approved protected 
   and the required column UPDATE privileges on user, oauthClient, oauthAccessToken
   and oauthRefreshToken. Do not grant write access to identity administration,
   audit, realm or membership tables. Restrict privileges to this isolated schema.
-- `STANDALONE_STAGE_GATE` is the existing staging Worker's gate value, supplied
-  by its authorized custodian to the protected environment only. It is sent only
-  to the fixed staging origin. Never retrieve or print a Worker secret to obtain it.
+- `STANDALONE_WORKER_DATABASE_URL` is a short-lived direct connection for
+  `rg_standalone_worker_v1` on the exact same dedicated staging endpoint and
+  database. The upload guard requires `sslmode=require`; the Worker enforces
+  `verify-full` with its isolated proof schema search path.
+
+The workflow initializes a fresh masked one-run proof gate. It preserves the
+existing normal staging database binding, schema and gate; the dedicated
+proof endpoint is accepted only through the protected proof path. Never
+retrieve or print a Worker secret.
 
 Set the environment variables `STANDALONE_CF_ACCOUNT_ID`,
 `STANDALONE_PROOF_WORKFLOW_SHA`, `STANDALONE_PROOF_ACTOR`, `STANDALONE_PROOF_AUDIT_ACTOR`,

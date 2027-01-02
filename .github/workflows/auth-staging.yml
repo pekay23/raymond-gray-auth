@@ -212,12 +212,12 @@ jobs:
         run: node scripts/standalone-stage-environment.mjs
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: 511ef40fa973d59c8ca681346619cc7186904298
+          ref: 174c314b3c827a40303583020f5b936309cfb018
           path: candidate
           persist-credentials: false
       - name: Build exact candidate and browser runner
         run: |
-          test "$(git -C candidate rev-parse HEAD)" = 511ef40fa973d59c8ca681346619cc7186904298
+          test "$(git -C candidate rev-parse HEAD)" = 174c314b3c827a40303583020f5b936309cfb018
           bun install --frozen-lockfile --linker isolated
           bunx playwright install --with-deps chromium
           node --test scripts/standalone-stage-browser-gate.test.mjs

@@ -1,5 +1,5 @@
 // This gate is deliberately specific to one reviewed staging artifact.
-export const candidate = '511ef40fa973d59c8ca681346619cc7186904298';
+export const candidate = '174c314b3c827a40303583020f5b936309cfb018';
 export const branch = 'refs/heads/codex/standalone-login-stage-proof-v5';
 export const origin = 'https://raymond-gray-auth-staging.mazisiparkes.workers.dev';
 export const worker = 'raymond-gray-auth-staging';
