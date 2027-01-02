@@ -11,6 +11,7 @@ import {base32} from '@better-auth/utils/base32';
 import {createOTP} from '@better-auth/utils/otp';
 import {createEvaluationAuth} from './auth.mjs';
 import {createEvaluationHandler} from './handler.mjs';
+import {createCloudflareWorker} from './cloudflare-worker.mjs';
 import {syntheticStepUpSchema} from './step-up.mjs';
 import {sharedAssets} from './asset-manifest.mjs';
 
@@ -21,11 +22,21 @@ test('standalone sign-in reaches only the allowed portal after verification', {t
   const url=new URL('postgresql://synthetic:synthetic@127.0.0.1/identity_evaluation');
   url.searchParams.set('host',directory);
   let origin,service,handler,browser,started=false;
+  // Exercise the actual production entry routing without contacting its origin.
+  const publicOrigin='https://auth.raymond-gray.org';
+  const entryWorker=createCloudflareWorker({createService:()=>{throw Error('root must not open a database');}});
   const server=createServer(async(incoming,outgoing)=>{
     try{
       if(!origin||incoming.headers.host!==new URL(origin).host)return outgoing.writeHead(400).end();
       const requestUrl=new URL(incoming.url,origin);
-      if(incoming.method==='GET'&&requestUrl.pathname==='/')return outgoing.writeHead(302,{location:'/sign-in'}).end();
+      if(incoming.method==='GET'&&requestUrl.pathname==='/'){
+        const entry=await entryWorker.fetch(new Request(`${publicOrigin}/${requestUrl.search}`),{
+          RG_AUTH_MODE:'production',AUTH_PUBLIC_URL:publicOrigin,
+        });
+        const location=entry.headers.get('location');
+        assert.equal(location,`${publicOrigin}/sign-in`);
+        return outgoing.writeHead(entry.status,{location:new URL(location).pathname}).end();
+      }
       if(incoming.method==='GET'&&['/sign-in','/mfa','/account','/admin','/consent'].includes(requestUrl.pathname)){
         outgoing.setHeader('content-type','text/html; charset=utf-8');
         return outgoing.end(await readFile(new URL(requestUrl.pathname==='/admin'?'./web/admin.html':'./web/index.html',import.meta.url)));
@@ -71,7 +82,7 @@ test('standalone sign-in reaches only the allowed portal after verification', {t
     assert.equal((await post('two-factor/verify-totp',{code:await otp.totp()},cookie)).status,200);
     const chrome='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
     browser=await chromium.launch({executablePath:existsSync(chrome)?chrome:undefined});
-    for(const [entry,destination] of [['/','/account'],['/sign-in?returnTo=%2Faccount','/account'],
+    for(const [entry,destination] of [['/','/account'],['/?next=https%3A%2F%2Fexample.test','/account'],['/sign-in?returnTo=%2Faccount','/account'],
       ['/sign-in?returnTo=%2Fadmin','/admin'],['/sign-in?returnTo=https%3A%2F%2Fexample.test','/account']]){
       const page=await browser.newPage();await page.goto(`${origin}${entry}`);
       await page.locator('#email').fill(user.email);await page.locator('#password').fill(password);
