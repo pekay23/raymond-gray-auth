@@ -3,14 +3,14 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { base32 } from '@better-auth/utils/base32';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { createEvaluationAuth } from './auth.mjs';
 import { createManagedHandler } from './handler.mjs';
 import { schemaReady } from './schema-readiness.mjs';
 
 test('central suspension revokes sessions and tokens and blocks new issuance until reinstatement', { timeout: 120000 }, async () => {
   const db = await PGlite.create();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55465 });
+  const socket = createIsolatedPgliteSocket(db);
   let service, started = false;
   const origin = 'http://127.0.0.1:4300';
   try {
@@ -21,7 +21,7 @@ test('central suspension revokes sessions and tokens and blocks new issuance unt
     }
     assert.equal(await schemaReady(db), true);
     await socket.start(); started = true;
-    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55465/identity_evaluation' }, { includeOAuth: false, requireMfa: true });
+    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: socket.connectionString }, { includeOAuth: false, requireMfa: true });
     const context = await service.auth.$context;
     const create = async email => {
       const user = await context.internalAdapter.createUser({ name: 'Synthetic', email, emailVerified: true });

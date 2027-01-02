@@ -1,20 +1,20 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { createLocalJWKSet, jwtVerify } from 'jose';
 import { createEvaluationAuth } from './auth.mjs';
 
 test('PGlite-backed auth performs synthetic PKCE login and rejects public registration', { timeout: 120000 }, async () => {
   const db = await PGlite.create();
-  const postgres = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55438 });
+  const postgres = createIsolatedPgliteSocket(db);
   let started = false;
   let service;
   try {
     await postgres.start();
     started = true;
-    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55438/identity_evaluation' }, { clientPrivileges: async () => true });
+    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: postgres.connectionString }, { clientPrivileges: async () => true });
     await (await service.auth.$context).runMigrations();
     const signup = await service.auth.handler(new Request('http://127.0.0.1:4300/api/auth/sign-up/email', {
       method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://127.0.0.1:4300' },

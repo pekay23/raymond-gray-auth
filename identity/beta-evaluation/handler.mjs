@@ -56,10 +56,10 @@ function getActorId(request) {
   return 'anonymous';
 }
 
-export function createManagedHandler({ auth, pool, origin, digestKey, durableRateLimit = false, ownerEmail, availableProviders = [], availablePasskeys = false, passwordResetAvailable = false, includeEvaluationRoutes = false, resendApiKey, emailFrom }) {
+export function createManagedHandler({ auth, pool, origin, scopedRealmLogout, digestKey, durableRateLimit = false, ownerEmail, availableProviders = [], availablePasskeys = false, passwordResetAvailable = false, includeEvaluationRoutes = false, resendApiKey, emailFrom }) {
   const normalizedOrigin = new URL(origin).origin;
   const durableLimits = durableRateLimit ? createDurableRateLimitStorage(pool, digestKey) : null;
-  const controlPlane = createControlPlane({ auth, pool, origin: normalizedOrigin, ownerEmail, resendApiKey, emailFrom, revokeUserSessions: async (userId, request) => {
+  const controlPlane = createControlPlane({ auth, pool, origin: normalizedOrigin, ownerEmail, scopedRealmLogout, resendApiKey, emailFrom, revokeUserSessions: async (userId, request) => {
     const headers = new Headers(request.headers);
     headers.set('origin', normalizedOrigin);
     headers.set('content-type', 'application/json');
@@ -70,6 +70,9 @@ export function createManagedHandler({ auth, pool, origin, digestKey, durableRat
   return async request => {
     const url = new URL(request.url);
     if (url.origin !== normalizedOrigin) return new Response(null, { status: 403 });
+    if (url.pathname === '/internal/v1/realm-memberships/check') {
+      return scopedRealmLogout ? scopedRealmLogout.checkRequest(request) : new Response(null, { status: 404 });
+    }
     
     // CSRF protection for state-changing requests
     const responseHeaders = new Headers({ 'cache-control': 'no-store' });

@@ -6,14 +6,14 @@ import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { base32 } from '@better-auth/utils/base32';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { createEvaluationAuth } from './auth.mjs';
 import { createManagedHandler } from './handler.mjs';
 import { sharedAssets } from './asset-manifest.mjs';
 
 test('administrators suspend, reinstate and independently review synthetic recovery in the UI', { timeout: 120000 }, async () => {
   const db = await PGlite.create();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55466 });
+  const socket = createIsolatedPgliteSocket(db);
   let service, handler, browser, origin, started = false;
   const server = createServer(async (incoming, outgoing) => {
     try {
@@ -52,7 +52,7 @@ test('administrators suspend, reinstate and independently review synthetic recov
     await socket.start(); started = true;
     await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
     origin = `http://localhost:${server.address().port}`;
-    service = createEvaluationAuth({ IDENTITY_EVALUATION_ORIGIN: origin, IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55466/identity_evaluation' }, { requireMfa: true, includeOAuth: false });
+    service = createEvaluationAuth({ IDENTITY_EVALUATION_ORIGIN: origin, IDENTITY_EVALUATION_DATABASE_URL: socket.connectionString }, { requireMfa: true, includeOAuth: false });
     const context = await service.auth.$context;
     const create = async email => {
       const user = await context.internalAdapter.createUser({ name: email.split('@')[0], email, emailVerified: true });

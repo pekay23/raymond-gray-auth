@@ -2,19 +2,19 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import pg from 'pg';
 import { createCloudflareWorker } from './cloudflare-worker.mjs';
 
 test('managed limits isolate clients across Worker instances without throttling unrelated OIDC traffic', { timeout: 120000 }, async () => {
   const db = await PGlite.create();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55467 });
+  const socket = createIsolatedPgliteSocket(db);
   let pool, started = false;
   try {
     await db.exec('create table "managedIdentitySchemaMigration" (version integer primary key); insert into "managedIdentitySchemaMigration" values (6)');
     await db.exec(await readFile(new URL('./migrations/007_durable_auth_rate_limit.sql', import.meta.url), 'utf8'));
     await socket.start(); started = true;
-    pool = new pg.Pool({ connectionString: 'postgresql://synthetic:synthetic@127.0.0.1:55467/identity_evaluation', max: 1 });
+    pool = new pg.Pool({ connectionString: socket.connectionString, max: 1 });
     const origin = 'https://auth.raymond-gray.org';
     const make = () => createCloudflareWorker({ createService: () => ({
       origin, pool, digestKey: 'synthetic-digest-key-0123456789012345678901234567890123456789',

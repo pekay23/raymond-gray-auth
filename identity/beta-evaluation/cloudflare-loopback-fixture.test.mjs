@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {PGlite} from '@electric-sql/pglite';
-import {PGLiteSocketServer} from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import {base32} from '@better-auth/utils/base32';
 import {createOTP} from '@better-auth/utils/otp';
 import {createEvaluationAuth} from './auth.mjs';
@@ -13,9 +13,9 @@ const env={RG_AUTH_MODE:'preview',AUTH_CLOUDFLARE_PREVIEW_ORIGIN:canonical,STAGI
 // This test-only factory can only connect to isolated local PostgreSQL wire fixture.
 // No loopback exception or environment is included in the release Worker factory.
 test('Cloudflare request wrapper carries actual synthetic Better Auth session and MFA across independently closed pools', {timeout:60000}, async()=>{
-  const db=await PGlite.create(); const postgres=new PGLiteSocketServer({db,host:'127.0.0.1',port:55447,maxConnections:16});
+  const db=await PGlite.create(); const postgres=createIsolatedPgliteSocket(db, { maxConnections: 16 });
   let started=false,seed,created=0,closed=0;
-  const evaluation={IDENTITY_EVALUATION_ORIGIN:fixtureOrigin,IDENTITY_EVALUATION_DATABASE_URL:'postgresql://synthetic:synthetic@127.0.0.1:55447/identity_evaluation'};
+  const evaluation={IDENTITY_EVALUATION_ORIGIN:fixtureOrigin,IDENTITY_EVALUATION_DATABASE_URL:postgres.connectionString};
   try {
     await postgres.start();started=true;
     seed=createEvaluationAuth(evaluation,{requireMfa:true});const context=await seed.auth.$context;await context.runMigrations();const user=await context.internalAdapter.createUser({name:'Synthetic',email:'fixture@example.test',emailVerified:true});await context.internalAdapter.createAccount({userId:user.id,providerId:'credential',accountId:user.id,password:await context.password.hash('synthetic-password-123')});

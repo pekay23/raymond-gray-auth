@@ -17,4 +17,7 @@ for (const page of ['index','admin','auth-error']) {
   if(/<script(?=[\s>])(?![^>]*\bsrc=)[^>]*>/i.test(html)||/<style(?=[\s>])/i.test(html)||/\son[a-z]+\s*=/i.test(html)) throw Error(`Unexpected inline executable markup: ${page}`);
   await writeFile(new URL(`${page}.html`,out),html);
 }
+for (const file of ['employee-invitation.html','employee-invitation.js','employee-invitation.css']) {
+  await cp(new URL(`../../provisioning/web/${file}`,base), new URL(file,out));
+}
 console.log('Prepared static Auth HTML and externalized trusted script/style assets.');

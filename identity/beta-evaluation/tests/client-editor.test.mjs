@@ -1,17 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './isolated-pglite-socket.mjs';
 import { createEvaluationAuth } from '../auth.mjs';
 
 test('provider supports editing and rotating a newly owned synthetic client', { timeout: 30000 }, async () => {
   const db = await PGlite.create();
-  const server = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55459 });
+  const server = createIsolatedPgliteSocket(db);
   let service;
   try {
     await server.start();
     const origin = 'http://127.0.0.1:4300';
-    service = createEvaluationAuth({ IDENTITY_EVALUATION_ORIGIN: origin, IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55459/identity_evaluation' });
+    service = createEvaluationAuth({ IDENTITY_EVALUATION_ORIGIN: origin, IDENTITY_EVALUATION_DATABASE_URL: server.connectionString });
     const ctx = await service.auth.$context;
     await ctx.runMigrations();
     const user = await ctx.internalAdapter.createUser({ name: 'Synthetic', email: 'editor@example.test', emailVerified: true });

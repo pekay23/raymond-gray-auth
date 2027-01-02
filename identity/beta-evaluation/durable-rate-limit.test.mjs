@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createHmac } from 'node:crypto';
 import { PGlite } from '@electric-sql/pglite';
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
@@ -10,16 +11,17 @@ import { createDurableRateLimitStorage } from './durable-rate-limit.mjs';
 
 test('separate Auth instances share atomic, private rate-limit buckets', { timeout: 120000 }, async () => {
   const db = await PGlite.create();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55468 });
-  let pool, started = false;
+  let directory, socket, pool, started = false;
   try {
+    directory = await mkdtemp('/tmp/rg-pg-');
+    socket = new PGLiteSocketServer({ db, path: join(directory, '.s.PGSQL.5432') });
     await db.exec(await readFile(new URL('./migrations/000_better_auth_schema.sql', import.meta.url), 'utf8'));
     await db.exec('create table "managedIdentitySchemaMigration" (version integer primary key); insert into "managedIdentitySchemaMigration" values (6)');
     const migration = await readFile(new URL('./migrations/007_durable_auth_rate_limit.sql', import.meta.url), 'utf8');
     await db.exec(migration);
     await db.exec(migration);
     await socket.start(); started = true;
-    pool = new pg.Pool({ connectionString: 'postgresql://synthetic:synthetic@127.0.0.1:55468/identity_evaluation', max: 1 });
+    pool = new pg.Pool({ host: directory, port: 5432, user: 'synthetic', password: 'synthetic', database: 'identity_evaluation', max: 1 });
     const key = 'synthetic-rate-limit-key-0123456789012345678901234567890123456789';
     const make = () => betterAuth({
       baseURL: 'http://127.0.0.1:4300', secret: 'synthetic-auth-key-0123456789012345678901234567890123456789',
@@ -63,9 +65,16 @@ test('separate Auth instances share atomic, private rate-limit buckets', { timeo
     }
 
   } finally {
-    if (pool) await pool.end();
-    if (started) await socket.stop();
-    await db.close();
+    try {
+      if (pool) await pool.end();
+    } finally {
+      try {
+        if (started) await socket.stop();
+      } finally {
+        try { await db.close(); }
+        finally { if (directory) await rm(directory, { recursive: true, force: true }); }
+      }
+    }
   }
 });
 

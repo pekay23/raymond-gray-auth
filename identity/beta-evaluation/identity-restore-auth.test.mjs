@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { base32 } from '@better-auth/utils/base32';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { createEvaluationAuth } from './auth.mjs';
 import { createManagedHandler } from './handler.mjs';
 
@@ -11,10 +11,10 @@ test('restored synthetic identity accepts password and requires authenticator ve
   let restored, socket, service;
   const origin = 'http://127.0.0.1:4300';
   const open = async db => {
-    const server = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55462 });
+    const server = createIsolatedPgliteSocket(db);
     await server.start();
     socket = server;
-    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55462/identity_evaluation' }, { includeOAuth: false, requireMfa: true });
+    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: server.connectionString }, { includeOAuth: false, requireMfa: true });
     return await service.auth.$context;
   };
   const close = async () => {

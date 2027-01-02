@@ -2,18 +2,18 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { base32 } from '@better-auth/utils/base32';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { createEvaluationAuth } from './auth.mjs';
 import { createManagedHandler } from './handler.mjs';
 
 test('session revocation requires fresh owner MFA and a writable audit store', { timeout: 120000 }, async () => {
   const db = await PGlite.create();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55463 });
+  const socket = createIsolatedPgliteSocket(db);
   let service, started = false;
   const origin = 'http://127.0.0.1:4300';
   try {
     await socket.start(); started = true;
-    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55463/identity_evaluation' }, {
+    service = createEvaluationAuth({ IDENTITY_EVALUATION_DATABASE_URL: socket.connectionString }, {
       includeOAuth: false, requireMfa: true, sessionRevocationOwnerEmail: 'owner@example.test',
     });
     const context = await service.auth.$context;
