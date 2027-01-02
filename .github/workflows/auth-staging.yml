@@ -1,4 +1,5 @@
 name: Auth staging gate
+run-name: ${{ inputs.mode == 'standalone-proof' && format('standalone-proof-{0}', inputs.approval_nonce) || 'Auth staging gate' }}
 
 on:
   workflow_call:
@@ -7,6 +8,20 @@ on:
   push:
     branches: [auth-staging-candidate]
   workflow_dispatch:
+    inputs:
+      mode:
+        description: Select verification or an explicitly authorized staging operation
+        type: choice
+        options: [verify, legacy-deploy, standalone-proof]
+        default: verify
+      candidate_sha:
+        description: Exact reviewed runtime SHA for standalone proof
+        type: string
+        required: false
+      approval_nonce:
+        description: Nonsecret one-use standalone approval identifier
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -45,6 +60,8 @@ jobs:
           ! grep -Eq 'AUTH_(DATABASE|SECRET|GOOGLE_CLIENT_SECRET)|DATABASE_URL|OIDC_CLIENT_SECRET' "$WRANGLER_CONFIG"
       - name: Run Cloudflare worker synthetic tests
         run: bun test identity/beta-evaluation/cloudflare-worker.test.mjs identity/beta-evaluation/cloudflare-loopback-fixture.test.mjs
+      - name: Verify standalone proof controls without credentials
+        run: node --test scripts/standalone-stage-proof-guard.test.mjs scripts/standalone-stage-fixture.test.mjs scripts/standalone-stage-browser-gate.test.mjs scripts/standalone-stage-environment.test.mjs
       - name: Run core tests
         run: bun run test:unit
       - name: Build staging assets
@@ -58,7 +75,7 @@ jobs:
 
   deploy-staging:
     name: Deploy verified artifact to Auth staging
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && (github.ref == 'refs/heads/auth-staging-candidate' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && github.repository == 'pekay23/raymond-gray-auth'
+    if: (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'legacy-deploy')) && (github.ref == 'refs/heads/auth-staging-candidate' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')) && github.repository == 'pekay23/raymond-gray-auth'
     needs: verify
     runs-on: ubuntu-latest
     environment: auth-staging
@@ -143,3 +160,144 @@ jobs:
           test "$(curl --silent --show-error --max-time 30 -o /dev/null -w '%{http_code}' -H "x-rg-staging-token: $STAGING_GATE" "$STAGING_ORIGIN/api/auth/managed/readiness")" = 200
           curl --fail --silent --show-error --max-time 30 -H "x-rg-staging-token: $STAGING_GATE" "$STAGING_ORIGIN/api/auth/.well-known/openid-configuration" | jq -e --arg issuer "$STAGING_ORIGIN/api/auth" '.issuer == $issuer and (.authorization_endpoint | type == "string") and (.token_endpoint | type == "string")' >/dev/null
           curl --fail --silent --show-error --max-time 30 -H "x-rg-staging-token: $STAGING_GATE" "$STAGING_ORIGIN/api/auth/managed/capabilities" | jq -e '(.csrfToken | type == "string") and (.providers | type == "array")' >/dev/null
+
+  standalone-login-proof:
+    name: Exact standalone login proof and restore
+    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'standalone-proof' && github.ref == 'refs/heads/codex/standalone-login-stage-proof-v5' && github.repository == 'pekay23/raymond-gray-auth'
+    needs: verify
+    runs-on: ubuntu-latest
+    environment: auth-standalone-proof
+    permissions:
+      contents: read
+      actions: read
+    concurrency:
+      group: auth-staging-deployment
+      cancel-in-progress: false
+    timeout-minutes: 30
+    env:
+      REQUESTED_SHA: ${{ inputs.candidate_sha }}
+      REQUEST_NONCE: ${{ inputs.approval_nonce }}
+      APPROVED_SHA: ${{ vars.STANDALONE_PROOF_WORKFLOW_SHA }}
+      APPROVED_NONCE: ${{ vars.STANDALONE_PROOF_NONCE }}
+      APPROVED_EXPIRES: ${{ vars.STANDALONE_PROOF_EXPIRES }}
+      APPROVED_ACTOR: ${{ vars.STANDALONE_PROOF_ACTOR }}
+      APPROVED_REVIEW_POLICY: ${{ vars.STANDALONE_PROOF_REVIEW_POLICY }}
+      PROOF_ACTOR: ${{ github.actor }}
+      PROOF_TRIGGERING_ACTOR: ${{ github.triggering_actor }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: ${{ env.BUN_VERSION }}
+      - name: Require exact independently approved staging window
+        env:
+          REQUESTED_SHA: ${{ inputs.candidate_sha }}
+          REQUEST_NONCE: ${{ inputs.approval_nonce }}
+          APPROVED_SHA: ${{ vars.STANDALONE_PROOF_WORKFLOW_SHA }}
+          APPROVED_NONCE: ${{ vars.STANDALONE_PROOF_NONCE }}
+          APPROVED_EXPIRES: ${{ vars.STANDALONE_PROOF_EXPIRES }}
+        run: node scripts/standalone-stage-proof-cli.mjs authorize
+      - name: Reject repeated dispatch or rerun of this approval
+        env:
+          REQUEST_NONCE: ${{ inputs.approval_nonce }}
+        run: node scripts/standalone-stage-public-history.mjs
+      - name: Verify independent environment protection
+        env:
+          GH_READ_TOKEN: ${{ github.token }}
+        run: node scripts/standalone-stage-environment.mjs
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: 9310ba5a0abf262421cde49f094432e168c38fa2
+          path: candidate
+          persist-credentials: false
+      - name: Build exact candidate and browser runner
+        run: |
+          test "$(git -C candidate rev-parse HEAD)" = 9310ba5a0abf262421cde49f094432e168c38fa2
+          bun install --frozen-lockfile --linker isolated
+          bunx playwright install --with-deps chromium
+          node --test scripts/standalone-stage-browser-gate.test.mjs
+          cd candidate
+          bun install --frozen-lockfile --linker isolated
+          node scripts/verify-cloudflare-auth-dependencies.mjs
+          bun identity/beta-evaluation/scripts/prepare-cloudflare-assets.mjs
+          bunx "wrangler@$WRANGLER_VERSION" deploy --config "$WRANGLER_CONFIG" --dry-run
+      - name: Verify protected baseline metadata
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STANDALONE_CF_WORKER_EDITOR_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.STANDALONE_CF_ACCOUNT_ID }}
+        run: node scripts/standalone-stage-metadata.mjs
+      - name: Wait for independently audited synthetic pregrant
+        env:
+          STAGING_GATE: ${{ secrets.STANDALONE_STAGE_GATE }}
+          STANDALONE_FIXTURE_DATABASE_URL: ${{ secrets.STANDALONE_FIXTURE_DATABASE_URL }}
+          STANDALONE_FIXTURE_ACTOR: ${{ vars.STANDALONE_PROOF_AUDIT_ACTOR }}
+        run: node scripts/standalone-stage-fixture.mjs preflight
+      - name: Record exact rollback version
+        id: baseline
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STANDALONE_CF_WORKER_EDITOR_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.STANDALONE_CF_ACCOUNT_ID }}
+        working-directory: candidate
+        run: |
+          version=$(bunx "wrangler@$WRANGLER_VERSION" deployments list --config "$WRANGLER_CONFIG" --json | jq -er 'sort_by(.created_on) | last | .versions | select(length == 1 and .[0].percentage == 100) | .[0].version_id | select(test("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"))')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Upload candidate without changing traffic
+        id: upload
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STANDALONE_CF_WORKER_EDITOR_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.STANDALONE_CF_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/standalone-wrangler-output.jsonl
+        run: |
+          (cd candidate && bunx "wrangler@$WRANGLER_VERSION" versions upload --config "$WRANGLER_CONFIG" --keep-vars --strict)
+          version=$(node scripts/standalone-stage-proof-cli.mjs upload)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Activate only the uploaded staging version
+        id: activate
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STANDALONE_CF_WORKER_EDITOR_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.STANDALONE_CF_ACCOUNT_ID }}
+          PREVIOUS_VERSION: ${{ steps.baseline.outputs.version }}
+          UPLOADED_VERSION: ${{ steps.upload.outputs.version }}
+          REQUESTED_SHA: ${{ inputs.candidate_sha }}
+          REQUEST_NONCE: ${{ inputs.approval_nonce }}
+          APPROVED_SHA: ${{ vars.STANDALONE_PROOF_WORKFLOW_SHA }}
+          APPROVED_NONCE: ${{ vars.STANDALONE_PROOF_NONCE }}
+          APPROVED_EXPIRES: ${{ vars.STANDALONE_PROOF_EXPIRES }}
+          REQUIRE_WINDOW: "true"
+        run: |
+          set -euo pipefail
+          node scripts/standalone-stage-proof-cli.mjs authorize
+          node scripts/standalone-stage-metadata.mjs
+          (cd candidate && bunx "wrangler@$WRANGLER_VERSION" versions view "$UPLOADED_VERSION" --config "$WRANGLER_CONFIG" --json) |
+            node scripts/standalone-stage-proof-cli.mjs version-bindings
+          current=$(cd candidate && bunx "wrangler@$WRANGLER_VERSION" deployments list --config "$WRANGLER_CONFIG" --json | jq -er 'sort_by(.created_on) | last | .versions | select(length == 1 and .[0].percentage == 100) | .[0].version_id')
+          test "$current" = "$PREVIOUS_VERSION"
+          test -n "$UPLOADED_VERSION" && test "$UPLOADED_VERSION" != "$PREVIOUS_VERSION"
+          cd candidate
+          bunx "wrangler@$WRANGLER_VERSION" versions deploy "$UPLOADED_VERSION@100%" --config "$WRANGLER_CONFIG" --yes
+      - name: Verify actual signed-in standalone and OIDC browser flows
+        env:
+          STAGING_GATE: ${{ secrets.STANDALONE_STAGE_GATE }}
+          STANDALONE_FIXTURE_DATABASE_URL: ${{ secrets.STANDALONE_FIXTURE_DATABASE_URL }}
+          STANDALONE_FIXTURE_ACTOR: ${{ vars.STANDALONE_PROOF_AUDIT_ACTOR }}
+        run: node scripts/standalone-stage-fixture.mjs proof
+      - name: Restore exact previous staging version
+        if: always() && steps.baseline.outputs.version != '' && steps.upload.outputs.version != '' && steps.activate.outcome != 'skipped'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.STANDALONE_CF_WORKER_EDITOR_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.STANDALONE_CF_ACCOUNT_ID }}
+          PREVIOUS_VERSION: ${{ steps.baseline.outputs.version }}
+          UPLOADED_VERSION: ${{ steps.upload.outputs.version }}
+        run: |
+          set -euo pipefail
+          export CURRENT_VERSION=$(cd candidate && bunx "wrangler@$WRANGLER_VERSION" deployments list --config "$WRANGLER_CONFIG" --json | jq -er 'sort_by(.created_on) | last | .versions | select(length == 1 and .[0].percentage == 100) | .[0].version_id')
+          action=$(node scripts/standalone-stage-proof-cli.mjs rollback)
+          if [ "$action" = rollback ]; then
+            (cd candidate && bunx "wrangler@$WRANGLER_VERSION" rollback "$PREVIOUS_VERSION" --config "$WRANGLER_CONFIG" --yes --message "Restore standalone proof baseline")
+          fi
+          current=$(cd candidate && bunx "wrangler@$WRANGLER_VERSION" deployments list --config "$WRANGLER_CONFIG" --json | jq -er 'sort_by(.created_on) | last | .versions | select(length == 1 and .[0].percentage == 100) | .[0].version_id')
+          test "$current" = "$PREVIOUS_VERSION"
+          node scripts/standalone-stage-metadata.mjs
