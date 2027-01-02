@@ -6,7 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { chromium } from 'playwright';
 import { PGlite } from '@electric-sql/pglite';
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
+import { createIsolatedPgliteSocket } from './tests/isolated-pglite-socket.mjs';
 import { base32 } from '@better-auth/utils/base32';
 import { createOTP } from '@better-auth/utils/otp';
 import { createLocalJWKSet, jwtVerify } from 'jose';
@@ -17,7 +17,7 @@ import { sharedAssets } from './asset-manifest.mjs';
 
 for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey', 'revoked']) test(`isolated browser completes ${mode} OIDC handoff, rejects replay and denies missing realm grant`, { timeout: 120000 }, async () => {
   const db = await PGlite.create();
-  const socket = new PGLiteSocketServer({ db, host: '127.0.0.1', port: 55461 });
+  const socket = createIsolatedPgliteSocket(db);
   let service, handler, browser, origin, socketStarted = false;
   const server = createServer(async (incoming, outgoing) => {
     try {
@@ -58,7 +58,7 @@ for (const mode of ['manual', 'automatic', 'declined', 'unenrolled', 'passkey', 
     origin = `http://localhost:${server.address().port}`;
     service = createEvaluationAuth({
       IDENTITY_EVALUATION_ORIGIN: origin,
-      IDENTITY_EVALUATION_DATABASE_URL: 'postgresql://synthetic:synthetic@127.0.0.1:55461/identity_evaluation',
+      IDENTITY_EVALUATION_DATABASE_URL: socket.connectionString,
     }, { requireMfa: true, clientPrivileges: async () => true });
     const context = await service.auth.$context;
     await context.runMigrations();
